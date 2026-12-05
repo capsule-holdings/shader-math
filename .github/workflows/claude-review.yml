@@ -1,5 +1,5 @@
 # capsule-holdings/tf-github (orgs/capsule-holdings/repositories.tf) が Terraform で配るファイル。ここで直しても次の apply で戻る。
-# PR を Claude Code でレビューする入口。中身 (対象外の PR の判定・プロンプト・Anthropic の認証) は tf-workflow の _claude_review.yml。
+# PR を Claude Code でレビューする入口。中身 (対象外の PR の判定・プロンプト・Anthropic の認証) は ai-review の _claude_review.yml。
 # push のたび (synchronize) には呼ばない (費用を抑えるため。レビューは PR を作ったときの 1 回)。
 # レビューしたくない PR はラベル skip-claude-review を付けて作る
 name: Claude Review
@@ -15,7 +15,7 @@ permissions: {}
 
 jobs:
   review:
-    uses: capsule-holdings/tf-workflow/.github/workflows/_claude_review.yml@87070df69145543a1347fa52c4c06e62aefd6cb4 # v1.0.199
+    uses: capsule-holdings/ai-review/.github/workflows/_claude_review.yml@f9ad4e5466ff14caf35790cccb38017afa824d20 # v1.0.0
     # PR のチェックアウト、インラインコメントとサマリの投稿、Anthropic の Workload Identity Federation (OIDC)
     permissions:
       contents: read
