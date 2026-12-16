@@ -179,7 +179,7 @@ jobs:
             runner: blacksmith-2vcpu-ubuntu-2404
             cxx: g++
             # DXC release (Renovate updates it); the asset is looked up by name
-            dxc_tag: "v1.9.2609"
+            dxc_tag: "v1.10.2611"
             dxc_asset_regex: '^linux_dxc_[0-9_]+\.x86_x64\.tar\.gz$'
             packages: libvulkan-dev mesa-vulkan-drivers
             interop_tests: dxc_interop
@@ -188,7 +188,7 @@ jobs:
           - name: windows-x64-dxil-interop
             runner: blacksmith-2vcpu-windows-2025
             cxx: cl
-            dxc_tag: "v1.9.2609"
+            dxc_tag: "v1.10.2611"
             dxc_asset_regex: '^dxc_[0-9_]+\.zip$'
             interop_tests: dxil_interop
             cmake_extra: -DSHADER_MATH_INTEROP_DXIL=ON -DSHADER_MATH_DXC_DIR=C:/dxc
