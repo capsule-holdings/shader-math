@@ -197,8 +197,8 @@ jobs:
             cxx: g++
             # Slang release and the sha256 of its slang-<version>-linux-x86_64.tar.gz
             # (Renovate updates both)
-            slang_tag: "v2026.23"
-            slang_sha256: 04b9bb43ec35431dac1d2edf3579885cdc2275be10b5d4e5f9581274f9243331
+            slang_tag: "v2026.23.1"
+            slang_sha256: 2f62c0dec237609f810f9a0cdec8c1ee70e84c272a98d51f351773ff0657fdea
             # lavapipe runs the half cases compiled to SPIR-V
             packages: libvulkan-dev mesa-vulkan-drivers
             interop_tests: slang_interop
