@@ -15,7 +15,7 @@ permissions: {}
 
 jobs:
   review:
-    uses: capsule-holdings/ai-review/.github/workflows/_claude_review.yml@3287eba914ea97abea7c9c14ead59492ca981c74 # v1.0.7
+    uses: capsule-holdings/ai-review/.github/workflows/_claude_review.yml@ba6bffbd11e13f9d159b575278c81294342be6aa # v1.0.8
     # PR のチェックアウト、インラインコメントとサマリの投稿、Anthropic の Workload Identity Federation (OIDC)
     permissions:
       contents: read
