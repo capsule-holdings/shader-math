@@ -2213,9 +2213,12 @@ SM_HLSL_NORM_BINOP(>)
 SM_HLSL_NORM_BINOP(>=)
 #undef SM_HLSL_NORM_BINOP
 
-#define SM_HLSL_NORM_COMPOUND(sym)                                                        \
+// (float swizzles have their own members for + - * /; a second candidate would
+// be ambiguous with gcc 13)
+#define SM_HLSL_NORM_COMPOUND(sym, swizzles)                                              \
     template <class A, class B>                                                           \
         requires(detail::VecOf<A, lang_tag> && detail::BoolVecOf<B, lang_tag> &&          \
+                 (swizzles || std::is_same_v<A, detail::vec_t<A>>) &&                     \
                  detail::bvec_size_v<B> >= detail::vec_size_v<A> &&                       \
                  requires(A& a, const B& b) { a = detail::vec_t<A>(a sym b); })           \
     SHADER_MATH_INLINE A& operator sym##=(A& a, const B& b) {                             \
@@ -2231,16 +2234,16 @@ SM_HLSL_NORM_BINOP(>=)
         a = matrix<T, R, C>(a sym b);                                                     \
         return a;                                                                         \
     }
-SM_HLSL_NORM_COMPOUND(+)
-SM_HLSL_NORM_COMPOUND(-)
-SM_HLSL_NORM_COMPOUND(*)
-SM_HLSL_NORM_COMPOUND(/)
-SM_HLSL_NORM_COMPOUND(%)
-SM_HLSL_NORM_COMPOUND(&)
-SM_HLSL_NORM_COMPOUND(|)
-SM_HLSL_NORM_COMPOUND(^)
-SM_HLSL_NORM_COMPOUND(<<)
-SM_HLSL_NORM_COMPOUND(>>)
+SM_HLSL_NORM_COMPOUND(+, false)
+SM_HLSL_NORM_COMPOUND(-, false)
+SM_HLSL_NORM_COMPOUND(*, false)
+SM_HLSL_NORM_COMPOUND(/, false)
+SM_HLSL_NORM_COMPOUND(%, true)
+SM_HLSL_NORM_COMPOUND(&, true)
+SM_HLSL_NORM_COMPOUND(|, true)
+SM_HLSL_NORM_COMPOUND(^, true)
+SM_HLSL_NORM_COMPOUND(<<, true)
+SM_HLSL_NORM_COMPOUND(>>, true)
 #undef SM_HLSL_NORM_COMPOUND
 
 template <class A>
