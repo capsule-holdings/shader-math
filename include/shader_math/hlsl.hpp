@@ -1821,12 +1821,9 @@ struct strong_elem {
     using type = typename decltype(pick())::type;
 };
 template <class A>
-inline constexpr bool is_double_scalar_v = [] {
-    if constexpr (HlslScalarArg<A>)
-        return std::is_same_v<num_elem_t<A>, double>;
-    else
-        return false;
-}();
+inline constexpr bool is_double_scalar_v = false;
+template <HlslScalarArg A>
+inline constexpr bool is_double_scalar_v<A> = std::is_same_v<num_elem_t<A>, double>;
 template <class... Ts>
 struct strong_common {
     using type = void;
@@ -2066,12 +2063,26 @@ SHADER_MATH_INLINE auto cross(const A& a, const B& b) {
     using E = detail::norm_elem_t<A, B>;
     return ::shader_math::hlsl::cross(detail::norm_vec<E, 3>(a), detail::norm_vec<E, 3>(b));
 }
-// the classification functions convert integers and bools to float
+// the classification functions convert integers and bools to float (the
+// parameters name the types because of the MSVC UCRT, see detail::isnan)
 #define SM_HLSL_NORM_CLASSIFY(name)                                                       \
-    template <class A>                                                                    \
-        requires(detail::BoolVecOf<A, lang_tag> || (detail::VecOf<A, lang_tag> && detail::IntVec<A>)) \
-    SHADER_MATH_INLINE auto name(const A& a) {                                            \
-        return ::shader_math::hlsl::name(detail::norm_vec<float, detail::width_v<A>>(a)); \
+    template <int N, class T>                                                             \
+        requires(N >= 2 && detail::is_int_elem_v<T>)                                      \
+    SHADER_MATH_INLINE detail::bvec<N, lang_tag> name(const vector<T, N>& v) {            \
+        return ::shader_math::hlsl::name(vector<float, N>(v));                            \
+    }                                                                                     \
+    template <class T, int N, int... Is>                                                  \
+        requires(sizeof...(Is) >= 2 && detail::is_int_elem_v<T>)                          \
+    SHADER_MATH_INLINE auto name(const detail::swz<T, N, lang_tag, Is...>& s) {           \
+        return ::shader_math::hlsl::name(detail::to_vec(s));                              \
+    }                                                                                     \
+    template <int N>                                                                      \
+    SHADER_MATH_INLINE detail::bvec<N, lang_tag> name(const detail::bvec<N, lang_tag>& b) { \
+        return ::shader_math::hlsl::name(vector<float, N>(b));                            \
+    }                                                                                     \
+    template <int N, int... Is>                                                           \
+    SHADER_MATH_INLINE auto name(const detail::bswzn<N, lang_tag, Is...>& b) {            \
+        return ::shader_math::hlsl::name(detail::to_bvec(b));                             \
     }                                                                                     \
     template <int R, int C>                                                               \
     SHADER_MATH_INLINE matrix<bool, R, C> name(const matrix<bool, R, C>& m) {             \

@@ -1490,12 +1490,16 @@ concept MixedVec3 =
 // either, so half next to float or a 32- / 64-bit integer is ambiguous
 // (max(vec3, f16vec3)). The operators, pow and atan take it.
 template <class A>
-using num_elem_t = typename decltype([] {
-    if constexpr (vec_size_v<A> >= 2)
-        return std::type_identity<vec_elem_t<A>>{};
-    else
-        return std::type_identity<typename scalar_value<std::remove_cvref_t<A>>::type>{};
-}())::type;
+struct num_elem {
+    using type = typename scalar_value<std::remove_cvref_t<A>>::type;
+};
+template <class A>
+    requires(vec_size_v<A> >= 2)
+struct num_elem<A> {
+    using type = vec_elem_t<A>;
+};
+template <class A>
+using num_elem_t = typename num_elem<A>::type;
 template <class A>
 inline constexpr bool is_vague_with_half_v =
     std::is_same_v<num_elem_t<A>, float> ||
