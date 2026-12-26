@@ -30,6 +30,10 @@ struct binary16 {
     SHADER_MATH_INLINE binary16(float f) : bits_(from_f32(f)) {}
     SHADER_MATH_INLINE binary16(double d) : bits_(from_f32(static_cast<float>(d))) {}
     SHADER_MATH_INLINE binary16(int i) : bits_(from_f32(static_cast<float>(i))) {}
+    // the other integers, which would be ambiguous between the three above
+    template <class I>
+        requires(std::is_integral_v<I> && !std::is_same_v<I, int>)
+    SHADER_MATH_INLINE explicit binary16(I i) : bits_(from_f32(static_cast<float>(i))) {}
     SHADER_MATH_INLINE operator float() const { return to_f32(bits_); }
 
     SHADER_MATH_INLINE binary16 operator-() const { return binary16(-to_f32(bits_)); }

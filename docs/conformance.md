@@ -62,14 +62,15 @@ python3 tests/conformance/run.py --cxx g++ --check tests/conformance/known_misma
   (or edit `known_mismatches.txt` directly) to lock in improvements.
 - The baseline is pinned to Linux GCC (`g++`, libstdc++), where scalar `round(s)` does not collide with
   `::round(float)` (unlike libc++ / Apple Clang), so `h_s_round` and `g_s_round` are guarded against regression.
+  `h_vector_bare` is listed for the gcc 13 of the CI runner; gcc 14 accepts it, and reports it as resolved.
 
 ## Reading the results
 
 - The results vary slightly with the compiler and standard library (for example, libc++ declares `::round(float)`,
   so the scalar call `round(s)` under `using namespace hlsl` becomes ambiguous).
-- Statements that are rejected on purpose (HLSL's implicit truncation, implicit mixing of half and float, and HLSL's
-  implicit conversion between bool and float) and statements that need an opt-in macro (nested swizzles and
-  multi-component matrix swizzles) are also counted as mismatches.
+- Statements that need an opt-in macro (nested swizzles and multi-component matrix swizzles) are also counted as
+  mismatches. To measure with them enabled, pass
+  `-- -DSHADER_MATH_NESTED_SWIZZLE -DSHADER_MATH_MATRIX_SWIZZLE`.
 - Things that cannot be expressed in C++ (swizzles on scalars such as `s.xxx`, `not()`, calls whose only arguments
   are `1.0`, which becomes double, and the fact that GLSL rejects the C-style cast `(vec3)v`) are also counted as
   mismatches.

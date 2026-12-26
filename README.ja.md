@@ -61,8 +61,8 @@ void glsl_side() {
     接尾辞の無いリテラルはベクトルの型になる（`int16_t3 * 2` は `int16_t3` のまま。HLSL では型を持つ `int` の変数も、ここでは
     そのリテラルとして扱う）。スカラーを取る関数（`min`、`max`、`clamp`、HLSL の `select` と `mul`）と HLSL の整数行列も
     同じ規則に従う（`clamp(ivec3, 0, 5u)` は `uvec3`、`int3x3 * 2u` は `uint3x3`）。
-    HLSL では浮動小数点の関数が int ベクトルを float として受け取る（`sqrt(int3)` は `float3`）。bool ↔ int、half ↔ int、
-    もう一方の言語との変換は明示的なまま。コンストラクタは変換する（`int3(a)`、`int4(i.xy, 2.9f, k)`）
+    HLSL では浮動小数点の関数が int ベクトルを float として受け取る（`sqrt(int3)` は `float3`）。HLSL は bool ↔ int も
+    暗黙変換する。もう一方の言語との変換は明示的なまま。コンストラクタは変換する（`int3(a)`、`int4(i.xy, 2.9f, k)`）
   - 関数: `abs` `sign`（int のみ）`min` `max` `clamp`、HLSL の `dot` `mul(v, v)` `all` `any` `select` `asint` `asuint`
     `asfloat`、GLSL の `equal` / `lessThan` / … `mix(x, y, bvec)` `floatBitsToInt` `floatBitsToUint` `intBitsToFloat`
     `uintBitsToFloat`（引数は GLSL の暗黙変換どおりに変換する: `intBitsToFloat(i16vec3)`）。GLSL では浮動小数点の関数（`sqrt`、
@@ -85,7 +85,7 @@ void glsl_side() {
   `bitfieldReverse` は 16 ビットのレーンを int として受け取る。16 ビットのキャストとして HLSL の `asint16` `asuint16` `asfloat16`
   と GLSL の `float16BitsToInt16` `float16BitsToUint16` `int16BitsToFloat16` `uint16BitsToFloat16`、GLSL のパックとして
   `packInt2x16` `packUint2x16` `packInt4x16` `packUint4x16` `packInt2x32` `packUint2x32` `packFloat2x16` とそれぞれの
-  `unpack*`（最初の成分が下位ビット）。未対応: half との混在
+  `unpack*`（最初の成分が下位ビット）。half と混ぜると、16 ビットの整数は half で、HLSL ではそれより広い整数も float で計算する
 - 整数行列（HLSL のみ。GLSL には無い）: `hlsl::int1x1`〜`int4x4` と `uint1x1`〜`uint4x4`。成分ごとの演算子（`%`、ビット演算、
   シフトを含む）、`mul`（折り返し）、`transpose`、比較、`abs` `sign` `min` `max` `clamp`、整数ベクトルと同じ暗黙変換と混在演算
   （`float3x3 f = im;`、`im + m` は `float3x3`）。浮動小数点の関数は float の行列を返し（`sqrt(int3x3)` は `float3x3`）、
@@ -93,20 +93,20 @@ void glsl_side() {
 - half 行列: `hlsl::halfRxC` と `glsl::f16matCxR`（float と同じく**別型**・explicit 変換。非正方の形対応も float と同一）。
   `determinant` / `inverse` も half のまま計算する。真の fp16 は underflow / overflow が早いので、条件の悪い行列を渡さないこと
   - `sizeof(half3) == 8`（4×binary16 パック）。`sizeof(float3) == 16` と同様、**言語互換であり GPU ABI ではない**
-  - half と float の**暗黙混合演算は不可**（`half3 * float3` / `half3 * 2.0f` はコンパイルエラー、変換は explicit）。コンストラクタ引数は変換する（`half3(1.0f, 2.0f, 3.0f)`、`float4(v2, h2)` は可）
+  - **half と float を混ぜた演算は float で計算する**（`half3 * float3` と `half3 * 2.0f` は `float3`）。HLSL は戻す方向も暗黙変換し（`half3 r = h * a;`）、GLSL は拡げる方向だけ（`vec3 r = h;`）。接尾辞の無いリテラルは言語に従う: HLSL の `h * 2.0` は `half3` のまま（`double` の変数はこのリテラルと区別できない）、GLSL の `h * 2.0` は `vec3`
   - コンパイラ下限: gcc/clang は C++ で使える `_Float16` が必要（x86 では gcc 12+ / clang 15+、AArch64 では gcc 13+）。MSVC はビット格納のソフトウェア型で対応。未対応コンパイラでは half 型群は定義されない（float 面は無影響）
   - ARM ターゲットでは `arm_neon.h` がグローバル `float16_t` を定義するため、`using namespace glsl` 下の非修飾 `float16_t` は曖昧になる。`glsl::float16_t` と修飾するか `hlsl::half` を使う
 - 行列: HLSL は R,C ∈ {1,2,3,4} の全16形（`float1x1`〜`float4x4`、`double1x1`〜`double4x4`、`half1x1`〜`half4x4`、`int1x1`〜`uint4x4`、`bool1x1`〜`bool4x4`、`matrix<T, R, C>`）、GLSL は C,R ∈ {2,3,4} の全9形。`hlsl::floatRxC`（行格納・行優先 ctor）と `glsl::matCxR`（列格納・列優先 ctor）は **別型**、相互変換は explicit（R,C ≥ 2 の形）
 - 対応関係は非正方で入れ替わる: `float3x4`（3行4列）≡ `mat4x3`（4列3行）
-- 比較結果: `hlsl::bool1/2/3/4` と `glsl::bvec2/3/4`（別型）、`hlsl::boolRxC`（`matrix<bool, R, C>`）。算術なし・bool への暗黙変換なし（1成分の `bool1` / `bool1x1` を除く）。
-  float ベクトルとは明示的に変換できる（`float3(b)` は真で 1、`bool3(v)` / `bvec3(v)` は 0 以外で真）。暗黙の変換は無い
-  （GLSL には無い。HLSL の暗黙変換は意図して入れていない）
+- 比較結果: `hlsl::bool1/2/3/4` と `glsl::bvec2/3/4`（別型）、`hlsl::boolRxC`（`matrix<bool, R, C>`）。スカラーの bool への暗黙変換なし（1成分の `bool1` / `bool1x1` を除く）。HLSL の演算では bool を 0 か 1 として扱う（`a * b`、`b + b` は int ベクトル、`max(b, 0.5)`）。GLSL には bool の算術は無い。
+  数値のベクトルと変換できる（`float3(b)` は真で 1、`bool3(v)` / `bvec3(v)` は 0 以外で真）。HLSL では暗黙に変換し
+  （`float3 f = b;`、`bool3 t = v;`）、GLSL ではコンストラクタだけ
 - `hlsl::vector<T, N>`（`vector<float, 3>` = `float3`）。`using namespace std` と `using namespace hlsl` を同じスコープで
   使うと `vector` が曖昧になるので、`std::vector` と修飾する
-  `bool3(true, false, true)` / `bool3(true)` で作れる（引数は bool のみ。int や float からは作れない。
-  HLSL は `bool3 b = true;` も可）。
-  成分は `b[i]` と単成分の `.x` 〜 `.w` / `.r` 〜 `.a` で読む。`.x` などへは bool か別の成分を代入できる
-  （`b.x = true`、`b.x = c.y`、`b[i] = true`。int は不可）。複数成分の swizzle への書き込みは無い
+  `bool3(true, false, true)` / `bool3(true)`、数値（`bool3(1, 0, 1)`）、短いベクトル（`bool4(b, true)`）から
+  作れる。HLSL は `bool3 b = true;` も可。
+  成分は `b[i]` と swizzle（`b.x`、`b.zy`）で読む。`.x` などへは bool か別の成分を代入できる
+  （`b.x = true`、`b.x = c.y`、`b[i] = true`。HLSL では数値も可）。`.xy` などへは bool ベクトルを代入できる
 - Slang / HLSL と共有できる型・演算のサブセットは [docs/slang_compat.md](docs/slang_compat.md) 参照
   （Slang との相互コンパイル検証ハーネスで CI 照合済み）
 
@@ -142,7 +142,8 @@ HLSL の行列には拡張の `shader_math::ext::inverse(m)` を使う（言語�
 
 - `hlsl` の `float3x4 * float4x3` → エラー（`mul` を使う）
 - `glsl` の内次元不一致 `mat3 * mat4x2` → エラー
-- `float3 + float4` → エラー（サイズ変換は明示 ctor のみ）
+- `glsl` の `vec3 + vec4` → エラー（サイズ変換は ctor のみ）。HLSL は、DXC が警告付きでするのと同じく切り詰める: `float3 + float4` は `float3` で、
+  `float3 v = f4;` と `mul(f4, m33)` も通る。広げる方向は両言語ともエラー
 - `if (a == b)`（hlsl）→ エラー（`all()` / `any()` で還元）
 - `v.xx = ...`（重複 swizzle への書き込み）→ エラー
 - `hlsl::matrix` ⇔ `glsl::matrix`、`hlsl::float3` ⇔ `glsl::vec3` の暗黙変換・混ぜた演算 → エラー（explicit のみ）
@@ -207,7 +208,11 @@ shader_math::store(m, ptr);                // 行列はコンストラクタの�
 ## 成分ごと関数（intrinsics）
 
 ベクトル（float / half）に対する成分ごと関数。スカラー第 2/3 引数は演算子と同じ規則
-（float ベクトルは算術スカラー可、half ベクトルは half のみ）。
+（half ベクトルに `float` の引数を渡すと float で計算する。GLSL では下に書くとおりエラー）。
+HLSL では、言語と同じく引数の幅・要素型・種類が違ってもよい。ベクトルは最も短いものに切り詰め、スカラーは全成分に広げ、
+bool は 0 か 1 として扱う（`dot(v3, v4)`、`step(v, 0.5)`、`clamp(v, lo, 1.0)`、`max(v, b)`）。
+GLSL では、`double` のオーバーロードがある関数で half と `float` を混ぜると曖昧になり（`max(f16vec3, vec3)`）、
+glslang と同じくエラーになる。`pow` と `atan` では使える。エラーになるところは明示的に変換する。
 
 スカラーにも効く（`max(dot(n, l), 0.0)`、`saturate(v.x)`、`lerp(a, b, 0.5f)`）。ベクトル引数が無く、
 少なくとも 1 つが float / double / half / 1 成分の swizzle（`v.x`）/ 行列の要素（`m._11`）の呼び出しがスカラー版になり、
@@ -227,7 +232,8 @@ genType = スカラー / ベクトルだけなので `glsl` で `abs(mat3)` は�
 `log` `log2` `sin` `cos` `tan` `asin` `acos` `atan` `sinh` `cosh` `tanh` `radians` `degrees`、
 `min` `max` `pow` `fmod`（行列 / スカラー）、`atan2`、`step`（`step(スカラー, 行列)` も可）、
 `lerp`（`t` は行列 / スカラー）、`clamp`、`smoothstep`、`mad`、`isnan` `isinf` `isfinite`
-（`boolRxC` を返す）。同じ形の行列同士のみ（`float2x3` と `float3x2` は混ぜられない）。
+（`boolRxC` を返す）。形の違う行列は共通の部分に切り詰める。演算子では一方の形がもう一方を含む必要がある
+（`float2x3 + float3x2` は HLSL と同じくエラー）。
 
 - 両言語共通: `abs` `sign` `min` `max` `clamp` `step` `smoothstep` `floor` `ceil` `trunc`
   `round` `sqrt` `exp` `exp2` `log` `log2` `pow` `sin` `cos` `tan` `asin` `acos` `atan`

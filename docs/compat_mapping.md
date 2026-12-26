@@ -17,7 +17,7 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | Concept | HLSL | GLSL | shader-math | Notes |
 | --- | --- | --- | --- | --- |
 | float vector | `float2` to `float4` | `vec2` to `vec4` | ○ / ○ | `hlsl::float3` and `glsl::vec3` are distinct types. Conversion is explicit (`glsl::vec3(f)`) |
-| Template syntax | `vector<float, 3>` | − | ○ | `hlsl::vector<T = float, N = 4>`. `vector` without `<>` is △ (accepted by clang, rejected by gcc) |
+| Template syntax | `vector<float, 3>` | − | ○ | `hlsl::vector<T = float, N = 4>`. `vector` without `<>` is △ (accepted by clang and gcc 14, rejected by gcc 13) |
 | half vector | `half2` to `half4` (when 16-bit types are enabled) | `f16vec2` to `f16vec4` (`GL_EXT_shader_explicit_arithmetic_types`) | ○ / ○ | Requires `_Float16` usable in C++ ("Types" in the README) |
 | half scalar | `half` | `float16_t` | ○ / △ | On ARM this is ambiguous with `::float16_t` from `arm_neon.h`, so write `glsl::float16_t` |
 | double vector | `double1` to `double4` | `dvec2` to `dvec4`, `f64vec2` to `f64vec4` | ○ / ○ | `sizeof(double3) == 32` (4 lanes). Distinct per language, explicit conversion across languages |
@@ -42,7 +42,7 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | Single scalar `float3(s)` / `vec3(s)` | Error | ○ (all components) | △ / ○ | HLSL allows the cast `(float3)s` and the implicit conversion `float3 v = s`. In C++ these go through the same constructor, so `float3(s)` also compiles |
 | Implicit conversion from a scalar `float3 v = 1.0` | ○ | Error | ○ / ○ | In GLSL, write `vec3(1.0)` |
 | Truncation `float3(v4)` / `vec3(v4)` | Error (the cast `(float3)v4` is allowed) | ○ | △ / ○ | HLSL `float3(v4)` cannot be distinguished from a cast in C++, so it compiles |
-| Implicit truncation `float3 v = v4` | ○ (DXC warns) | Error | × / ○ | Rejected on purpose (write `(float3)v4` / `float3(v4)`) |
+| Implicit truncation `float3 v = v4` | ○ (DXC warns) | Error | ○ / ○ | Any element type, and matrices as well (`float2x2 m = m33`) |
 | Widening `float4 v = v3` | Error | Error | ○ / ○ | An error in shader-math as well |
 | Matrix: list of scalars | ○ (filled in row-major order) | ○ (filled in column-major order) | ○ / ○ | |
 | Matrix: row / column vectors `float2x2(r0, r1)` / `mat2(c0, c1)` | ○ | ○ | ○ / ○ | |
@@ -53,10 +53,13 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | Matrix → vector `float4 v = m22` / `vec4(m2)` | ○ (same component count, row order) | ○ (first N components in column order) | ○ / ○ | HLSL allows this whenever R×C ∈ {1..4} (implicitly as well: `2x2` ↔ `float4`, `1x3`/`3x1` ↔ `float3`, `1x1` ↔ `float1`/`float`). GLSL allows it only explicitly (`vec3(m2)`, `vec4(m3)`) |
 | Matrices mixed into constructor arguments | In a matrix ctor, with an exact component count (`float3x3(m22, s, s, s, s, s)`, row order) | In a vector ctor, only the last argument may have components left over (`vec4(s, m2)`, column order). Not allowed in a matrix ctor | ○ / ○ | An HLSL vector ctor (`float4(s, m2)`) is an error because the component count does not match |
 | Explicit conversion between half and float `half3(f)` / `f16vec3(v)` | ○ | ○ | ○ / ○ | |
-| Implicit conversion between half and float, and mixed operations `h * a`, `float3 v = h` | ○ | Partly ○ (f16 → f32 direction) | × / × | Rejected on purpose (because rounding would be mixed in) |
-| Mixing half and float vectors in one ctor `float4(v2, h2)` | ○ | ○ | ○ / ○ | Single-argument implicit conversion (`float2x2 m = h4`) remains × |
+| Implicit conversion between half and float, and mixed operations `h * a`, `float3 v = h` | ○ | Partly ○ (f16 → f32 direction) | ○ / ○ | Mixed operations compute in float. An unsuffixed literal (`h * 2.0`) keeps HLSL half vectors in half; a `double` variable cannot be told from such a literal. GLSL literals are float, so `h * 2.0` is a `vec3` |
+| Mixing half and float vectors in one ctor `float4(v2, h2)` | ○ | ○ | ○ / ○ | Also when both the shape and the element type change (`float2x2 m = h4`) |
 | Explicit conversion between bool and float `float3(b)` / `bool3(v)` | ○ | ○ | ○ / ○ | Nonzero is true (NaN is also true); true becomes 1 |
-| Implicit conversion between bool and float `float3 v = b` | ○ | Error | × / ○ | Rejected on purpose |
+| Implicit conversion between bool and float `float3 v = b` | ○ | Error | ○ / ○ | Truncates like the other conversions (`bool2 t = v4`) |
+| Bool vectors from lists `bool3(1, 0, s)`, `bool4(b, s)`, and `float4(b, 1.0)` | ○ | ○ | ○ / ○ | |
+| Vector or matrix → scalar, explicit `float(v)` | ○ | ○ | ○ / ○ | The first component. `bool(v)` is ×: `if (a == b)` would then compile |
+| Vector or matrix → scalar, implicit `float s = v` | ○ (DXC warns) | Error | × / ○ | Left out on purpose: C functions such as `fabs(v)` would compile and use one component. Write `v.x` or `float(v)` |
 | Implicit bool splat `bool3 b = true` | ○ | Error | ○ / ○ | |
 | Initializer list `float3 v = {1, 2, 3}` | ○ | ○ | ○ / ○ | HLSL flattening `float4 v = {v3, 1}` and `float2x2 m = {v2, 3, 4}` are also allowed. GLSL `mat2 m = {v2, 3.0, 4.0}` is an error (same in shader-math) |
 | C-style cast `(float3)x` | ○ | Error (write `vec3(x)`) | ○ / △ | GLSL `(vec3)x` is valid C++ syntax, so it compiles |
@@ -78,26 +81,28 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | Multiple matrix components `m._m00_m11` | ○ | − | △ / − | Opt-in via `SHADER_MATH_MATRIX_SWIZZLE` (2 components) / `SHADER_MATH_MATRIX_SWIZZLE3` (3 components) |
 | `.length()` | − | ○ (component count; column count for matrices) | − / ○ | |
 | Reading bool vector components `b.x` / `b[i]` | ○ | ○ | ○ / ○ | |
-| Writing bool vector components `b.x = true`, `b.x = c.y`, `b[i] = true` | ○ | ○ | ○ / ○ | Assign a bool or another component (HLSL `b.x = 1` / `b[i] = 1` is ×; as with `bool3(1)`, bools are not created from int) |
+| Writing bool vector components `b.x = true`, `b.x = c.y`, `b[i] = true` | ○ | ○ | ○ / ○ | Assign a bool or another component. HLSL also takes numbers (`b.x = 1`) |
+| Bool vector swizzles `b.xy`, `b.zy = c.xy` | ○ | ○ | ○ / ○ | Read, write, and `.stpq` in GLSL. Two different ones do not work as the branches of `?:` (△): convert one, `bool2(b.xy)` |
 | Passing `v.x` to variadic arguments | − | − | △ | `v.x` is a proxy type, so pass `float(v.x)` to `printf` and similar functions |
 
 ## Operators
 
 | Syntax | HLSL | GLSL | shader-math | Notes |
 | --- | --- | --- | --- | --- |
-| `+ - * /` (vector with vector, vector with scalar) | ○ | ○ | ○ / ○ | float vectors also accept int / double scalars. half vectors accept only half scalars (HLSL `h * 2.0` is ×) |
+| `+ - * /` (vector with vector, vector with scalar) | ○ | ○ | ○ / ○ | float vectors also accept int / double scalars. half with a `float` scalar computes in float |
 | Unary `-` `+` | ○ | ○ | ○ / ○ | `+b` on a bool vector is also allowed |
 | `++` `--` (vectors and matrices) | ○ | ○ | ○ / ○ | |
-| Operations on vectors of different widths `a3 + a4` | ○ (truncated; DXC warns) | Error | × / ○ | Rejected on purpose |
+| Operations on vectors of different widths `a3 + a4` | ○ (truncated; DXC warns) | Error | ○ / ○ | The result has the smaller width. Matrices likewise (`m3 + m4`) when one shape contains the other |
+| Operators on bool vectors and matrices `a + b`, `b * 2.0`, `i & b`, `-b` | ○ (0 and 1) | Error | ○ / ○ | `b + b` is an int vector |
 | `%`, `%=` (float) | ○ (same as `fmod`; sign of x; error on `double`) | − | ○ / − | GLSL uses `mod()` (sign of y). HLSL rejects `%` / `%=` on `double` (matching DXC) |
 | `==` `!=` | Per-component bool vector | bool that is true when all components are equal | ○ / ○ | Found with the meaning that matches the type, even without `using` |
 | `<` `<=` `>` `>=` | Per-component bool vector | Not available for vectors (`lessThan()` and others) | ○ / ○ | |
 | `if (a == b)` (vectors) | Error (`all()` / `any()`) | ○ (bool) | ○ / ○ | |
 | `&&` `\|\|` on bool vectors, condition of the ternary operator | Error (`and()` / `or()` / `select()`) | Error (`mix(x, y, b)`) | ○ / ○ | HLSL `and()` / `or()` have the same names as C++ alternative tokens, so they are × |
-| `!` on bool vectors | ○ | Error (`not()`) | ○ / ○ | GLSL `not()` is a C++ keyword, so use `not_()` (△) |
-| `*` between matrices | Per component (same shape only) | Matrix product (inner dimensions must match) | ○ / ○ | In HLSL, the matrix product is `mul()` |
+| `!` on bool and numeric vectors, matrices | ○ | Error (`not()`) | ○ / ○ | GLSL `not()` is a C++ keyword, so use `not_()` (△) |
+| `*` between matrices | Per component (float2x3 with float3x2 is an error) | Matrix product (inner dimensions must match) | ○ / ○ | In HLSL, the matrix product is `mul()` |
 | `*` between a matrix and a vector | Error (`mul()`) | `m * v` / `v * m` | ○ / ○ | |
-| `mul(a, b)` (9 forms) | ○ | − | ○ / − | `mul(v4, m3)` / `mul(m3, m23)` with mismatched dimensions are truncated and accepted by DXC, but are × in shader-math |
+| `mul(a, b)` (9 forms) | ○ | − | ○ / − | With mismatched inner dimensions (`mul(v4, m3)`, `mul(m3, m23)`) the longer side is truncated, as in DXC |
 | Compound assignment `+= -= *= /=` | ○ | ○ | ○ / ○ | GLSL `m *= n` (square) and `v *= m` are also allowed. HLSL `v *= m` is an error |
 
 ## Built-in functions
@@ -158,7 +163,7 @@ Differences caused by C++ syntax:
 | Constructors | `int4(v.xy, 2.9, k)` | same | ○ / ○ | Arguments convert; float → int truncates toward zero |
 | float → int conversion | `int3(a)`, `int3 v = a;` | `ivec3(a)` (no implicit form) | ○ / ○ | NaN gives 0 and out-of-range values saturate (both languages leave them undefined) |
 | int → float, int ↔ uint | implicit either way | implicit int → uint, int / uint → float only | ○ / ○ | |
-| bool ↔ int | implicit | constructor only | △ / ○ | HLSL's implicit form is × (`int3(b)` / `bool3(i)`), as for bool ↔ float |
+| bool ↔ int | implicit | constructor only | ○ / ○ | As for bool ↔ float |
 | `+ - * /` | ○ | ○ | ○ / ○ | Wrap around. `x / 0` gives all bits set, `INT_MIN / -1` wraps (undefined in the languages) |
 | `%` | truncating | truncating | ○ / ○ | Sign of the dividend; `x % 0` gives all bits set |
 | `& \| ^ ~` | ○ | ○ | ○ / ○ | |
@@ -181,7 +186,7 @@ Differences caused by C++ syntax:
 | Integer and float16 packing | − | `packInt2x16` `packUint2x16` `packInt4x16` `packUint4x16` `packInt2x32` `packUint2x32` `packFloat2x16`, `unpack*` | − / ○ | The first component in the low bits |
 | 16- / 64-bit integers | `int16_t3` `uint64_t3` (`-enable-16bit-types` for 16 bits) | `i16vec3` `u64vec3` | ○ / ○ | Operators, int functions and bit functions at their width |
 | Mixed widths | the wider, unsigned when either is | one side converts implicitly | ○ / ○ | |
-| 16-bit integer with half | `int16_t3 + half3` → half3 | `i16vec3 + f16vec3` → f16vec3 | × / × | half converts explicitly, as with float |
+| 16-bit integer with half | `int16_t3 + half3` → half3 | `i16vec3 + f16vec3` → f16vec3 | ○ / ○ | In HLSL, 32- and 64-bit integers with half compute in float (an error in GLSL) |
 | Integer matrices | `int3x3` `uint3x3` | − | ○ / − | `mul` wraps; `%`, bitwise operators, comparisons and the int functions row by row; float functions and `determinant` compute in float |
 | Matrix compared with a scalar | `m > 1.0` → bool3x3 | − (`==` only, whole matrix) | ○ / − | Every element type |
 | Carry, borrow, 64-bit product | − | `uaddCarry` `usubBorrow` `umulExtended` (uint), `imulExtended` (int) | ○ / ○ | |
@@ -200,6 +205,15 @@ Constructs that are errors in the language but compile, because C++ cannot disti
 Constructs that cannot be written because of C++ syntax: swizzles on scalars (`s.xxx`), `not()` / `and()` /
 `or()`, GLSL `1.0lf` double literal suffix, HLSL scalar `s % t` (write `fmod`), `v.x` passed to
 variadic arguments, and `out` / `inout` (taken by reference).
+
+### Arguments that need converting
+
+- HLSL converts the arguments of a function to one type: vectors and matrices are cut to the smallest, scalars are
+  splatted, bools count as 0 and 1 (`dot(a3, a4)`, `step(a, s)`, `clamp(a, b, 1.0)`, `max(a, b)`, `max(m3, m4)`).
+- GLSL has `float` and `double` overloads of most functions and half converts to both, so glslang finds half next to
+  `float` or a `float` literal ambiguous (`max(h, a)`, `dot(a, h)`, `max(h.x, 0.0)`), and shader-math rejects it as well.
+  Half next to an `int` scalar gives a `double` in glslang (`max(h.x, 2)`); shader-math rejects that too.
+  `pow` and `atan` have no `double` overload and compute in float; half with a 16-bit integer computes in half.
 
 Differences that appear only in values: in a scalar-only expression, `1.0` is a double in C++, so `s * (1.0 / 3.0)` is
 computed in double and then rounded to float (shaders compute in float). Operations with vectors convert the scalar to
@@ -231,7 +245,8 @@ Whether code compiles:
 | --- | --- |
 | Unqualified scalar `round(s)` | Ambiguous (an error) with libc++ and MSVC, because they have a global `::round(float)`. Compiles with libstdc++ |
 | `float16_t` | Ambiguous on ARM with `::float16_t` from `arm_neon.h` |
-| `vector r = v4` (without `<>`) | Compiles with clang, does not compile with gcc |
+| `vector r = v4` (without `<>`) | Compiles with clang and gcc 14, does not compile with gcc 13 |
+| Scalar `atan2(s, k)` with a `float` and an `int` | Ambiguous with libc++ (its global `::atan2` templates). Compiles with libstdc++ |
 | half types | Require `_Float16` usable in C++ (x86: gcc 12+ / clang 15+, AArch64: gcc 13+). MSVC uses a software implementation. Without it, the types do not exist |
 | `std::format` | Only in environments that have `<format>` (gcc 13+ and others) |
 | `<windows.h>` | Requires `NOMINMAX`, because it conflicts with the `min` / `max` macros |
@@ -265,30 +280,36 @@ GPU ABI. Shader compilers also differ from each other (Slang's CPU `round`, DXC'
 | GPU-only | Derivatives (`ddx` / `dFdx`), textures, wave / subgroup, atomics, `clip` / `discard` |
 | Qualifiers and layout | `precise`, semantics, `cbuffer` / `uniform` packing (`sizeof(float3) == 16` is not the GPU ABI) |
 
-## Conformance rate (2026-11-23)
+## Conformance rate (2026-12-27)
 
-The fraction of the 955 cases in `tests/conformance/` (HLSL 520, GLSL 435) for which shader-math accepts and rejects
+The fraction of the 1571 cases in `tests/conformance/` (HLSL 889, GLSL 682) for which shader-math accepts and rejects
 the same code as the language. The values exclude the out-of-scope categories. The int / uint and double cases were
-added with those features; the earlier columns cover the float / half cases only.
+added with those features; the earlier columns cover the float / half cases only. The last group, 616 systematic cases of operands and arguments of mixed types,
+widths and kinds, was added after the others and is where most of the remaining mismatches were found.
 
 | | v0.5.0 | before int / uint | main |
 | --- | --- | --- | --- |
-| HLSL float / half (340) | 74.8% | 91.6% | 93.5% |
-| GLSL float / half (256) | 78.5% | 96.1% | 97.3% |
-| HLSL int / uint (80) | − | − | 98.8% |
+| HLSL float / half (340) | 74.8% | 91.6% | 97.6% |
+| GLSL float / half (256) | 78.5% | 96.1% | 98.0% |
+| HLSL int / uint (80) | − | − | 100.0% |
 | GLSL int / uint (63) | − | − | 100.0% |
-| HLSL 16- / 64-bit (40) | − | − | 97.5% |
-| GLSL 16- / 64-bit (58) | − | − | 98.3% |
+| HLSL 16- / 64-bit (40) | − | − | 100.0% |
+| GLSL 16- / 64-bit (58) | − | − | 100.0% |
 | HLSL packing (8) | − | − | 100.0% |
 | GLSL packing (15) | − | − | 100.0% |
 | HLSL double (51) | − | − | 100.0% |
 | GLSL double (42) | − | − | 100.0% |
-| HLSL total (519) | − | − | 95.4% |
-| GLSL total (434) | − | − | 98.2% |
+| HLSL mixed operands (369) | − | − | 97.8% |
+| GLSL mixed operands (247) | − | − | 99.2% |
+| HLSL total (888) | − | − | 98.2% |
+| GLSL total (681) | − | − | 99.0% |
 
-The one int / uint mismatch is HLSL's implicit bool → int (`int3 r = bb;`), kept explicit like bool → float. The
-16- / 64-bit mismatches are 16-bit integers mixed with half (both languages). GLSL's float / half cases went up with `frexp` / `ldexp` taking int exponents.
+With the opt-in swizzle macros (`SHADER_MATH_NESTED_SWIZZLE`, `SHADER_MATH_MATRIX_SWIZZLE`) the totals are 98.4% (HLSL)
+and 99.1% (GLSL). They stay opt-in because nested swizzles alone raise the front-end time about 2.4x. What remains then
+cannot be told apart or written in C++ (swizzles on scalars, `not()`, functional casts that go through the same
+constructor as the C-style ones, two different swizzles in `?:`), or is left out on purpose (implicit vector → scalar and
+`bool(v)`).
 
-Measured with Apple Clang. With g++ (libstdc++), one more GLSL case matches (the case where the scalar `round(s)`
-becomes ambiguous because of libc++'s `::round(float)`). The remaining mismatches correspond to the × and △ entries in
+Measured with Apple Clang. With g++ 14.2 (libstdc++) the totals without the macros are 98.4% and 99.1%: the scalar `round(s)`
+of both languages and `atan2(s, k)` with an `int`, ambiguous here because of libc++'s global overloads, match as well. The remaining mismatches correspond to the × and △ entries in
 the tables above. To measure again, run `python3 tests/conformance/run.py --cxx <compiler>`.

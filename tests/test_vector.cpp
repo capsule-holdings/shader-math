@@ -55,7 +55,7 @@ static void test_bool_vector_glsl() {
 static_assert(std::is_same_v<shader_math::hlsl::vector<float, 1>, shader_math::hlsl::float1>);
 static_assert(std::is_convertible_v<shader_math::hlsl::float1, float> &&
               std::is_convertible_v<float, shader_math::hlsl::float1>);
-static_assert(!std::is_convertible_v<shader_math::hlsl::float3, shader_math::hlsl::float1>);
+static_assert(std::is_convertible_v<shader_math::hlsl::float3, shader_math::hlsl::float1>);  // truncates
 static_assert(std::is_same_v<decltype(shader_math::hlsl::float1() + shader_math::hlsl::float3()),
                              shader_math::hlsl::float3>);
 static_assert(std::is_same_v<decltype(shader_math::hlsl::float1().xx), shader_math::detail::swz<float, 1, shader_math::hlsl::lang_tag, 0, 0>>);

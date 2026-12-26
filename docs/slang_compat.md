@@ -39,7 +39,7 @@ The Slang version being checked is `slang_tag` in `ci.yml` (CI pins it and downl
 | Resource types and textures | `StructuredBuffer` and the like appear only in the wrapper (`kernels.slang`). Shared math is limited to pure functions |
 | Slang generics / `interface` | There is no counterpart on the C++ side (this harness covers only the math subset) |
 | Passing `v.x` directly to variadic arguments | In shader-math, `v.x` is a proxy type. For `printf` and similar, use `float(v.x)` (this does not apply to shared math, but take care) |
-| `.xyzw` on bool vectors | shader-math's `boolN` has no access by component name (it is a mask type for comparison results). Read it by index, as in `isnan(v)[2]` |
+| `.xyzw` on bool vectors | Works in shader-math (`b.x`, `b.zy`), but the shared files read bool vectors by index, as in `isnan(v)[2]` |
 | **CPU execution of half (`half2/3/4`)** | The C++ prelude of the CPU target in Slang (v2026.20) does not implement half vector arithmetic (`operator*` and others for `Vector<_Float16, 4>` are missing). The half cases are separated into `SM_INTEROP_HALF_CASES`, and `kernels_half.slang` is compiled to SPIR-V with `-target spirv`, run on Vulkan (lavapipe), and compared (`slang_interop_half_check`; skipped on devices without `shaderFloat16`) |
 
 ## Semantic differences (things that compile but whose results or rules may differ)
@@ -66,9 +66,9 @@ The Slang version being checked is `slang_tag` in `ci.yml` (CI pins it and downl
   `firstbithigh` / `firstbitlow` on 16- or 64-bit lanes. These are checked against DXIL only
   (`case_bits_int_width_firstbit`).
 
-- **Implicit mixing of half and float**: Slang (following HLSL rules) allows implicit promotion, but shader-math makes
-  it a compile error. The shared files **require explicit conversion** (`half4(f4)` / `float4(h4)`).
-  Compiling the C++ side enforces this rule mechanically; that is, the dual compile is the lint.
+- **Implicit mixing of half and float**: both accept it and compute in float. The shared files still **convert
+  explicitly** (`half4(f4)` / `float4(h4)`), so that the precision of each step is visible in the case. Neither compiler
+  enforces this.
 - **fp contraction (fmadd fusion)**: Rounding changes depending on the target and compiler.
   The harness builds the Slang-generated code with `-ffp-contract=off`, and the `near_` tier absorbs the difference
   with a relative 1e-5 (the tiered tolerances in `compare.py`: `exact_` = bit-exact,

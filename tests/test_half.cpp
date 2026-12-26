@@ -1,5 +1,5 @@
 // Half (binary16) vectors: construction, swizzles, component-wise ops,
-// comparisons, conversions, and the no-implicit-mixing restriction.
+// comparisons, conversions, and mixing with float.
 //
 // Test strictness follows the element type:
 //   exact  - Hadamard ops on values exactly representable in binary16
@@ -31,44 +31,57 @@ static_assert(sizeof(h::half3) == 8);  // 4 x binary16, like sizeof(float3) == 1
 static_assert(sizeof(h::half4) == 8);
 static_assert(!std::is_same_v<h::half3, g::f16vec3>);  // one vector type per language
 
-// ---- no implicit half/float mixing ------------------------------------------
+// ---- half / float mixing: each language's own implicit conversions -----------
+template <class A, class B>
+using mul_op_t = decltype(std::declval<const A&>() * std::declval<const B&>());
 template <class A, class B>
 concept can_mul_op = requires(const A& a, const B& b) { a* b; };
 template <class A, class B>
 concept can_add_op = requires(const A& a, const B& b) { a + b; };
 
 static_assert(can_mul_op<h::half3, h::half3>);
-static_assert(!can_mul_op<h::half3, h::float3>);  // explicit conversion required
-static_assert(!can_add_op<h::half3, h::float3>);
+static_assert(std::is_same_v<mul_op_t<h::half3, h::float3>, h::float3>);
+static_assert(std::is_same_v<mul_op_t<g::f16vec3, g::vec3>, g::vec3>);
+static_assert(std::is_same_v<mul_op_t<h::half3, h::int16_t3>, h::half3>);
+static_assert(std::is_same_v<mul_op_t<h::half3, h::int3>, h::float3>);
+static_assert(std::is_same_v<mul_op_t<h::half3, h::double3>, h::double3>);
+static_assert(std::is_same_v<mul_op_t<g::f16vec3, g::i16vec3>, g::f16vec3>);
+static_assert(!can_mul_op<h::half3, g::vec3>);  // never across languages
 static_assert(can_mul_op<h::half3, h::half>);
-static_assert(!can_mul_op<h::half3, float>);   // half3 * 2.0f does not compile
-static_assert(!can_mul_op<h::half3, double>);
-static_assert(!can_mul_op<h::half3, int>);
+static_assert(std::is_same_v<mul_op_t<h::half3, float>, h::float3>);
+// an unsuffixed literal takes the vector's type in HLSL; GLSL's 2.0 is a float
+static_assert(std::is_same_v<mul_op_t<h::half3, double>, h::half3>);
+static_assert(std::is_same_v<mul_op_t<h::half3, int>, h::half3>);
+static_assert(std::is_same_v<mul_op_t<g::f16vec3, double>, g::vec3>);
+static_assert(std::is_same_v<mul_op_t<h::float3, h::half>, h::float3>);
 static_assert(can_mul_op<h::float3, float>);   // float vectors keep loose scalars
 static_assert(can_mul_op<h::float3, double>);
 static_assert(can_mul_op<h::float3, int>);
-static_assert(!std::is_convertible_v<h::half3, h::float3>);  // explicit only
-static_assert(!std::is_convertible_v<h::float3, h::half3>);
+static_assert(std::is_convertible_v<h::half3, h::float3>);
+static_assert(std::is_convertible_v<h::float3, h::half3>);
+static_assert(std::is_convertible_v<g::f16vec3, g::vec3>);
+static_assert(!std::is_convertible_v<g::vec3, g::f16vec3>);  // GLSL widens only
 static_assert(std::is_constructible_v<h::float3, h::half3>);
 static_assert(std::is_constructible_v<h::half3, h::float3>);
 
 // matrices follow the same rules
 static_assert(sizeof(h::half4x4) == 32);  // 4 rows x 4 x binary16
 static_assert(can_mul_op<h::half3x3, h::half3x3>);        // Hadamard (HLSL)
-static_assert(!can_mul_op<h::half3x3, h::float3x3>);      // no implicit mixing
-static_assert(!can_add_op<h::half3x3, h::float3x3>);
-static_assert(!can_mul_op<h::half3x3, float>);            // half3x3 * 2.0f fails
+static_assert(std::is_same_v<mul_op_t<h::half3x3, h::float3x3>, h::float3x3>);
+static_assert(std::is_same_v<mul_op_t<h::half3x3, float>, h::float3x3>);
+static_assert(std::is_same_v<mul_op_t<h::half3x3, double>, h::half3x3>);
+static_assert(std::is_same_v<mul_op_t<g::f16mat3, double>, g::mat3>);
+static_assert(std::is_same_v<mul_op_t<g::f16mat3, g::vec3>, g::vec3>);
 static_assert(can_mul_op<h::half3x3, h::half>);
-static_assert(!std::is_convertible_v<h::half3x3, h::float3x3>);
-static_assert(std::is_constructible_v<h::float3x3, h::half3x3>);  // explicit
+static_assert(std::is_convertible_v<h::half3x3, h::float3x3>);
+static_assert(std::is_convertible_v<g::f16mat3, g::mat3> && !std::is_convertible_v<g::mat3, g::f16mat3>);
 static_assert(std::is_constructible_v<h::half3x3, h::float3x3>);
 static_assert(!std::is_convertible_v<g::f16mat3, h::half3x3>);    // cross-language
 static_assert(std::is_constructible_v<h::half3x3, g::f16mat3>);
 template <class M, class V>
 concept can_hlsl_mul = requires(const M& m, const V& v) { shader_math::hlsl::mul(m, v); };
 static_assert(can_hlsl_mul<h::half3x3, h::half3>);
-static_assert(!can_hlsl_mul<h::half3x3, h::float3>);  // element types must match
-static_assert(!can_hlsl_mul<h::float3x3, h::half3>);
+static_assert(can_hlsl_mul<h::half3x3, h::float3> && can_hlsl_mul<h::float3x3, h::half3>);
 
 static void test_half_hlsl() {
     {
@@ -104,7 +117,7 @@ static void test_half_hlsl() {
     const half3 neg = -a;
     CHECK_EQF(static_cast<float>(neg[1]), -2.0f);
 
-    // scalar ops require an exact half scalar
+    // a half scalar keeps the vector half
     const half3 scaled = a * half(2.0f);
     CHECK_EQF(static_cast<float>(scaled[2]), 6.0f);
     half3 comp = a;

@@ -49,6 +49,11 @@ struct SHADER_MATH_MAY_ALIAS mswz {
         static_assert(valid, "shader-math: matrix element accessor out of range for this matrix size");
         return d[RI * 4 + CI];
     }
+    template <class F>
+        requires(is_soft_half_v<T> && std::is_floating_point_v<F>)
+    SHADER_MATH_INLINE explicit operator F() const {
+        return static_cast<F>(static_cast<float>(static_cast<T>(*this)));
+    }
     template <class S>
         requires(valid && CvtScalar<S, T>)
     SHADER_MATH_INLINE mswz& operator=(const S& s) {
@@ -687,7 +692,6 @@ struct matrix
         requires((detail::any_vector_arg<V...> ||
                   (detail::any_matrix_arg<V...> && sizeof...(V) >= 2)) &&
                  detail::ctor_fill<R * C, T, hlsl::lang_tag, true, V...>() == 1 &&
-                 (sizeof...(V) >= 2 || !detail::any_foreign_elem<T, V...>) &&
                  !(C >= 2 && sizeof...(V) == R && (detail::vec_is<V, detail::hvec<C, T>>() && ...)))
     SHADER_MATH_INLINE matrix(const V&... v) SM_HMAT_INIT {
         T a[R * C];
@@ -695,17 +699,17 @@ struct matrix
         detail::unpack_dense<R, C>(a, row_);
     }
 
-    // HLSL cast-style shrink from a bigger matrix (upper-left cut). Growth is
-    // not provided (HLSL has no widening matrix cast).
+    // Truncation of a bigger matrix (upper-left cut), implicit like HLSL's
+    // (float2x2 r = m33). Growth is not provided (HLSL has no widening cast).
     template <class U, int R2, int C2>
         requires(!std::is_same_v<U, bool> && R2 >= R && C2 >= C && !(R2 == R && C2 == C))
-    SHADER_MATH_INLINE explicit matrix(const matrix<U, R2, C2>& o) SM_HMAT_INIT {
+    SHADER_MATH_INLINE matrix(const matrix<U, R2, C2>& o) SM_HMAT_INIT {
         for (int r = 0; r < R; ++r)
             for (int c = 0; c < C; ++c) row_[r][c] = detail::elem_cast<T>(o.row_[r][c]);
     }
 
-    // Element-type conversion: implicit between int, uint and float (HLSL
-    // converts them implicitly, as for vectors), explicit for half
+    // Element-type conversion: implicit between every numeric type, as for
+    // vectors
     template <class U>
         requires(!std::is_same_v<U, bool> && detail::implicit_elem_v<U, T, hlsl::lang_tag>)
     SHADER_MATH_INLINE matrix(const matrix<U, R, C>& o) SM_HMAT_INIT {
@@ -715,15 +719,14 @@ struct matrix
             for (int r = 0; r < R; ++r) row_[r] = detail::hvec<C, T>(o.row_[r]);
         }
     }
-    template <class U>
-        requires(!std::is_same_v<U, T> && !std::is_same_v<U, bool> &&
-                 !detail::implicit_elem_v<U, T, hlsl::lang_tag>)
-    SHADER_MATH_INLINE explicit matrix(const matrix<U, R, C>& o) SM_HMAT_INIT {
-        if constexpr (C == 1) {
-            for (int r = 0; r < R; ++r) row_[r][0] = detail::elem_cast<T>(o.row_[r][0]);
-        } else {
-            for (int r = 0; r < R; ++r) row_[r] = detail::hvec<C, T>(o.row_[r]);
-        }
+
+    // From a bool matrix (0 and 1), cut to size like the numeric ones
+    template <int R2, int C2>
+        requires(R2 >= R && C2 >= C)
+    SHADER_MATH_INLINE matrix(const matrix<bool, R2, C2>& o) SM_HMAT_INIT {
+        for (int r = 0; r < R; ++r)
+            for (int c = 0; c < C; ++c)
+                row_[r][c] = static_cast<bool>(o.row_[r][c]) ? T(1.0f) : T(0.0f);
     }
 
     // Explicit conversion from the corresponding GLSL matrix (same math object).
@@ -737,6 +740,13 @@ struct matrix
         constexpr int d = R < C ? R : C;
         for (int i = 0; i < d; ++i) m.row_[i][i] = T(1.0f);
         return m;
+    }
+
+    // The first element (float(m)), explicit as for vectors
+    template <class S>
+        requires(R * C >= 2 && detail::VecToScalar<S>)
+    SHADER_MATH_INLINE explicit operator S() const {
+        return detail::elem_cast<S>(static_cast<T>(row_[0][0]));
     }
 
     SHADER_MATH_INLINE detail::hvec<C, T>& operator[](int r) { return row_[r]; }
@@ -810,6 +820,20 @@ struct matrix<bool, R, C> {
         } else {
             (void)v;
         }
+    }
+
+    // From a numeric matrix (nonzero is true) or a bigger one (the upper-left
+    // part), implicit like HLSL's
+    template <class U, int R2, int C2>
+        requires(R2 >= R && C2 >= C && !(std::is_same_v<U, bool> && R2 == R && C2 == C))
+    SHADER_MATH_INLINE matrix(const matrix<U, R2, C2>& o) {
+        for (int r = 0; r < R; ++r)
+            for (int c = 0; c < C; ++c) {
+                if constexpr (std::is_same_v<U, bool>)
+                    row_[r][c] = static_cast<bool>(o.row_[r][c]);
+                else
+                    row_[r][c] = o.row_[r][c] != U(0.0f);
+            }
     }
 
     SHADER_MATH_INLINE row_t& operator[](int r) { return row_[r]; }
@@ -914,8 +938,8 @@ struct matrix {
             for (int r = 0; r < rr; ++r) col_[c][r] = detail::elem_cast<T>(o.col_[c][r]);
     }
 
-    // Element-type conversion: implicit when GLSL widens (float -> double),
-    // explicit otherwise (double -> float, half <-> float/double). Two
+    // Element-type conversion: implicit when GLSL widens (half -> float -> double),
+    // explicit otherwise (double -> float, float -> half). Two
     // constrained constructors rather than explicit(cond) for Apple Clang.
     template <class U>
         requires(detail::implicit_elem_v<U, T, glsl::lang_tag>)
@@ -930,6 +954,13 @@ struct matrix {
 
     // Explicit conversion from the corresponding HLSL matrix (same math object).
     SHADER_MATH_INLINE explicit matrix(const hlsl::matrix<T, Rn, Cn>& h);
+
+    // The first element: float(m)
+    template <class S>
+        requires detail::VecToScalar<S>
+    SHADER_MATH_INLINE explicit operator S() const {
+        return detail::elem_cast<S>(col_[0][0]);
+    }
 
     SHADER_MATH_INLINE detail::gvec<Rn, T>& operator[](int c) { return col_[c]; }
     SHADER_MATH_INLINE const detail::gvec<Rn, T>& operator[](int c) const { return col_[c]; }

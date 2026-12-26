@@ -1134,3 +1134,190 @@ for cid, body in [
     ("mat_ctor_mat_list", "mat3 r = mat3(mat2(a4), a4, s);"),
 ]:
     G("ctor", cid, body)
+
+# ============================ mixed operands =================================
+# Systematic: every function of a group on every combination below it, so that
+# the choice of cases does not depend on what shader-math accepts.
+# --- HLSL
+for op, sym in [("add", "+"), ("mul", "*"), ("mod", "%"), ("lt", "<"), ("eq", "==")]:
+    res = "bool" if op in ("lt", "eq") else "float"
+    H("operator", f"mix_{op}_bool_float", f"{res}3 r = bb {sym} a;")
+    if op != "eq":  # in the corpus above
+        H("operator", f"mix_{op}_bool_bool", f"{res}3 r = bb {sym} bb;")
+    H("operator", f"mix_{op}_bool_lit", f"{res}3 r = bb {sym} 2.0;")
+    H("operator", f"mix_{op}_mat_shape", f"{res}2x2 r = ({res}2x2)(m {sym} m4);")
+    H("operator", f"mix_{op}_mat_shape_cross", f"{res}2x2 r = ({res}2x2)(m23 {sym} m32);")
+    H("operator", f"mix_{op}_mat_vec", f"{res}3x3 r = m {sym} a;")
+    H("width", f"mix_{op}_i32_half", f"{res}3 r = ia {sym} h;")
+    H("width", f"mix_{op}_trunc_half", f"{res}3 r = h {sym} a4;")
+for op, sym in [("add", "+="), ("mul", "*=")]:
+    H("operator", f"mix_{op}_assign_bool", f"float3 r = a; r {sym} bb;")
+    H("operator", f"mix_{op}_assign_widen", f"float3 r = a; r {sym} a2;")
+    H("operator", f"mix_{op}_assign_trunc", f"float3 r = a; r {sym} a4;")
+    H("operator", f"mix_{op}_assign_mat_shape", f"float3x3 r = m; r {sym} m4;")
+for fn in ["dot", "max", "pow", "fmod", "step", "atan2", "distance", "reflect", "cross"]:
+    res = "float" if fn in ("dot", "distance") else "float3"
+    for tag, args in [("trunc", "a, a4"), ("trunc_first", "a4, a"), ("bool", "a, bb"), ("int", "a, ia"),
+                      ("half", "a, h"), ("half_trunc", "h, a4"), ("scalar", "a, s"), ("half_lit", "h, 2.0")]:
+        H("intrinsic", f"mix_{fn}_{tag}", f"{res} r = {fn}({args});")
+for fn in ["lerp", "clamp", "smoothstep", "mad"]:
+    for tag, args in [("trunc", "a, b, a4"), ("trunc_first", "a4, a, b"), ("bool", "a, b, bb"), ("int", "a, b, ia"),
+                      ("half", "a, h, b"), ("half_lit", "h, h, 0.5"), ("scalar", "a, b, s")]:
+        H("intrinsic", f"mix_{fn}_{tag}", f"float3 r = {fn}({args});")
+for fn in ["abs", "sqrt", "floor", "sign", "saturate"]:
+    H("intrinsic", f"mix_{fn}_bool", f"float3 r = {fn}(bb);")
+    H("intrinsic", f"mix_{fn}_trunc_result", f"float2 r = {fn}(a);")
+for fn in ["max", "pow", "atan2", "step"]:
+    for tag, args in [("half_lit", "hs, 1.0"), ("lit_half", "1.0, hs"), ("half_int", "hs, 1"), ("half_float", "hs, s"),
+                      ("half_comp_lit", "h.x, 1.0"), ("comp_half", "a.x, hs"), ("int_var", "s, ka"), ("half_int_var", "hs, ka")]:
+        H("scalar", f"mix_s_{fn}_{tag}", f"float r = {fn}({args});")
+for fn in ["clamp", "lerp", "smoothstep"]:
+    for tag, args in [("half_lits", "hs, 0.0, 1.0"), ("half_comp_lits", "h.x, 0.0, 1.0"), ("half_float", "hs, hs, s")]:
+        H("scalar", f"mix_s_{fn}_{tag}", f"float r = {fn}({args});")
+for tag, body in [("max_mat_shape", "float2x2 r = max(m, m4);"), ("lerp_mat_scalar", "float3x3 r = lerp(m, n, s);"),
+                  ("max_mat_scalar", "float3x3 r = max(m, s);"), ("transpose_trunc", "float2x2 r = transpose(m);"),
+                  ("determinant_nonsquare", "float r = determinant(m23);"), ("mul_bool_vec", "float3 r = mul(m, bb);"),
+                  ("mul_int_vec", "float3 r = mul(m, ia);"), ("mul_half_vec", "float3 r = mul(m, h);"),
+                  ("mul_mat4_mat3", "float3x3 r = mul(m4, m);"), ]:
+    H("matrix_fn", f"mix_{tag}", body)
+for tag, body in [("bool_swz_read", "bool2 r = bb.xy;"), ("bool_swz_yx", "bool2 r = bb.zy;"), ("bool_swz_splat", "bool3 r = bb.xxx;"),
+                  ("bool_swz_write", "bool3 r = bb; r.xy = bb.yz;"), ("bool_swz_write_num", "bool3 r = bb; r.xy = a2;"),
+                  ("bool_swz_dup_write", "bool3 r = bb; r.xx = bb.xy;"), ("bool_swz_out", "bool2 r = bb.xw;"),
+                  ("swz_trunc_init", "float2 r = a4.xyz;"), ("swz_widen_init", "float3 r = a4.xy;"),
+                  ("swz_write_trunc", "float3 r = a; r.xy = a;"), ("swz_write_scalar", "float3 r = a; r.xy = s;"),
+                  ("swz_write_bool", "float3 r = a; r.xy = bb.xy;")]:
+    H("swizzle", f"mix_{tag}", body)
+for tag, body in [("scalar_from_vec", "float r = a;"), ("scalar_from_swz", "float r = a.xy;"), ("scalar_from_mat", "float r = m;"),
+                  ("scalar_from_bool_vec", "bool r = bb;"), ("scalar_assign_vec", "float r = s; r = a;"),
+                  ("int_from_vec", "int r = a;"), ("mat_widen", "float4x4 r = m;"), ("mat_cross_trunc", "float2x2 r = m23;"),
+                  ("mat_cross_shape", "float3x2 r = m23;"), ("mat_from_half_vec", "float1x3 r = h;"), ("mat_from_bool", "float1x3 r = bb;"),
+                  ("mat_int_trunc", "int2x2 r = m;"), ("ctor_bool_mixed", "float4 r = float4(bb, 1.0);"),
+                  ("bool_ctor_nums", "bool3 r = bool3(1, 0.0, s);"), ("bool_ctor_vec_num", "bool4 r = bool4(bb, s);"),
+                  ("bool_from_int", "bool3 r = ia;"), ("bool_from_half", "bool3 r = h;"), ("half_from_bool", "half3 r = bb;"),
+                  ("half_from_int", "half3 r = ia;"), ("half_from_double", "half3 r = da;"), ("int_from_half", "int3 r = h;"),
+                  ("bool_splat_num", "bool3 r = 1.0;"), ("bool_widen", "bool4 r = bb;")]:
+    H("ctor", f"mix_{tag}", body)
+for tag, body in [("not_float", "bool3 r = !a;"), ("not_mat", "bool3x3 r = !m;"), ("neg_bool", "float3 r = -bb;"),
+                  ("and_bool", "bool3 r = bb & bb;"), ("or_bool", "bool3 r = bb | bb;"), ("xor_bool", "bool3 r = bb ^ bb;"),
+                  ("and_int_bool", "int3 r = ia & bb;"), ("shift_bool", "int3 r = ia << bb;"), ("and_float", "int3 r = ia & a;"),
+                  ("tilde_bool", "int3 r = ~bb;"), ("select_num_cond", "float3 r = select(a, b, c);"),
+                  ("select_mixed", "float3 r = select(bb, a, ia);"), ("select_trunc", "float3 r = select(bb, a, a4);"),
+                  ("select_scalar", "float3 r = select(bb, a, s);"), ("any_trunc", "bool r = any(a < a4);"),
+                  ("all_num", "bool r = all(ia);"),]:
+    H("operator", f"mix_{tag}", body)
+# --- GLSL
+for op, sym in [("add", "+"), ("mul", "*")]:
+    for tag, args in [("bool_float", "bb {} a"), ("bool_bool", "bb {} bb"), ("trunc", "a {} a4"), ("i32_half", "ia {} h"),
+                      ("u32_half", "ua {} h"), ("u16_half", "sb {} h"), ("half_i16", "h {} sa"), ("half_lit", "h {} 2.0"),
+                      ("half_int", "h {} 2"), ("half_scalar", "a {} hs"), ("half_double", "h {} da"), ("i64_half", "la {} h")]:
+        G("width" if "half" in tag else "operator", f"mix_{op}_{tag}", f"vec3 r = vec3({args.format(sym)});")
+    G("operator", f"mix_{op}_mat_shape", f"mat3 r = mat3(m {sym} m4);")
+    G("operator", f"mix_{op}_assign_half", f"vec3 r = a; r {sym}= h;")
+    G("operator", f"mix_{op}_assign_to_half", f"f16vec3 r = h; r {sym}= a;")
+    G("operator", f"mix_{op}_assign_i16_to_half", f"f16vec3 r = h; r {sym}= sa;")
+for fn in ["dot", "max", "pow", "mod", "step", "atan", "distance", "reflect", "cross"]:
+    res = "float" if fn in ("dot", "distance") else "vec3"
+    for tag, args in [("trunc", "a, a4"), ("bool", "a, bb"), ("int", "a, ia"), ("half", "a, h"), ("half_first", "h, a"),
+                      ("scalar", "a, s"), ("half_lit", "h, 2.0"), ("half_scalar", "a, hs"), ("half_i16", "h, sa")]:
+        G("intrinsic", f"mix_{fn}_{tag}", f"{res} r = {fn}({args});")
+for fn in ["mix", "clamp", "smoothstep", "fma"]:
+    for tag, args in [("trunc", "a, b, a4"), ("int", "a, b, ia"), ("half", "a, h, b"), ("half_lit", "h, h, 0.5"),
+                      ("half_scalar", "a, b, hs"), ("half_all", "h, h, hs")]:
+        G("intrinsic", f"mix_{fn}_{tag}", f"vec3 r = {fn}({args});")
+for fn in ["max", "pow", "atan", "step"]:
+    for tag, args in [("half_lit", "hs, 1.0"), ("lit_half", "1.0, hs"), ("half_int", "hs, 1"), ("half_float", "hs, s"),
+                      ("half_comp_lit", "h.x, 1.0"), ("comp_half", "a.x, hs"), ("int_var", "s, ka"), ("half_int_var", "hs, ka")]:
+        G("scalar", f"mix_s_{fn}_{tag}", f"float r = {fn}({args});")
+for tag, body in [("mat_half_vec", "vec3 r = m * h;"), ("half_mat_vec", "vec3 r = f16mat3(m) * a;"), ("mat_int_vec", "vec3 r = m * ia;"),
+                  ("mat_half_mat", "mat3 r = m * f16mat3(n);"), ("mat_from_half", "mat3 r = f16mat3(m);"),
+                  ("half_from_mat", "f16mat3 r = m;"), ("mat_half_scalar", "mat3 r = m * hs;"), ("mat_int_scalar", "mat3 r = m * ka;")]:
+    G("matrix_fn", f"mix_{tag}", body)
+for tag, body in [("bool_swz_read", "bvec2 r = bb.xy;"), ("bool_swz_yx", "bvec2 r = bb.zy;"), ("bool_swz_splat", "bvec3 r = bb.xxx;"),
+                  ("bool_swz_write", "bvec3 r = bb; r.xy = bb.yz;"), ("bool_swz_write_num", "bvec3 r = bb; r.xy = a2;"),
+                  ("bool_swz_dup_write", "bvec3 r = bb; r.xx = bb.xy;"), ("bool_swz_stpq", "bvec2 r = bb.st;"),
+                  ("bool_swz_out", "bvec2 r = bb.xw;"), ("swz_trunc_init", "vec2 r = a4.xyz;"), ("swz_write_half", "vec3 r = a; r.xy = h.xy;"),
+                  ("swz_write_int", "vec3 r = a; r.xy = ia.xy;")]:
+    G("swizzle", f"mix_{tag}", body)
+for tag, body in [("scalar_from_vec", "float r = a;"), ("scalar_ctor_vec", "float r = float(a);"), ("int_ctor_vec", "int r = int(a);"),
+                  ("bool_ctor_nums", "bvec3 r = bvec3(1, 0.0, s);"), ("bool_ctor_vec_num", "bvec4 r = bvec4(bb, s);"),
+                  ("bool_ctor_wider", "bvec2 r = bvec2(bb);"), ("ctor_bool_mixed", "vec4 r = vec4(bb, 1.0);"),
+                  ("half_from_int", "f16vec3 r = ia;"), ("half_from_i16", "f16vec3 r = sa;"), ("half_from_u16", "f16vec3 r = sb;"),
+                  ("double_from_half", "dvec3 r = h;"), ("bool_from_int", "bvec3 r = ia;")]:
+    G("ctor", f"mix_{tag}", body)
+# --- bool matrices, bool scalars, and the functions the loops above leave out
+for tag, body in [("bmat_from_mat", "bool3x3 r = m;"), ("mat_from_bmat", "float3x3 r = m < n;"),
+                  ("bmat_trunc", "bool2x2 r = m < n;"), ("mat_from_bmat_trunc", "float2x2 r = m < n;"),
+                  ("bmat_add", "float3x3 r = m + (m < n);"), ("bmat_bmat_add", "int3x3 r = (m < n) + (m < n);"),
+                  ("bmat_scale", "float3x3 r = (m < n) * s;"), ("bmat_and", "bool3x3 r = (m < n) & (n < m);"),
+                  ("bmat_eq_num", "bool3x3 r = (m < n) == 1;"), ("bmat_max", "float3x3 r = max(m < n, m);"),
+                  ("bmat_mul_vec", "float3 r = mul(m < n, a);"), ("bmat_mul_mat", "float3x3 r = mul(m < n, m);"),
+                  ("bmat_transpose", "bool3x3 r = transpose(m < n);"), ("bmat_neg", "int3x3 r = -(m < n);"),
+                  ("bmat_abs", "int3x3 r = abs(m < n);"), ("bmat_sqrt", "float3x3 r = sqrt(m < n);"),
+                  ("bmat_det", "float r = determinant(m < n);"), ("bmat_assign_add", "float3x3 r = m; r += m < n;"),
+                  ("bmat_add_assign_num", "bool3x3 r = m < n; r += m;"), ("bmat_select", "float3x3 r = select(m < n, m, n);"),
+                  ("mat_select_num", "float3x3 r = select(m, m, n);")]:
+    H("matrix_fn", f"mix_{tag}", body)
+for tag, body in [("int_vec_bool", "int3 r = ia + (s > 0.0);"), ("vec_bool", "float3 r = a * (s > 0.0);"),
+                  ("bool_vec_bool", "int3 r = bb + (s > 0.0);"), ("vec_bool_lt", "bool3 r = a < (s > 0.0);"),
+                  ("vec_assign_bool", "float3 r = a; r *= (s > 0.0);"), ("shift_float", "int3 r = ia << a;"),
+                  ("or_float_lit", "int3 r = ia | 1.0;"), ("bool_assign_num", "bool3 r = bb; r += a;"),
+                  ("bool_assign_and", "bool3 r = bb; r &= bb;"), ("bool_assign_or", "bool3 r = bb; r |= a > b;"),
+                  ("bool_inc", "bool3 r = bb; r++;"), ("mat_mod_shape", "float3x3 r = m % (float3x3)m4;"),
+                  ("tilde_float", "int3 r = ~a;"), ("not_half", "bool3 r = !h;"), ("not_swz", "bool2 r = !bb.xy;"),
+                  ("bool_swz_add", "float2 r = bb.xy + a.xy;"), ("bool_swz_eq", "bool2 r = bb.xy == bb.yz;"),
+                  ("bool_ternary_swz", "bool2 r = s > 0.0 ? bb.xy : bb.yz;"), ("bool_swz_index", "bool r = bb.xy[1];"),
+                  ("select_trunc_cond", "float2 r = select(bb, a.xy, b.xy);"), ("select_bools", "bool3 r = select(bb, bb, bb);"),
+                  ("select_half_lit", "half3 r = select(bb, h, 0.0);"), ("select_wide_cond", "float3 r = select(a4, a, b);"),
+                  ("mul_mat_trunc", "float3x3 r = mul(m, m4);"), ("mul_vec_bool", "float r = mul(a, bb);"),
+                  ("lt_chain", "bool3 r = (a < b) == (b < c);"), ("bool_lt", "bool3 r = bb < bb;")]:
+    H("operator", f"mix_{tag}", body)
+for fn in ["length", "normalize", "exp", "frac", "rcp", "ceil", "round", "sin", "isnan", "countbits", "any", "all", "degrees"]:
+    res = "float" if fn == "length" else ("bool" if fn in ("any", "all") else "float3")
+    H("intrinsic", f"mix_{fn}_bool", f"{res} r = {fn}(bb);")
+    H("intrinsic", f"mix_{fn}_bool_swz", f"{res.replace('3', '2')} r = {fn}(bb.xy);")
+for tag, body in [("refract_trunc", "float3 r = refract(a, a4, 1.5);"), ("refract_vec_eta", "float3 r = refract(a, b, c);"),
+                  ("refract_scalar", "float3 r = refract(a, s, 1.5);"), ("faceforward_trunc", "float3 r = faceforward(a, a4, b);"),
+                  ("ldexp_int", "float3 r = ldexp(a, ia);"), ("ldexp_scalar", "float3 r = ldexp(a, 2);"),
+                  ("sincos_trunc", "float3 r, q; sincos(a4, r, q);"), ("modf_int", "float3 q; float3 r = modf(ia, q);"),
+                  ("dst_trunc", "float4 r = dst(a4, s);"), ("fma_float", "float3 r = fma(a, b, c);"),
+                  ("cross_vec4", "float3 r = cross(a4, b4);"), ("cross_vec2", "float2 r = cross(a.xy, b.xy);"),
+                  ("cross_vec2_vec3", "float3 r = cross(a.xy, b);"), ("dot_mat", "float r = dot(m, m);"),
+                  ("dot_mat_vec", "float r = dot(m, a);"), ("length_mat", "float r = length(m);"),
+                  ("max_mat_vec", "float3 r = max(m, a);"), ("max_mat_scalar_first", "float3x3 r = max(s, m);"),
+                  ("clamp_mat_bool", "float3x3 r = clamp(m, m < n, n);"), ("step_mat_scalar", "float3x3 r = step(m, s);"),
+                  ("lerp_scalar_first", "float3 r = lerp(s, a, 0.5);"), ("lerp_mat_cross", "float2x2 r = lerp(m23, m32, 0.5);"),
+                  ("asfloat_bool", "float3 r = asfloat(bb);"), ("firstbithigh_bool", "uint3 r = firstbithigh(bb);"),
+                  ("max_bools", "float3 r = max(bb, bb);"), ("min_int_uint_half", "float3 r = min(ia, h);")]:
+    H("intrinsic", f"mix_{tag}", body)
+for tag, body in [("bvec_from_wider", "bvec3 r = bvec3(a4);"), ("bvec_list_cut", "bvec3 r = bvec3(bb.xy, bb);"),
+                  ("bvec_list_extra", "bvec3 r = bvec3(bb, bb);"), ("ivec_from_bvec", "ivec3 r = ivec3(bb);"),
+                  ("vec_from_bswz", "vec2 r = vec2(bb.xy);"), ("vec_from_bvec_cut", "vec2 r = vec2(bb);"),
+                  ("scalar_from_bvec", "float r = float(bb);"), ("bool_from_vec", "bool r = bool(a);"),
+                  ("bool_from_bvec", "bool r = bool(bb);"), ("scalar_from_mat", "float r = float(m);"),
+                  ("mat_from_bools", "mat2 r = mat2(bb.xy, a.xy);"), ("bvec_from_mat", "bvec4 r = bvec4(mat2(1.0));")]:
+    G("ctor", f"mix_{tag}", body)
+for tag, body in [("bswz_eq", "bool r = bb.xy == bb.yz;"), ("bswz_any", "bool r = any(bb.xy);"), ("bswz_mix", "vec2 r = mix(a.xy, b.xy, bb.zy);"),
+                  ("bswz_index", "bool r = bb.xy[1];"), ("bswz_assign_num", "bvec3 r = bb; r.xy = a.xy;"),
+                  ("bvec_not_op", "bvec3 r = !bb;"), ("bvec_lt", "bvec3 r = lessThan(bb, bb);"), ("bvec_equal", "bvec3 r = equal(bb, bb);"),
+                  ("bvec_notequal", "bvec3 r = notEqual(bb, bvec3(true));"), ("abs_bvec", "vec3 r = abs(bb);"),
+                  ("bvec_and", "bvec3 r = bb & bb;"), ("lt_half", "bvec3 r = lessThan(a, h);"), ("equal_half_int", "bvec3 r = equal(h, ia);"),
+                  ("eq_half", "bool r = a == h;"), ("refract_half", "vec3 r = refract(a, h, 1.5);"),
+                  ("refract_half_eta", "f16vec3 r = refract(h, h, 1.5);"), ("faceforward_half", "vec3 r = faceforward(a, h, b);"),
+                  ("min_half", "vec3 r = min(a, h);"), ("min_half_scalar", "vec3 r = min(a, hs);"),
+                  ("mix_half_all_int", "f16vec3 r = mix(h, h, 1);"), ("ldexp_half", "f16vec3 r = ldexp(h, ia);"),
+                  ("modf_int", "vec3 q; vec3 r = modf(ia, q);"), ("outer_half", "mat3 r = outerProduct(a, h);"),
+                  ("mat_half_vec", "vec3 r = m * h;"), ("mix_bvec_half", "vec3 r = mix(a, h, bb);")]:
+    G("intrinsic", f"mix_{tag}", body)
+for tag, body in [("isnan_int", "bool3 r = isnan(ia);"), ("isinf_int", "bool3 r = isinf(ia);"), ("isfinite_int", "bool3 r = isfinite(ia);"),
+                  ("isnan_mat_bool", "bool3x3 r = isnan(m < n);"), ("cross_int4", "float3 r = cross((int4)a4, a);"),
+                  ("sincos_bool", "float3 r, q; sincos(bb, r, q);"), ("max_mat_half", "float3x3 r = max(m, (half3x3)n);"),
+                  ("add_mat_bool", "float3x3 r = m + (s > 0.0);"), ("dot_bools", "int r = dot(bb, bb);"),
+                  ("mat_mul_bool_scalar", "float3x3 r = mul(m, s > 0.0);"), ("bool_mat_int_eq", "bool3x3 r = (int3x3)m == (s > 0.0);")]:
+    H("intrinsic", f"mix_{tag}", body)
+for tag, body in [("equal_half", "bvec3 r = equal(a, h);"), ("notequal_half", "bvec3 r = notEqual(h, a);"),
+                  ("lt_half_int", "bvec3 r = lessThan(h, ia);"), ("lt_half_i16", "bvec3 r = lessThan(h, sa);"),
+                  ("lt_int", "bvec3 r = lessThan(a, ia);"), ("equal_half_uint", "bvec3 r = equal(h, ua);"),
+                  ("lt_int_half", "bvec3 r = lessThan(ia, h);"), ("outer_int", "mat3 r = outerProduct(a, ia);"),
+                  ("modf_half", "vec3 q; vec3 r = modf(h, q);"), ("scalar_from_swz", "float r = float(a.yx);"),
+                  ("int_from_bswz", "int r = int(bb.yx);")]:
+    G("intrinsic", f"mix_{tag}", body)

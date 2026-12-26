@@ -206,8 +206,8 @@ static_assert(adl_min_s<h::float3, float>);
 static_assert(adl_min_s<h::float3, int>);  // float vectors keep loose scalars
 #if defined(SHADER_MATH_HAS_HALF)
 static_assert(adl_min_s<h::half3, h::half>);
-static_assert(!adl_min_s<h::half3, float>);  // no implicit half/float mixing
-static_assert(!adl_lerp<h::half3, h::half3, float>);
+static_assert(adl_min_s<h::half3, double>);  // min(h, 0.0)
+static_assert(adl_lerp<h::half3, h::half3, float> && adl_lerp<h::half3, h::half3, double>);
 #endif
 
 static void test_funcs_exact() {
@@ -559,7 +559,8 @@ static void test_funcs_scalar() {
         CHECK_EQF(static_cast<float>(x), 0.5f);
         CHECK_EQF(static_cast<float>(saturate(half(2.0f))), 1.0f);
         static_assert(std::same_as<decltype(saturate(half(2.0f))), half>);
-        static_assert(!hlsl_max_ok<half, float>);  // no implicit half / float mixing
+        static_assert(std::same_as<decltype(max(half(1.0f), 2.0f)), float>);
+        CHECK_EQF(max(half(1.0f), 2.0f), 2.0f);
     }
 #endif
     static_assert(std::same_as<decltype(shader_math::hlsl::max(1.0f, 2)), float>);

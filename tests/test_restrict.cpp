@@ -20,21 +20,21 @@ concept can_assign = requires(A a, const B& b) { a = b; };
 template <class V>
 concept can_print = requires(std::ostream& os, const V& v) { os << v; };
 
-// ---- bool <-> float vectors convert explicitly only (GLSL has no implicit form) --
-static_assert(std::is_constructible_v<h::float3, h::bool3>);
-static_assert(!std::is_convertible_v<h::bool3, h::float3>);
-static_assert(std::is_constructible_v<h::bool3, h::float3>);
-static_assert(!std::is_convertible_v<h::float3, h::bool3>);
-static_assert(!std::is_constructible_v<h::float3, h::bool2>);  // widths must match
+// ---- bool <-> float vectors convert implicitly in HLSL, by constructor in GLSL ----
+static_assert(std::is_convertible_v<h::bool3, h::float3> && std::is_convertible_v<h::float3, h::bool3>);
+static_assert(std::is_constructible_v<g::vec3, g::bvec3> && !std::is_convertible_v<g::bvec3, g::vec3>);
+static_assert(std::is_constructible_v<g::bvec3, g::vec3> && !std::is_convertible_v<g::vec3, g::bvec3>);
+static_assert(!std::is_constructible_v<h::float3, h::bool2>);  // no widening
+static_assert(!std::is_convertible_v<h::bool3, g::vec3> && !std::is_convertible_v<h::float3, g::bvec3>);
 
 // ---- std integration is opt-in (<shader_math/std.hpp>) -------------------------
 static_assert(!can_print<h::float3>);
 static_assert(!can_print<h::float2x2>);
 
-// ---- HLSL '*' is same-shape only (matrix product needs mul) -------------------
+// ---- HLSL '*' is per component (matrix product needs mul); nested shapes are cut --
 static_assert(can_mul_op<h::float3x3, h::float3x3>);
 static_assert(!can_mul_op<h::float3x4, h::float4x3>);  // use mul()
-static_assert(!can_mul_op<h::float2x2, h::float3x3>);
+static_assert(can_mul_op<h::float2x2, h::float3x3> && !can_mul_op<h::float2x3, h::float3x2>);
 
 // ---- glsl '*' enforces inner dimensions ---------------------------------------
 static_assert(can_mul_op<g::mat3, g::mat3>);
@@ -42,10 +42,13 @@ static_assert(can_mul_op<g::mat3x2, g::mat2x3>);   // (2x3 math)*(3x2 math)
 static_assert(!can_mul_op<g::mat3, g::mat4x2>);    // inner 3 vs 2
 static_assert(!can_mul_op<g::mat2x3, g::mat2x3>);  // inner 2 vs 3... (3x2)*(3x2)
 
-// ---- vector binary ops require equal width ------------------------------------
-static_assert(can_add_op<h::float3, h::float3>);
-static_assert(!can_add_op<h::float3, h::float4>);
-static_assert(!can_mul_op<h::float2, h::float3>);
+// ---- vector binary ops: HLSL truncates the longer operand, GLSL needs equal width --
+static_assert(std::is_same_v<decltype(std::declval<h::float3>() + std::declval<h::float4>()), h::float3>);
+static_assert(std::is_same_v<decltype(std::declval<h::float3>() * std::declval<h::float2>()), h::float2>);
+static_assert(can_add_op<g::vec3, g::vec3> && !can_add_op<g::vec3, g::vec4> && !can_mul_op<g::vec2, g::vec3>);
+template <class A, class B>
+concept can_add_assign = requires(A& a, const B& b) { a += b; };
+static_assert(can_add_assign<h::float3, h::float4> && !can_add_assign<h::float4, h::float3>);
 
 // ---- comparison results are not silently bool-convertible ----------------------
 static_assert(!std::is_convertible_v<h::bool3, bool>);
@@ -101,12 +104,20 @@ template <class V>
 concept can_less = requires(const V& a, const V& b) { a < b; };
 static_assert(!can_less<g::vec3>);
 
-// ---- vector truncation must be explicit ------------------------------------------
-static_assert(!std::is_convertible_v<h::float4, h::float3>);
-static_assert(std::is_constructible_v<h::float3, h::float4>);
-
-// ---- assignment across mismatched widths does not compile -------------------------
-static_assert(!can_assign<h::float3, h::float4>);
+// ---- truncation is implicit in HLSL and a constructor in GLSL; nothing widens -------
+static_assert(std::is_convertible_v<h::float4, h::float3> && can_assign<h::float3, h::float4>);
+static_assert(!std::is_constructible_v<h::float4, h::float3> && !can_assign<h::float4, h::float3>);
+static_assert(std::is_constructible_v<g::vec3, g::vec4> && !std::is_convertible_v<g::vec4, g::vec3>);
+static_assert(!can_assign<g::vec3, g::vec4>);
+static_assert(std::is_convertible_v<h::float3x3, h::float2x2> && !std::is_constructible_v<h::float3x3, h::float2x2>);
+static_assert(!std::is_convertible_v<g::mat3, g::mat2>);
+// ... but a constructor list still counts components exactly (no hidden truncation)
+static_assert(!std::is_constructible_v<h::float3, float, h::float3>);
+static_assert(!std::is_constructible_v<h::float4, h::float3, h::float2>);
+static_assert(!std::is_constructible_v<h::float4, h::float4, float>);
+// ... and a vector never becomes a plain scalar (HLSL's float s = v is not provided:
+// it would let every float operator and overload take a vector)
+static_assert(!std::is_convertible_v<h::float3, float> && !std::is_convertible_v<h::float3, bool>);
 
 // ---- a scalar becomes a vector implicitly in hlsl, by constructor only in glsl -----
 static_assert(std::is_convertible_v<float, h::float3> && can_assign<h::float3, float>);
@@ -156,11 +167,12 @@ static_assert(adl_dot<h::float3> && adl_dot<g::vec3>);
 static_assert(requires(h::float3 v) { h::round(v.x); h::isnan(v.y); h::abs(v.z); });
 static_assert(requires(g::vec3 v) { g::round(v.x); g::isnan(v.y); g::abs(v.z); });
 
-// ---- b[i] writes one lane from a bool or another component, not from an int --------
+// ---- b[i] writes one lane from a bool or another component; HLSL takes numbers too --
 template <class B, class V>
 concept can_index_write = requires(B b, V v) { b[1] = v; };
 static_assert(can_index_write<h::bool3, bool> && can_index_write<g::bvec3, bool>);
-static_assert(!can_index_write<h::bool3, int> && !can_index_write<g::bvec3, float>);
+static_assert(can_index_write<h::bool3, int> && can_index_write<h::bool3, float>);
+static_assert(!can_index_write<g::bvec3, int> && !can_index_write<g::bvec3, float>);
 
 // ---- matrices in constructor lists: GLSL vectors (the last argument cut short) and
 // HLSL matrices (exact count); never a GLSL matrix, never an HLSL vector -------------
@@ -206,16 +218,17 @@ static_assert(g::vec3::length() == 3 && g::bvec2::length() == 2 && g::mat4x2::le
 static_assert(!has_length_member<h::float3> && !has_length_member<h::bool3>);
 static_assert(!has_length_member<h::float3x3>);
 
-// ---- bool vectors: built from bools only, components are read-only ----------
+// ---- bool vectors: built from bools; HLSL converts numbers as well ----------
 template <class B, class... As>
 concept can_build = requires(As... as) { B(as...); };
 static_assert(can_build<h::bool3, bool, bool, bool>);
 static_assert(can_build<h::bool3, bool>);                // splat
-static_assert(!can_build<h::bool3, int, int, int>);      // no int -> mask
-static_assert(!can_build<h::bool3, float, float, float>);
+static_assert(can_build<h::bool3, int, int, int>);
+static_assert(can_build<h::bool3, float, float, float>);
 static_assert(!can_build<h::bool3, bool, bool>);         // arity
 static_assert(can_assign<decltype(h::bool3().x)&, bool>);   // one lane
-static_assert(!can_assign<decltype(h::bool3().x)&, int>);   // no int -> mask, as above
+static_assert(can_assign<decltype(h::bool3().x)&, int>);
+static_assert(!can_assign<decltype(g::bvec3().x)&, int>);
 static_assert(std::is_convertible_v<decltype(h::bool3().x), bool>);
 
 void test_restrict() {
