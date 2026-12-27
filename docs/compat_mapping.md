@@ -128,7 +128,7 @@ matrices is HLSL only (GLSL functions take only genType).
 | `rcp` | − | ○ / − | Exact 1/x |
 | `exp` `exp2` `log` `log2` `pow` | Same names | ○ / ○ | Calls libm per lane. `pow` of a negative base or a NaN is NaN (the compilers emit `exp2(y * log2(x))`), except for the exponent 2, which DXC compiles to `x * x` |
 | `log10` | − | ○ / − | |
-| `sin` `cos` `tan` `asin` `acos` `atan` `sinh` `cosh` `tanh` | Same names | ○ / ○ | |
+| `sin` `cos` `tan` `asin` `acos` `atan` `sinh` `cosh` `tanh` | Same names | ○ / ○ | In GLSL, `glsl::sin(d)` of a plain C++ `double` computes in float, because `d` is taken for a literal or a value computed with one; `exp`, `log`, `pow` and the others without a `double` form do the same. An unqualified `sin(d)` calls the C function |
 | − | `asinh` `acosh` `atanh` | − / ○ | |
 | `atan2(y, x)` | `atan(y, x)` | ○ / ○ | y comes first in both |
 | `degrees` `radians` | Same names | ○ / ○ | |
@@ -206,9 +206,9 @@ Constructs that are errors in the language but compile, because C++ cannot disti
 | `if (s)`, `!s`, `&&` on floats, `?:` with a float condition, `int i = 1.5` | GLSL | Scalars are plain C++ `float`, so C++ conversions to bool and narrowing conversions apply |
 | `vec3{1, 2, 3}`, `float3{1, 2, 3}` | Both | C++ brace initialization (exists in neither language) |
 
-Constructs that cannot be written because of C++ syntax: swizzles on scalars (`s.xxx`), `not()` / `and()` /
+Constructs that cannot be written because of C++ syntax: swizzles on scalars (`s.xxx`), `and()` /
 `or()`, GLSL `1.0lf` double literal suffix, HLSL scalar `s % t` (write `fmod`), `v.x` passed to
-variadic arguments, and `out` / `inout` (taken by reference).
+variadic arguments, and `out` / `inout` (taken by reference; pass a swizzle or a component with `ext::ref(v.xyz)`).
 
 ### Arguments that need converting
 
@@ -229,6 +229,7 @@ the element type before computing, so this difference does not occur there.
 | Feature | Enabled when | Notes |
 | --- | --- | --- |
 | `shader_math::ext::inverse` | When called qualified | Inverse of an HLSL matrix (not in HLSL). Features that are not in the languages are placed in `shader_math::ext` so that they do not compile when written the way a shader is written |
+| `shader_math::ext::ref` | When called qualified | Passes a swizzle or a component to a C++ function that takes a reference, which is how `out` / `inout` parameters are written: `skin(ext::ref(pos.xyz), k)` for `void skin(vec3& p, float k)`. The function gets a copy, which is written back at the end of the full expression, so do not read the same vector elsewhere in that expression. The element type has to be the same, and the parameter cannot be a template parameter |
 | `hlsl::matrix::identity()` | Always | `float4x4::identity()`. Cannot be confused with shader syntax |
 | `v.store(p)` (vector member) | Always | Writes the components to `p[0..N)` |
 | Explicit HLSL ⇔ GLSL conversion | Always | `glsl::vec3(f)`, `hlsl::float3x3(gm)` |
@@ -360,15 +361,29 @@ DXC, so shader-math rejects them. What is left:
 ### Shaders in use
 
 The bodies of the functions in published shaders were compiled as they are, with only the syntax C++ does not have
-rewritten around them (`out` parameters, semantics, `cbuffer`, `uniform`) and stand-ins for textures. They are not part
-of the repository. Counted without duplicates:
+rewritten around them (`out` parameters, semantics, `cbuffer`, `uniform`, array constructors) and stand-ins for textures
+and built-in variables. The programs were put together as their engines do, with the features behind `#if` switched on in
+several combinations. The shaders are not part of the repository. Counted without duplicates, on Apple Clang:
 
-| | Functions | Compile |
-| --- | --- | --- |
-| HLSL: DirectXTK12, MiniEngine (DirectX-Graphics-Samples), FidelityFX FSR | 1,237 | 1,195 |
-| GLSL: webgl-noise, three.js, glTF-Sample-Renderer, filament, FidelityFX FSR | 1,018 | 879 |
+| | Functions | Statements | Compile |
+| --- | --- | --- | --- |
+| HLSL: DirectXTK12, MiniEngine (DirectX-Graphics-Samples), FidelityFX FSR | 1,247 | 6,244 | 1,235 functions |
+| GLSL: webgl-noise, three.js, glTF-Sample-Renderer, filament, FidelityFX FSR | 1,511 | 11,690 | 1,508 functions |
 
-Two kinds of errors come from shader-math: swizzles on scalars (`luma.xxx`, 6 lines), which C++ cannot express, and `?:` with a
-bool vector as the condition (3 lines), which HLSL 2021 rejects too. The other functions use declarations that the shader
-gets from its build (uniforms, wave intrinsics), so only the rest of their bodies was checked. No function
-used a nested swizzle (`v.xyz.xy`).
+g++ 14 rejects the same functions. One of them calls a function that FSR does not define. The others:
+
+- Swizzles on scalars (`luma.xxx`; 8 functions), which C++ cannot express. Write `float3(luma, luma, luma)`, or
+  `(float3)luma` in HLSL
+- `?:` with a bool vector as the condition (3 functions), which HLSL 2021 rejects too. Write `select`
+- A swizzle passed to an `out` or `inout` parameter of the shader's own function (`skin(pos.xyz)` where C++ has
+  `void skin(vec3& p)`; 3 functions). With `skin(ext::ref(pos.xyz))` they compile
+
+Two C++ rules needed small changes in the bodies: a variable cannot be initialized by the function it is
+named after (`vec3 irradiance = irradiance(n);`), and `const float M_PI = ...` collides with the macro of `<math.h>` where
+that defines it. No function used a nested swizzle (`v.xyz.xy`).
+
+1,419 of these functions use only their parameters. They were also run on 20 sets of ordinary random inputs, against the
+output of DXC and glslang. 1,383 agree within a relative error of 0.1% (2% for half). The other 36 were checked by hand
+and none is an error in shader-math: they are inputs whose result the languages leave undefined (`pow` of a negative
+number or of 0, shifts beyond the width), cancellation, and hash and noise functions that magnify the last bit. Two more
+functions index an array with the random input and were left out.

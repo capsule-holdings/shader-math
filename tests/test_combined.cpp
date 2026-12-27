@@ -197,6 +197,104 @@ static void test_conditional_swizzles() {
     }
 }
 
+// ext::ref: a swizzle or a component for a `T&` parameter (inout / out)
+namespace ref_args {
+template <class V>
+void scale(V& p, float k) {
+    p *= k;
+    p.x += 1.0f;
+}
+inline void scale3(shader_math::hlsl::float3& p, float k) { scale(p, k); }
+inline void scale3(shader_math::glsl::vec3& p, float k) { scale(p, k); }
+inline float add(float& f, int& i) {
+    f += 1.0f;
+    i += 2;
+    return f;
+}
+inline void frame(shader_math::glsl::vec3& n, shader_math::glsl::vec3& t) {
+    n = shader_math::glsl::vec3(1.0f, 2.0f, 3.0f);
+    t = n * 2.0f;
+}
+inline void flip(shader_math::glsl::bvec2& b, bool& c) {
+    b = shader_math::glsl::not_(b);
+    c = !c;
+}
+inline void half2x(shader_math::hlsl::half2& h) { h = h + h; }
+template <class T>
+concept CanRef = requires(T&& t) { shader_math::ext::ref(static_cast<T&&>(t)); };
+}  // namespace ref_args
+
+static void test_ref_arguments() {
+    namespace hl = shader_math::hlsl;
+    namespace gl = shader_math::glsl;
+    using namespace ref_args;
+    using shader_math::ext::ref;
+    hl::float4 a(1.0f, 2.0f, 3.0f, 4.0f);
+    scale3(ref(a.xyz), 2.0f);
+    CHECK(a.x == 3.0f && a.y == 4.0f && a.z == 6.0f && a.w == 4.0f);
+    scale3(ref(a.wzy), 0.5f);
+    CHECK(a.x == 3.0f && a.y == 2.0f && a.z == 3.0f && a.w == 3.0f);
+
+    gl::vec4 v(1.0f, 2.0f, 3.0f, 4.0f), w(9.0f);
+    gl::ivec2 i(5, 6);
+    scale3(ref(v.xyz), 3.0f);
+    CHECK(v.x == 4.0f && v.y == 6.0f && v.z == 9.0f && v.w == 4.0f);
+    const float r = add(ref(v.w), ref(i.y));
+    CHECK(r == 5.0f && v.w == 5.0f && i.x == 5 && i.y == 8);
+    frame(ref(v.xyz), ref(w.yzw));
+    CHECK(v.x == 1.0f && v.z == 3.0f && v.w == 5.0f);
+    CHECK(w.x == 9.0f && w.y == 2.0f && w.w == 6.0f);
+    // a variable works too
+    gl::vec3 n(0.0f), t(0.0f);
+    frame(ref(n), t);
+    CHECK(n.y == 2.0f && t.y == 4.0f);
+
+    gl::bvec3 b(true, false, true);
+    flip(ref(b.xy), ref(b.z));
+    CHECK(!b.x && b.y && !b.z);
+    hl::half3 h(hl::float3(1.0f, 2.0f, 3.0f));
+    half2x(ref(h.zx));
+    CHECK(static_cast<float>(h.x) == 2.0f && static_cast<float>(h.y) == 2.0f && static_cast<float>(h.z) == 6.0f);
+
+    static_assert(CanRef<decltype((a.xy))> && CanRef<decltype((a.x))>);
+    // what a shader cannot pass as inout either
+    static_assert(!CanRef<const hl::float4&> && !CanRef<hl::float4>);
+    static_assert(!CanRef<decltype((a.xxy))>);
+}
+
+// glsl::sin(v.x * 2.0): C++ computes the argument in double, GLSL in float.
+// Qualified, because an unqualified call finds the C function of the same name.
+static void test_glsl_double_arguments() {
+    namespace gl = shader_math::glsl;
+    const gl::vec2 v(0.25f, 0.5f);
+    const double d = v.x * 2.0;
+#define CHECK_LITERAL(fn, x) CHECK(is<float>(gl::fn(x)) && gl::fn(x) == gl::fn(static_cast<float>(x)))
+    CHECK_LITERAL(radians, d);
+    CHECK_LITERAL(degrees, d);
+    CHECK_LITERAL(sin, d);
+    CHECK_LITERAL(cos, d);
+    CHECK_LITERAL(tan, d);
+    CHECK_LITERAL(asin, d);
+    CHECK_LITERAL(acos, d);
+    CHECK_LITERAL(atan, d);
+    CHECK_LITERAL(sinh, d);
+    CHECK_LITERAL(cosh, d);
+    CHECK_LITERAL(tanh, d);
+    CHECK_LITERAL(asinh, d);
+    CHECK_LITERAL(acosh, d + 1.0);
+    CHECK_LITERAL(atanh, d);
+    CHECK_LITERAL(exp, d);
+    CHECK_LITERAL(exp2, d);
+    CHECK_LITERAL(log, d);
+    CHECK_LITERAL(log2, d);
+#undef CHECK_LITERAL
+    // Schlick's approximation
+    CHECK(is<float>(gl::pow(1.0 - v.x, 5.0)) && gl::pow(1.0 - v.x, 5.0) == gl::pow(0.75f, 5.0f));
+    CHECK(is<float>(gl::atan(v.x * 2.0, 1.0)) && gl::atan(v.x * 2.0, 1.0) == gl::atan(0.5f, 1.0f));
+    // the functions with a double form keep it
+    CHECK(is<double>(gl::sqrt(d)) && gl::sqrt(d) == std::sqrt(0.5));
+}
+
 static void test_sized_names() {
     using namespace shader_math::hlsl;
     CHECK(is<float2>(float32_t2(1.0f, 2.0f)) && is<double3>(float64_t3(1.0, 2.0, 3.0)));
@@ -316,6 +414,8 @@ void test_combined() {
     test_packed_bytes();
     test_compound_hlsl();
     test_sized_names();
+    test_glsl_double_arguments();
+    test_ref_arguments();
     test_conditional_swizzles<shader_math::hlsl::float2, shader_math::hlsl::float3, shader_math::hlsl::float4,
                               shader_math::hlsl::bool3>();
     test_conditional_swizzles<shader_math::glsl::vec2, shader_math::glsl::vec3, shader_math::glsl::vec4,

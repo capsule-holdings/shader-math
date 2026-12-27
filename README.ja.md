@@ -42,7 +42,7 @@ void glsl_side() {
 - half ベクトル: `hlsl::half2/3/4` と `glsl::f16vec2/3/4`（同じく別型）。スカラーは `hlsl::half` / `glsl::float16_t`
 - double ベクトルと行列: `hlsl::double1/2/3/4`、`hlsl::double1x1`〜`double4x4`、`glsl::dvec2/3/4`（`f64vec2/3/4`）、`glsl::dmat2`〜`dmat4x4`（`f64mat2`〜`f64mat4x4`）、`glsl::float64_t`（言語ごとに別型、言語間の変換は explicit）。
   HLSL は `double`・`float`・整数の間を双方向に暗黙変換し、double への `%` / `%=` をエラーとし、算術・比較・`abs` `sign` `min` `max` `clamp` `saturate` `rcp` `mad` `dot` `select` `mul` `transpose` `ext::inverse`・`fma`（double 専用、単一丸め）・`asdouble(lo, hi)` / 3 引数 `asuint(d, lo, hi)` を double 精度のまま計算し、その他の数学/超越関数と `determinant` は DXC と同じく `float` 経由で計算する。
-  GLSL は `float` および全整数幅（16 / 32 / 64 ビット）から `double` への拡幅のみ暗黙変換し（`dmat3 = mat3`、`dvec`/`vec` や `dmat`/`mat` の混在演算）、縮小は明示のみ、超越関数（`sin`、`exp`、`pow` など）の double 引数をエラーとし、`floor` `ceil` `trunc` `round` `roundEven` `fract` `mod` `mix` `step` `smoothstep` `sqrt` `inversesqrt` `fma` `modf` `frexp` `ldexp` `determinant` `inverse`・幾何関数を double 精度のまま計算する。さらに `packDouble2x32` / `unpackDouble2x32` と `doubleBitsToInt64` / `doubleBitsToUint64` / `int64BitsToDouble` / `uint64BitsToDouble` を提供する
+  GLSL は `float` および全整数幅（16 / 32 / 64 ビット）から `double` への拡幅のみ暗黙変換し（`dmat3 = mat3`、`dvec`/`vec` や `dmat`/`mat` の混在演算）、縮小は明示のみ、超越関数（`sin`、`exp`、`pow` など）は double ベクトルをエラーとし（C++ のただの `double` は、`glsl::pow(1.0 - v.x, 5.0)` のようにリテラルとみなして float で計算する）、`floor` `ceil` `trunc` `round` `roundEven` `fract` `mod` `mix` `step` `smoothstep` `sqrt` `inversesqrt` `fma` `modf` `frexp` `ldexp` `determinant` `inverse`・幾何関数を double 精度のまま計算する。さらに `packDouble2x32` / `unpackDouble2x32` と `doubleBitsToInt64` / `doubleBitsToUint64` / `int64BitsToDouble` / `uint64BitsToDouble` を提供する
 - 1 成分のベクトル（HLSL のみ）: `float1`、`double1`、`half1`、`int1`、`uint1`、`bool1` と 16 / 64 ビットのもの（`vector<T, 1>`）。ベクトルの
   綴りをしたスカラーで、要素型とは双方向に暗黙変換し、どの演算にもスカラーとして加わる（`float1 + float3` は `float3`）。
   `.x` / `.r`、`.xx`〜`.xxxx`、`[0]` で読める。スカラーの結果はスカラーのまま（`float1 + float1` は `float` で、代入で戻る）
@@ -136,7 +136,8 @@ void glsl_side() {
 
 `transpose` / `determinant` / `dot` / `cross` / `length` / `normalize` / `all` / `any` は両方にある。`inverse` は GLSL のみで、
 HLSL の行列には拡張の `shader_math::ext::inverse(m)` を使う（言語に無い機能は `shader_math::ext` に置き、修飾して呼んだときだけ
-使えるようにしている）。`hlsl::` / `glsl::` の関数は自分の言語の引数だけを取る（`hlsl::dot(glsl のベクトル)` はエラー）。
+使えるようにしている）。`out` / `inout` 引数は C++ の参照で書くが、スウィズルは参照に渡せないので、`shader_math::ext::ref` で包む
+（`void skin(vec3& p)` に `skin(ext::ref(pos.xyz))`）。`hlsl::` / `glsl::` の関数は自分の言語の引数だけを取る（`hlsl::dot(glsl のベクトル)` はエラー）。
 
 ## Restrict 設計（未定義の演算はコンパイルエラー）
 

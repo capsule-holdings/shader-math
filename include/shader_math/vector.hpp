@@ -3482,5 +3482,55 @@ SHADER_MATH_INLINE void unroll(F&& f) {
     }(std::make_integer_sequence<int, NN>{});
 }
 
+// The variable that stands in for an lvalue in ext::ref
+template <class S>
+struct ref_value {
+    using type = typename scalar_value<S>::type;
+};
+template <class S>
+    requires VecLike<S>
+struct ref_value<S> {
+    using type = vec_t<S>;
+};
+template <class S>
+    requires(bvec_size_v<S> >= 2)
+struct ref_value<S> {
+    using type = bvec<bvec_size_v<S>, bvec_lang_t<S>>;
+};
+template <int N, int I, class Lg>
+struct ref_value<bswz<N, I, Lg>> {
+    using type = bool;
+};
+
+template <class S>
+class ref_arg {
+public:
+    using value_type = typename ref_value<S>::type;
+    SHADER_MATH_INLINE explicit ref_arg(S& s) : target_(s), value_(static_cast<value_type>(s)) {}
+    ref_arg(const ref_arg&) = delete;
+    ref_arg& operator=(const ref_arg&) = delete;
+    SHADER_MATH_INLINE ~ref_arg() { target_ = value_; }
+    SHADER_MATH_INLINE operator value_type&() && { return value_; }
+
+private:
+    S& target_;
+    value_type value_;
+};
+
 }  // namespace detail
+
+// ---- extensions: in neither language ----------------------------------------
+namespace ext {
+
+// skin(ext::ref(v.xyz)): passes a swizzle or a component to a C++ function
+// that takes `float3& p`, where a shader has `inout float3 p`. The function gets
+// a copy, which is written back at the end of the full expression.
+template <class S>
+    requires(!std::is_const_v<S> &&
+             std::is_assignable_v<S&, const typename detail::ref_value<S>::type&>)
+[[nodiscard]] SHADER_MATH_INLINE detail::ref_arg<S> ref(S& s) {
+    return detail::ref_arg<S>(s);
+}
+
+}  // namespace ext
 }  // namespace shader_math

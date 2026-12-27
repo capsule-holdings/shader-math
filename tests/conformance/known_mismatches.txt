@@ -4,13 +4,15 @@
 # Update after intentional changes or conformance improvements with:
 #   python3 tests/conformance/run.py --cxx g++ --update-known tests/conformance/known_mismatches.txt
 #
-# Blank lines and comments (# ...) are ignored.
+# Blank lines and comments (# ...) are ignored. "case if CONDITION" is known only
+# where the preprocessor condition holds (<version> is included).
 
 # HLSL: language accepts, shader-math rejects
-h_vector_bare
+h_vector_bare if defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 14
 h_swz_on_scalar
 h_swz_nested
 h_mat_multi_elem
+h_s_round if defined(_LIBCPP_VERSION)
 h_oos_ddx
 h_mix_scalar_from_vec
 h_mix_scalar_from_swz
@@ -28,6 +30,7 @@ h_mat_ctor_trunc
 # GLSL: language accepts, shader-math rejects
 g_swz_on_scalar
 g_swz_nested
+g_s_round if defined(_LIBCPP_VERSION)
 g_oos_double
 g_mix_bool_from_vec
 g_mix_bool_from_bvec

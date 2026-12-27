@@ -189,17 +189,6 @@ template <class A>
 SHADER_MATH_INLINE float degrees(const A& a) {
     return ::shader_math::glsl::degrees(static_cast<float>(a));
 }
-// radians(45.0): a plain double is a literal, which GLSL reads as a float
-template <class A>
-    requires std::is_same_v<A, double>
-SHADER_MATH_INLINE float radians(const A& a) {
-    return ::shader_math::glsl::radians(static_cast<float>(a));
-}
-template <class A>
-    requires std::is_same_v<A, double>
-SHADER_MATH_INLINE float degrees(const A& a) {
-    return ::shader_math::glsl::degrees(static_cast<float>(a));
-}
 SM_GLSL_FLOAT_PROMOTE(sin, sin)
 SM_GLSL_FLOAT_PROMOTE(cos, cos)
 SM_GLSL_FLOAT_PROMOTE(tan, tan)
@@ -905,6 +894,44 @@ SM_GLSL_HALF_LITERAL(pow)
 SM_GLSL_HALF_LITERAL(atan)
 #undef SM_GLSL_HALF_LITERAL
 #endif
+// radians(45.0), glsl::sin(v.x * 2.0), glsl::pow(1.0 - v.x, 5.0): a plain
+// double is a literal or was computed with one, which GLSL reads as a float.
+// These functions have no double form
+#define SM_GLSL_LITERAL(name)                                    \
+    template <class A>                                           \
+        requires std::is_same_v<A, double>                       \
+    SHADER_MATH_INLINE float name(const A& a) {                  \
+        return ::shader_math::glsl::name(static_cast<float>(a)); \
+    }
+SM_GLSL_LITERAL(radians)
+SM_GLSL_LITERAL(degrees)
+SM_GLSL_LITERAL(sin)
+SM_GLSL_LITERAL(cos)
+SM_GLSL_LITERAL(tan)
+SM_GLSL_LITERAL(asin)
+SM_GLSL_LITERAL(acos)
+SM_GLSL_LITERAL(atan)
+SM_GLSL_LITERAL(sinh)
+SM_GLSL_LITERAL(cosh)
+SM_GLSL_LITERAL(tanh)
+SM_GLSL_LITERAL(asinh)
+SM_GLSL_LITERAL(acosh)
+SM_GLSL_LITERAL(atanh)
+SM_GLSL_LITERAL(exp)
+SM_GLSL_LITERAL(exp2)
+SM_GLSL_LITERAL(log)
+SM_GLSL_LITERAL(log2)
+#undef SM_GLSL_LITERAL
+template <class A, class B>
+    requires(std::is_same_v<A, double> && std::is_same_v<B, double>)
+SHADER_MATH_INLINE float pow(const A& a, const B& b) {
+    return ::shader_math::glsl::pow(static_cast<float>(a), static_cast<float>(b));
+}
+template <class A, class B>
+    requires(std::is_same_v<A, double> && std::is_same_v<B, double>)
+SHADER_MATH_INLINE float atan(const A& y, const B& x) {
+    return ::shader_math::glsl::atan(static_cast<float>(y), static_cast<float>(x));
+}
 SHADER_MATH_SCALAR_FN2_IF(mod, (detail::FnScalars<lang_tag, A, B>))
 SHADER_MATH_SCALAR_FN3_IF(fma, (detail::FnScalars<lang_tag, A, B, C>))
 template <class A, class B>
