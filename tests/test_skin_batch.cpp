@@ -195,7 +195,7 @@ void test_skin_batch() {
     // 3a. identity palette + convex weights reproduces the rest pose
     {
         std::vector<float4x4> ident(kJoints);
-        for (size_t j = 0; j < kJoints; ++j) ident[j] = float4x4::identity();
+        for (size_t j = 0; j < kJoints; ++j) ident[j] = shader_math::ext::identity<float4x4>();
         std::vector<GpuVertex> out(kCorners);
         for (int b = 0; b < 3; ++b) {
             if (!smdemo::skin_backend_available(backends[b])) continue;

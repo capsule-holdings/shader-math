@@ -233,12 +233,61 @@ static_assert(can_assign<decltype(h::bool3().x)&, int>);
 static_assert(!can_assign<decltype(g::bvec3().x)&, int>);
 static_assert(std::is_convertible_v<decltype(h::bool3().x), bool>);
 
+// Extensions are found only through shader_math::ext, and the old member names
+// still work until 0.9
+#if defined(_MSC_VER) && !defined(__clang__)
+#  pragma warning(push)
+#  pragma warning(disable : 4996)
+#else
+#  pragma GCC diagnostic push
+#  pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+static void test_old_extension_names() {
+    CHECK(all(h::float3x3::identity() == shader_math::ext::identity<h::float3x3>()));
+    float p[3] = {0.0f, 0.0f, 9.0f};
+    g::vec2(1.0f, 2.0f).store(p);
+    CHECK(p[0] == 1.0f && p[1] == 2.0f && p[2] == 9.0f);
+}
+#if defined(_MSC_VER) && !defined(__clang__)
+#  pragma warning(pop)
+#else
+#  pragma GCC diagnostic pop
+#endif
+
+template <class V, class P>
+constexpr bool can_store_unqualified = requires(V v, P p) { store(v, p); };
+template <class V, class P>
+constexpr bool can_store = requires(V v, P p) { shader_math::ext::store(v, p); };
+template <class M>
+constexpr bool has_identity = requires { shader_math::ext::identity<M>(); };
+static_assert(!can_store_unqualified<h::float3, float*> && can_store<h::float3, float*>);
+static_assert(!can_store<h::float3, int*> && !can_store<h::float3, const float*> && !can_store<float, float*>);
+static_assert(has_identity<h::float4x4> && !has_identity<h::float3> && !has_identity<g::mat3> && !has_identity<float>);
+
+static void test_extensions() {
+    float p[4] = {0.0f, 0.0f, 0.0f, 9.0f};
+    const g::vec4 v(1.0f, 2.0f, 3.0f, 4.0f);
+    shader_math::ext::store(v.zyx, p);
+    CHECK(p[0] == 3.0f && p[1] == 2.0f && p[2] == 1.0f && p[3] == 9.0f);
+    int i[2];
+    shader_math::ext::store(h::int2(5, -6), i);
+    CHECK(i[0] == 5 && i[1] == -6);
+    double d[3];
+    shader_math::ext::store(h::double3(0.1, 0.2, 0.3), d);
+    CHECK(d[0] == 0.1 && d[2] == 0.3);
+    const h::float2x3 m = shader_math::ext::identity<h::float2x3>();
+    CHECK(all(m == h::float2x3(1, 0, 0, 0, 1, 0)));
+    CHECK(shader_math::ext::identity<h::int3x3>()[2][2] == 1 && shader_math::ext::identity<h::double2x2>()[0][1] == 0.0);
+}
+
 void test_restrict() {
+    test_extensions();
+    test_old_extension_names();
     // Runtime side of the same guarantees: mul with correct dims still works.
     h::float3x4 a = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
     h::float4x3 b = {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
     h::float3x3 p = h::mul(a, b);
-    CHECK(all(p == h::float3x3::identity()));
+    CHECK(all(p == shader_math::ext::identity<h::float3x3>()));
 
     const g::vec3 w(1.0f);
     CHECK(w.length() == 3);

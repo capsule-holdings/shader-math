@@ -226,7 +226,7 @@ static void test_half_matrix_hlsl() {
     CHECK_EQF(static_cast<float>(had[1][1]), 8.0f);
 
     // identity mul: exact
-    const half3x3 id = half3x3::identity();
+    const half3x3 id = shader_math::ext::identity<half3x3>();
     const half3 v(1.0f, 2.0f, 3.0f);
     const half3 same = mul(id, v);
     CHECK_EQF(static_cast<float>(same[0]), 1.0f);

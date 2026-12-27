@@ -784,8 +784,8 @@ struct matrix
         const glsl::matrix<(C >= 2 ? C : 2), (R >= 2 ? R : 2), T>& g)
         requires(R >= 2 && C >= 2);
 
-    // Extension (not an HLSL intrinsic): identity for convenience.
-    static SHADER_MATH_INLINE matrix identity() {
+    // The old name of ext::identity<float4x4>(); goes in 0.9
+    [[deprecated("use shader_math::ext::identity<float4x4>()")]] static SHADER_MATH_INLINE matrix identity() {
         matrix m;
         constexpr int d = R < C ? R : C;
         for (int i = 0; i < d; ++i) m.row_[i][i] = T(1.0f);

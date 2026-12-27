@@ -236,8 +236,8 @@ the element type before computing, so this difference does not occur there.
 | --- | --- | --- |
 | `shader_math::ext::inverse` | When called qualified | Inverse of an HLSL matrix (not in HLSL). Features that are not in the languages are placed in `shader_math::ext` so that they do not compile when written the way a shader is written |
 | `shader_math::ext::ref` | When called qualified | Passes a swizzle or a component to a C++ function that takes a reference, which is how `out` / `inout` parameters are written: `skin(ext::ref(pos.xyz), k)` for `void skin(vec3& p, float k)`. The function gets a copy, which is written back at the end of the full expression, so do not read the same vector elsewhere in that expression. The element type has to be the same, and the parameter cannot be a template parameter |
-| `hlsl::matrix::identity()` | Always | `float4x4::identity()`. Cannot be confused with shader syntax |
-| `v.store(p)` (vector member) | Always | Writes the components to `p[0..N)` |
+| `shader_math::ext::identity` | When called qualified | `ext::identity<float4x4>()`, an HLSL matrix with ones on the diagonal. The old name `float4x4::identity()` is deprecated and goes in 0.9 |
+| `shader_math::ext::store` | When called qualified | `ext::store(v, p)` writes the components of a vector or a swizzle to `p[0..N)`. The old name `v.store(p)` is deprecated and goes in 0.9 |
 | Explicit HLSL ⇔ GLSL conversion | Always | `glsl::vec3(f)`, `hlsl::float3x3(gm)` |
 | ADL without `using` | Always | Does not increase the set of expressions that can be written (shaders have no namespaces) |
 | Fixing behavior the languages leave unspecified | Always | Round-to-even in `glsl::round`, NaN handling in `min` / `max`, precision of `rcp` / `rsqrt` |

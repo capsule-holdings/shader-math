@@ -865,7 +865,7 @@ static void test_funcs_lane_writes() {
         const float2 old = v.xy++;
         CHECK(all(old == float2(2.0f, 2.0f)) && all(v.xy == float2(3.0f, 3.0f)));
 
-        float3x3 m = float3x3::identity();
+        float3x3 m = shader_math::ext::identity<float3x3>();
         m._12++;
         CHECK_EQF(m[0][1], 1.0f);
         CHECK_EQF(m._m11--, 1.0f);

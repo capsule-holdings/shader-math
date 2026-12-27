@@ -47,7 +47,7 @@ namespace {
 // Exercise both language surfaces once so the TU links real code.
 [[maybe_unused]] float smoke_test() {
     using namespace ::shader_math;
-    hlsl::float4x4 a = hlsl::float4x4::identity();
+    hlsl::float4x4 a = shader_math::ext::identity<hlsl::float4x4>();
     hlsl::float4 v(1.0f, 2.0f, 3.0f, 4.0f);
     const hlsl::float4 r = hlsl::mul(a, v);
 

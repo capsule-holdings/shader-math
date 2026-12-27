@@ -1880,6 +1880,18 @@ SM_HLSL_LOGIC(or, m_or)
 // uses them does not compile by accident.
 namespace ext {
 
+// ext::identity<float4x4>(): ones on the diagonal (HLSL has no function for it;
+// GLSL has mat4(1.0)).
+template <class M>
+    requires(detail::harg_traits<M>::kind == detail::hkind::mat)
+SHADER_MATH_INLINE M identity() {
+    using T = typename detail::harg_traits<M>::elem;
+    constexpr int rows = detail::harg_traits<M>::rows, cols = detail::harg_traits<M>::cols;
+    M m;
+    for (int i = 0; i < (rows < cols ? rows : cols); ++i) m.row_[i][i] = T(1.0f);
+    return m;
+}
+
 // Inverse of an hlsl matrix (HLSL has no inverse; glsl::inverse is GLSL's
 // own). Singular input yields inf/NaN components (no exceptions), matching
 // shader-style arithmetic. True fp16 inputs underflow/overflow much sooner

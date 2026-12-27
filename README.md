@@ -143,7 +143,7 @@ what cannot, and why) is in [docs/compat_mapping.md](docs/compat_mapping.md).
 
 `transpose` / `determinant` / `dot` / `cross` / `length` / `normalize` / `all` / `any` exist in both. `inverse` exists only in GLSL;
 for HLSL matrices, use the extension `shader_math::ext::inverse(m)` (features that the language does not have are placed in `shader_math::ext` and are available only
-when called qualified). `out` / `inout` parameters are C++ references, which a swizzle cannot bind to; pass it with
+when called qualified). `ext::identity<float4x4>()` and `ext::store(v, p)`, which writes the components to an array, are there too. `out` / `inout` parameters are C++ references, which a swizzle cannot bind to; pass it with
 `shader_math::ext::ref`: `skin(ext::ref(pos.xyz))` for `void skin(vec3& p)`. The `hlsl::` / `glsl::` functions take only arguments of their own language (`hlsl::dot(glsl vector)` is an error).
 
 ## Restricted by design (undefined operations are compile errors)
@@ -355,6 +355,11 @@ GLSL:
 - `pow` of a `float16_t` and a literal is a `float`; it was a `double`
 - `abs(uvec3)` does not compile, because GLSL has no unsigned overload and finds the call ambiguous
 - `mix(v, 1.0, bvec)` does not compile, as in GLSL; write `mix(v, vec3(1.0), b)`
+
+Deprecated in 0.8 and removed in 0.9 (both still work, with a compiler warning):
+
+- `float4x4::identity()`; write `shader_math::ext::identity<float4x4>()`
+- `v.store(p)`; write `shader_math::ext::store(v, p)`
 
 New names can collide with your own declarations under `using namespace hlsl` / `using namespace glsl`: the double types
 (`double3`, `dvec3`, `dmat3`, …), `int2x2`–`uint4x4` (HLSL), `float1`, `int1`, `float1x3`, … (HLSL), `int16_t2`–`uint64_t4` (HLSL),
