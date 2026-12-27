@@ -790,6 +790,8 @@ void operator||(const A&, const B&) = delete;
 #define SM_HLSL_COMPOUND_ELEM detail::hcompound_elem_t<A, B>
 #define SM_HLSL_NUM (!std::is_same_v<detail::helem_t<A>, bool>)
 #define SM_HLSL_INTS (detail::hint_v<A> && detail::hint_v<B>)
+// b[i] has its own &= |= ^=, which older g++ finds ambiguous with these
+#define SM_HLSL_BITS (SM_HLSL_INTS && !std::is_same_v<A, detail::bref<lang_tag>>)
 SM_HLSL_COMPOUND(+, SM_HLSL_NUM, SM_HLSL_COMPOUND_ELEM, SM_HLSL_BOTH(+))
 SM_HLSL_COMPOUND(-, SM_HLSL_NUM, SM_HLSL_COMPOUND_ELEM, SM_HLSL_BOTH(-))
 SM_HLSL_COMPOUND(*, SM_HLSL_NUM, SM_HLSL_COMPOUND_ELEM, SM_HLSL_BOTH(*))
@@ -805,9 +807,9 @@ SHADER_MATH_INLINE A& operator%=(A& a, const B& b) {
     a = detail::hcast<A>(a % b);
     return a;
 }
-SM_HLSL_COMPOUND(&, SM_HLSL_INTS, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(&))
-SM_HLSL_COMPOUND(|, SM_HLSL_INTS, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(|))
-SM_HLSL_COMPOUND(^, SM_HLSL_INTS, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(^))
+SM_HLSL_COMPOUND(&, SM_HLSL_BITS, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(&))
+SM_HLSL_COMPOUND(|, SM_HLSL_BITS, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(|))
+SM_HLSL_COMPOUND(^, SM_HLSL_BITS, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(^))
 SM_HLSL_COMPOUND(<<, (SM_HLSL_NUM && SM_HLSL_INTS), detail::hshift_t<A>, SM_HLSL_BOTH(<<))
 SM_HLSL_COMPOUND(>>, (SM_HLSL_NUM && SM_HLSL_INTS), detail::hshift_t<A>, SM_HLSL_BOTH(>>))
 #undef SM_HLSL_COMPOUND
@@ -840,6 +842,7 @@ SM_HLSL_NO_BOOL(>>)
 #undef SM_HLSL_BOTH
 #undef SM_HLSL_NUM
 #undef SM_HLSL_INTS
+#undef SM_HLSL_BITS
 #undef SM_HLSL_COMMON
 
 #define SM_HLSL_STEP(sym)                                                                \

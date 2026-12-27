@@ -150,6 +150,11 @@ static void test_compound_hlsl() {
     b[1] &= int2x2(2, 1, 1, 1);
     b[2] ^= bool3(true, false, false);
     CHECK(b[0] && !b[1] && b[2]);
+    auto e = b[1];
+    e |= 4;
+    CHECK(b[1]);
+    e &= uint2(2u, 1u);
+    CHECK(!b[1]);
 #if defined(SHADER_MATH_HAS_HALF)
     const half3 h(0.5f, 0.25f, 2.0f);
     d = fine;
