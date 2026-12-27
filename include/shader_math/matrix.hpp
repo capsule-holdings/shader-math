@@ -45,14 +45,23 @@ struct SHADER_MATH_MAY_ALIAS mswz {
     mswz() = default;
     mswz(const mswz&) = default;
 
-    SHADER_MATH_INLINE operator T() const {
+    // the conversions of v.x (comp_converts_v)
+    SHADER_MATH_INLINE operator T() const
+        requires(comp_converts_v<T> || std::is_same_v<T, bool>)
+    {
         static_assert(valid, "shader-math: matrix element accessor out of range for this matrix size");
         return d[RI * 4 + CI];
+    }
+    template <class S>
+        requires(!std::is_same_v<T, bool> && CompToScalar<S, T>)
+    SHADER_MATH_INLINE explicit(!CompWidens<S, T>) operator S() const {
+        static_assert(valid, "shader-math: matrix element accessor out of range for this matrix size");
+        return elem_cast<S>(d[RI * 4 + CI]);
     }
     template <class F>
         requires(is_soft_half_v<T> && std::is_floating_point_v<F>)
     SHADER_MATH_INLINE explicit operator F() const {
-        return static_cast<F>(static_cast<float>(static_cast<T>(*this)));
+        return static_cast<F>(static_cast<float>(d[RI * 4 + CI]));
     }
     template <class S>
         requires(valid && CvtScalar<S, T>)
@@ -653,6 +662,20 @@ SHADER_MATH_INLINE void transpose_regs(const fvec<LI, T, LgI>* in, fvec<NI, T, L
 }  // namespace detail
 
 // ============================ hlsl::matrix ==================================
+namespace detail {
+// One row of float3x3 m = {{1, 0, 0}, ...}: braces with at least two items, or
+// a vector as long as the row. Not a scalar: float2x2(1.0, 2.0) is an error.
+template <int C, class T>
+struct hrow_list {
+    hvec<C, T> row;
+    template <class... S>
+        requires(sizeof...(S) >= 2 && std::is_constructible_v<hvec<C, T>, const S&...>)
+    SHADER_MATH_INLINE hrow_list(const S&... s) : row(s...) {}
+    template <class V>
+        requires(vec_size_v<V> == C && std::is_constructible_v<hvec<C, T>, const V&>)
+    SHADER_MATH_INLINE hrow_list(const V& v) : row(v) {}
+};
+}  // namespace detail
 namespace hlsl {
 
 // matrix<T, R, C>: HLSL's template (element type, rows, columns)
@@ -711,6 +734,30 @@ struct matrix
     SHADER_MATH_INLINE matrix(const V&... rows) SM_HMAT_INIT {
         const detail::hvec<C, T> rr[R] = {detail::hvec<C, T>(rows)...};
         for (int r = 0; r < R; ++r) row_[r] = rr[r];
+    }
+
+    // Rows in braces of their own: float3x3 m = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
+    // (templates, as clang 14 instantiates members whose constraint fails)
+    template <int K = R>
+        requires(C >= 2 && K == 2)
+    SHADER_MATH_INLINE matrix(const detail::hrow_list<C, T>& a, const detail::hrow_list<C, T>& b) SM_HMAT_INIT {
+        row_[0] = a.row;
+        row_[1] = b.row;
+    }
+    template <int K = R>
+        requires(C >= 2 && K == 3)
+    SHADER_MATH_INLINE matrix(const detail::hrow_list<C, T>& a, const detail::hrow_list<C, T>& b, const detail::hrow_list<C, T>& c) SM_HMAT_INIT {
+        row_[0] = a.row;
+        row_[1] = b.row;
+        row_[2] = c.row;
+    }
+    template <int K = R>
+        requires(C >= 2 && K == 4)
+    SHADER_MATH_INLINE matrix(const detail::hrow_list<C, T>& a, const detail::hrow_list<C, T>& b, const detail::hrow_list<C, T>& c, const detail::hrow_list<C, T>& d) SM_HMAT_INIT {
+        row_[0] = a.row;
+        row_[1] = b.row;
+        row_[2] = c.row;
+        row_[3] = d.row;
     }
 
     // Component lists with a vector or matrix in them (float2x2(v2, 3.0, 4.0),
@@ -997,6 +1044,9 @@ struct matrix {
 
     // GLSL m.length(): the number of columns
     static constexpr int length() { return Cn; }
+#if defined(SHADER_MATH_SYNTAX_LENGTH_MEMBER)
+    static constexpr int sm_syntax_length() { return Cn; }
+#endif
 
     // GLSL vecN(m): the first N components, column by column (explicit only),
     // of any element type (ivec3(m))

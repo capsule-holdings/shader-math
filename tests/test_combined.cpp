@@ -125,6 +125,7 @@ static void test_packed_bytes() {
     CHECK(all(AddUint64(uint4(1u, 1u, 0xFFFFFFFFu, 0xFFFFFFFFu), uint4(2u, 2u, 2u, 0u)) == uint4(3u, 3u, 1u, 0u)));
 #if defined(SHADER_MATH_HAS_HALF)
     CHECK_EQF(dot2add(half2(1.5f, 2.0f), half2(2.0f, -1.0f), 0.5f), 1.5f);
+    CHECK_EQF(dot2add(half2(1.5f, 2.0f), half2(2.0f, -1.0f), float2(0.5f).x), 1.5f);
 #endif
 }
 

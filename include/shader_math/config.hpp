@@ -74,6 +74,12 @@
 #  define SHADER_MATH_HAS_AVX 1
 #endif
 
+// What `length` becomes between the GLSL syntax headers on MSVC: its default
+// preprocessor has no __VA_OPT__, so length(v) and v.length() need one name.
+#if defined(_MSC_VER) && !defined(__clang__)
+#  define SHADER_MATH_SYNTAX_LENGTH_MEMBER 1
+#endif
+
 // Half precision (binary16):
 //   SHADER_MATH_HAS_HALF - a usable half scalar type exists, so the half
 //                          vector types are defined at all. GCC/Clang expose

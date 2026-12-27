@@ -15,6 +15,17 @@ static void ref_matmul(const float* a, const float* b, float* o, int M, int K, i
 void test_matrix_hlsl() {
     using namespace shader_math::hlsl;
 
+    {  // rows in braces of their own
+        const float3x3 k = {{1, 2, 3}, {4.0f, 5.0f, 6.0f}, {float2(7.0f, 8.0f), 9}};
+        CHECK(k[0][0] == 1.0f && k[0][2] == 3.0f && k[1][0] == 4.0f && k[2][1] == 8.0f && k[2][2] == 9.0f);
+        const float2x4 w = {{1, 2, 3, 4}, {5, 6, 7, 8}};
+        CHECK(w[0][3] == 4.0f && w[1][0] == 5.0f);
+        const float4x2 t = {{1, 2}, float2(3.0f, 4.0f), {5, 6}, {7, 8}};
+        CHECK(t[1][0] == 3.0f && t[3][1] == 8.0f);
+        const int2x2 n = {{1, 2}, {3, 4}};
+        CHECK(n[1][0] == 3);
+    }
+
     // ---- constructors: row-major fill (per Microsoft docs examples) ---------
     {
         float2x2 m = {1.0f, 1.1f,   // row 1

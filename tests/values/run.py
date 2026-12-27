@@ -17,6 +17,8 @@ the case declares is compared.
   run.py --lang ... --probe [--dxc | --glslang [--runner] | --cxx]
       compile (and with --runner, run) every case on its own and list the ones that fail
 
+  --syntax compiles the C++ side between the opt-in headers for shader syntax.
+
 rules.py holds the tolerances and what is not compared, with the reasons.
 Exit codes: 0 = match, 1 = mismatch or error, 77 = the device lacks a type.
 """
@@ -143,6 +145,8 @@ def corpus(args):
     allp = params_of(lang, text)
     for cid, cat, body in src:
         full = f"{lang[0]}_{cid}"
+        if args.syntax and SYNTAX_LEFT_OUT.search(body):
+            continue
         if truth[full] and full not in known:
             used = [p for p in allp if re.search(rf"\b{p[1]}\b", body)]
             yield Case(full, lang, used, body, locals_of(lang, body))
@@ -356,11 +360,21 @@ def cpp_text(lang, s):
     return re.sub(r"\b(round|atan2|pow)\(", rf"::shader_math::{lang}::\1(", s)
 
 
-def cpp_source(lang, chunk, index):
+# What the syntax headers cannot take (docs/conformance.md): their float is a class,
+# which is no element type and needs int(s)
+SYNTAX_LEFT_OUT = re.compile(r"\bint r = dot\(")
+
+
+def cpp_source(lang, chunk, index, syntax=False):
     fns = "".join("static " + cpp_text(lang, case_function(c, k)) for k, c in enumerate(chunk))
     calls = "".join(call(c, k, "cur") for k, c in enumerate(chunk))
-    return (f'#include "cpp_side.hpp"\nusing namespace {lang};\n'
-            f'{"using namespace glsl::int16_literals;" if lang == "glsl" else ""}\n{fns}'
+    inc = begin = end = ""
+    if syntax:
+        inc = "#include <shader_math/syntax.hpp>\n"
+        begin = f"#include <shader_math/{lang}_syntax_begin.hpp>\n"
+        end = "#include <shader_math/syntax_end.hpp>\n"
+    return (f'#include "cpp_side.hpp"\n{inc}using namespace {lang};\n'
+            f'{"using namespace glsl::int16_literals;" if lang == "glsl" else ""}\n{begin}{fns}{end}'
             f"void run_chunk_{index}()\n{{\n{cpp_text(lang, calls)}}}\n")
 
 
@@ -457,7 +471,7 @@ def run_cpp(args, todo, tmp, input_path):
     parts = chunks(todo, 100)
     write(f"{tmp}/main.cpp", cpp_main(len(parts), STRIDE))
     for i, part in enumerate(parts):
-        write(f"{tmp}/c{i}.cpp", cpp_source(args.lang, part, i))
+        write(f"{tmp}/c{i}.cpp", cpp_source(args.lang, part, i, args.syntax))
     srcs = [f"{tmp}/main.cpp"] + [f"{tmp}/c{i}.cpp" for i in range(len(parts))]
     fail_on(parallel(args.jobs, [[args.cxx, *cpp_flags(args), "-c", s, "-o", s + ".o"] for s in srcs]), srcs)
     fail_on([sh([args.cxx, *cpp_flags(args), *[s + ".o" for s in srcs], "-o", f"{tmp}/cpp"])], ["link"])
@@ -489,7 +503,7 @@ def probe(args, todo, tmp):
             write(src, shader_source(args.lang, [c])[0])
             cmds.append(shader_cmd(args, src, f"{tmp}/p{i}.spv"))
         else:
-            write(f"{tmp}/p{i}.cpp", cpp_source(args.lang, [c], 0))
+            write(f"{tmp}/p{i}.cpp", cpp_source(args.lang, [c], 0, args.syntax))
             cmds.append([args.cxx, *cpp_flags(args), "-fsyntax-only", f"{tmp}/p{i}.cpp"])
     results = parallel(args.jobs, cmds)
     if args.runner:
@@ -566,6 +580,8 @@ def main():
     ap.add_argument("--ref", help="read the reference values from this file")
     ap.add_argument("--save-ref", help="write the reference values to this file")
     ap.add_argument("--probe", action="store_true")
+    ap.add_argument("--syntax", action="store_true",
+                    help="put the cases between the opt-in headers *_syntax_begin.hpp and syntax_end.hpp")
     ap.add_argument("--only", help="regular expression on the case ids")
     ap.add_argument("--show", type=int, default=2, help="input sets shown per failing case")
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
