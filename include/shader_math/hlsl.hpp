@@ -279,6 +279,20 @@ SM_HLSL_FLOAT_PROMOTE(fmod, fmod_impl)
 SM_HLSL_FLOAT_PROMOTE(ldexp, ldexp_impl)
 #undef SM_HLSL_FLOAT_PROMOTE
 
+}  // namespace hlsl
+namespace detail {
+// DXC classifies doubles after converting them to float, so a finite double
+// that float cannot hold is infinite
+template <int N, class T>
+SHADER_MATH_INLINE auto classify_arg(const fvec<N, T, hlsl::lang_tag>& v) {
+    if constexpr (std::is_same_v<T, double>)
+        return fvec<N, float, hlsl::lang_tag>(v);
+    else
+        return v;
+}
+}  // namespace detail
+namespace hlsl {
+
 // isnan / isinf / round / all / any have explicit signatures. The vector
 // forms name the vector type because the MSVC UCRT declares unconstrained
 // isnan(_Ty) / isinf(_Ty) templates that only a more specialized parameter
@@ -306,17 +320,17 @@ SHADER_MATH_INLINE bool isnan(A a) {
 template <int N, class T>
     requires(N >= 2 && !detail::is_int_elem_v<T>)
 SHADER_MATH_INLINE detail::bvec<N, lang_tag> isinf(const vector<T, N>& v) {
-    return detail::isinf(v);
+    return detail::isinf(detail::classify_arg(v));
 }
 template <class T, int N, int... Is>
     requires(sizeof...(Is) >= 2)
 SHADER_MATH_INLINE auto isinf(const detail::swz<T, N, lang_tag, Is...>& s) {
-    return detail::isinf(s);
+    return detail::isinf(detail::classify_arg(detail::to_vec(s)));
 }
 template <class A>
     requires detail::FloatScalarCall<A>
 SHADER_MATH_INLINE bool isinf(A a) {
-    return detail::isinf(detail::lane1<detail::scalar_call_t<A>, lang_tag>(a))[0];
+    return detail::isinf(detail::classify_arg(detail::lane1<detail::scalar_call_t<A>, lang_tag>(a)))[0];
 }
 SHADER_MATH_INLINE float round(float a) {
     return detail::round_lane(a);
@@ -478,6 +492,15 @@ template <class A, class B, class C>
 SHADER_MATH_INLINE auto mad(const A& a, const B& b, const C& c) {
     return detail::mad_impl(a, b, c);
 }
+// ... and on integers
+template <class A, class B, class C>
+    requires(detail::ArgsOf<lang_tag, A, B, C> && detail::IntVec<A> && detail::IntVec<B> &&
+             detail::IntVec<C> && detail::vec_size_v<A> == detail::vec_size_v<B> &&
+             detail::vec_size_v<A> == detail::vec_size_v<C>)
+SHADER_MATH_INLINE auto mad(const A& a, const B& b, const C& c) {
+    using M = detail::mixed3_t<A, B, C>;
+    return M(detail::to_vec(a)) * M(detail::to_vec(b)) + M(detail::to_vec(c));
+}
 // fma(a, b, c): HLSL defines fma for double only (exact single rounding).
 template <class A, class B, class C,
           int N = (detail::vec_size_v<A> > 0
@@ -510,12 +533,12 @@ SHADER_MATH_INLINE double fma(const A& a, const B& b, const C& c) {
 template <int N, class T>
     requires(N >= 2 && !detail::is_int_elem_v<T>)
 SHADER_MATH_INLINE detail::bvec<N, lang_tag> isfinite(const vector<T, N>& v) {
-    return detail::isfinite_impl(v);
+    return detail::isfinite_impl(detail::classify_arg(v));
 }
 template <class T, int N, int... Is>
     requires(sizeof...(Is) >= 2 && !detail::is_int_elem_v<T>)
 SHADER_MATH_INLINE auto isfinite(const detail::swz<T, N, lang_tag, Is...>& s) {
-    return detail::isfinite_impl(detail::to_vec(s));
+    return detail::isfinite_impl(detail::classify_arg(detail::to_vec(s)));
 }
 template <class A, int N, class T>
     requires requires(const A& a, vector<T, N>& s, vector<T, N>& c) {
@@ -590,11 +613,21 @@ SHADER_MATH_SCALAR_FN2(atan2)
 SHADER_MATH_SCALAR_FN2(fmod)
 SHADER_MATH_SCALAR_FN2(ldexp)
 SHADER_MATH_SCALAR_FN3(mad)
+SHADER_MATH_INT_SCALAR_FNS
+template <class A, class B, class C>
+    requires detail::PlainInts<lang_tag, A, B, C>
+SHADER_MATH_INLINE auto mad(const A& a, const B& b, const C& c) {
+    // the widest type's unsigned arithmetic, which wraps
+    using T = typename detail::common_elems<lang_tag, A, B, C>::type;
+    using U = std::common_type_t<std::make_unsigned_t<T>, unsigned>;
+    return static_cast<T>(static_cast<U>(static_cast<T>(a)) * static_cast<U>(static_cast<T>(b)) +
+                          static_cast<U>(static_cast<T>(c)));
+}
 template <class A, class T>
     requires(detail::FloatScalarCall<A> && std::is_same_v<T, detail::scalar_call_t<A>> &&
              !std::is_same_v<T, double>)
 SHADER_MATH_INLINE T modf(const A& a, T& ip) {
-    return detail::modf(a, ip);
+    return detail::modf_scalar(a, ip);
 }
 template <class A, class U>
     requires(!detail::VecLike<A> &&
@@ -602,7 +635,7 @@ template <class A, class U>
              (std::is_same_v<U, float> || std::is_same_v<U, double>))
 SHADER_MATH_INLINE float modf(const A& a, U& ip) {
     float fip = 0.0f;
-    const float fr = detail::modf(static_cast<float>(static_cast<double>(a)), fip);
+    const float fr = detail::modf_scalar(static_cast<float>(static_cast<double>(a)), fip);
     ip = static_cast<U>(fip);
     return fr;
 }
@@ -909,7 +942,8 @@ SHADER_MATH_INLINE auto operator%(const A& a, const B& b) {
 }
 template <class A, class B>
     requires(detail::MixedVec<A, B> && detail::VecOf<A, lang_tag> &&
-             std::is_same_v<detail::common_elem_t<detail::vec_elem_t<A>, detail::vec_elem_t<B>, lang_tag>, float>)
+             detail::NonDoubleFloatVec<detail::mixed_t<A, B>> &&
+             !requires(const A& a, const B& b) { detail::fmod_impl(a, b); })
 SHADER_MATH_INLINE auto operator%(const A& a, const B& b) {
     using M = detail::mixed_t<A, B>;
     return detail::fmod_impl(M(detail::to_vec(a)), M(detail::to_vec(b)));
@@ -1611,6 +1645,7 @@ SM_HLSL_MAT_BINARY(min)
 SM_HLSL_MAT_BINARY(max)
 SM_HLSL_MAT_BINARY(pow)
 SM_HLSL_MAT_BINARY(fmod)
+SM_HLSL_MAT_BINARY(ldexp)
 #undef SM_HLSL_MAT_BINARY
 
 template <int R, int C, class T>

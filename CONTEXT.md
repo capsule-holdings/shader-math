@@ -184,7 +184,8 @@ nearest ancestor that passed CI contains only documentation).
 - Quality: Debug ASan/UBSan, codegen checks (disassembly is used to confirm fmadd / roundps / inlining),
   consumer-side validation of the CMake package (install + `find_package` / `add_subdirectory`)
 - Other: Slang cross-validation (pinned version + sha256; regenerating the committed SPIR-V must produce identical output), GLSL cross-validation
-  (glslang → SPIR-V → lavapipe), DXC cross-validation (SPIR-V → lavapipe, and DXIL → D3D12 WARP on Windows), headless rendering of the SDL_GPU demo
+  (glslang → SPIR-V → lavapipe), DXC cross-validation (SPIR-V → lavapipe, and DXIL → D3D12 WARP on Windows), both with the value comparison of the whole
+  conformance corpus (`tests/values`, docs/conformance.md), headless rendering of the SDL_GPU demo
   on lavapipe, benchmarks (reference values are written to the job summary, with no pass/fail; on pushes to `main`,
   the `publish-bench` job accumulates history in `bench/` on `gh-pages`, and the graphs are published on GitHub Pages)
 - `release.yml` is a separate workflow (runs only when a `vX.Y.Z` tag is pushed; see "Versioning and releases")

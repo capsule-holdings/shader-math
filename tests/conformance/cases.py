@@ -1321,3 +1321,18 @@ for tag, body in [("equal_half", "bvec3 r = equal(a, h);"), ("notequal_half", "b
                   ("modf_half", "vec3 q; vec3 r = modf(h, q);"), ("scalar_from_swz", "float r = float(a.yx);"),
                   ("int_from_bswz", "int r = int(bb.yx);")]:
     G("intrinsic", f"mix_{tag}", body)
+
+# Integer scalars and vectors in the functions that take them, and functions
+# with an output argument on a component (found by tests/values)
+for t in ["int", "uint", "int16_t", "int64_t"]:
+    H("intrinsic", f"iscalar_minmax_{t}", f"{t} r = clamp(max({t}(ka), {t}(5)), min({t}(1), {t}(2)), {t}(9));")
+    G("intrinsic", f"iscalar_minmax_{t}", f"{t} r = clamp(max({t}(ka), {t}(5)), min({t}(1), {t}(2)), {t}(9));")
+    H("intrinsic", f"iscalar_mad_{t}", f"{t} r = mad({t}(ka), {t}(5), {t}(3));")
+H("intrinsic", "iscalar_sign", "int r = sign(ka);")
+G("intrinsic", "iscalar_sign", "int r = sign(ka);")
+H("intrinsic", "ivec_mad", "int3 r = mad(ia, ib, ia);")
+H("intrinsic", "mat_ldexp", "float3x3 r = ldexp(m, n);")
+for fn in ["sin", "atan", "tanh", "asinh", "exp", "log2", "radians", "floor"]:
+    G("intrinsic", f"ivec_{fn}", f"vec3 r = {fn}(ia);")
+H("intrinsic", "modf_comp", "float ip; float r = modf(a.x, ip);")
+G("intrinsic", "modf_comp", "float ip; float r = modf(a.x, ip);")

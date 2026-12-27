@@ -175,8 +175,8 @@ using field_elem_t =
     std::conditional_t<(arg_elem_v<Us, std::int32_t, Lg> && ...), std::int32_t,
                        std::conditional_t<(arg_elem_v<Us, std::uint32_t, Lg> && ...), std::uint32_t, void>>;
 // The type mixed operands compute in: HLSL takes float when either is float,
-// half for half with a 16-bit integer (float with a wider one), else the wider
-// integer, unsigned when either is (uint16 + int is a uint);
+// half for half with an integer of any width, else the wider integer, unsigned
+// when either is (uint16 + int is a uint);
 // GLSL converts one to the other implicitly (uint16 + int is an int, int64 +
 // float does not compile). void where there is none.
 template <class A, class B, class Lg>
@@ -202,9 +202,7 @@ struct common_elem<A, B, Lg> {
             return std::type_identity<float>{};
         } else if constexpr (is_half_elem_v<A> || is_half_elem_v<B>) {
             // the other one is an integer
-            return std::type_identity<
-                std::conditional_t<sizeof(A) == 2 && sizeof(B) == 2,
-                                   std::conditional_t<is_half_elem_v<A>, A, B>, float>>{};
+            return std::type_identity<std::conditional_t<is_half_elem_v<A>, A, B>>{};
         } else {
             constexpr std::size_t w = sizeof(A) > sizeof(B) ? sizeof(A) : sizeof(B);
             constexpr bool u = std::is_unsigned_v<A> || std::is_unsigned_v<B>;
@@ -1508,6 +1506,11 @@ inline constexpr bool is_vague_with_half_v =
 template <class... As>
 inline constexpr bool half_ambiguous_v =
     (is_half_elem_v<num_elem_t<As>> || ...) && (is_vague_with_half_v<As> || ...);
+// plain half and literal (or 32- / 64-bit integer) scalars, nothing else
+template <class... As>
+concept HalfWithLiteral =
+    half_ambiguous_v<As...> && ((is_half_elem_v<As> || std::is_same_v<As, double> ||
+                                 (std::is_integral_v<As> && sizeof(As) >= 4)) && ...);
 template <class Lg, class... As>
 concept FnArgs = !is_glsl_v<Lg> || !half_ambiguous_v<As...>;
 template <class A, class B>
@@ -1955,13 +1958,14 @@ SHADER_MATH_INLINE auto mix_impl(const A& x, const B& y, const S& a) {
     return mix_impl(M(to_vec(x)), M(to_vec(y)), a);
 }
 
-// step(edge, x): x >= edge ? 1 : 0 (note the edge-first argument order)
+// step(edge, x): x < edge ? 0 : 1 (note the edge-first argument order), so 1
+// when either is NaN, as DXC and glslang compile it
 template <class A, class B>
     requires SameGlslDoubleOrFloatVec<A, B>
 SHADER_MATH_INLINE auto step(const A& edge, const B& x) {
     using T = vec_elem_t<A>;
-    return vec_t<A>(vops<T>::sel(vops<T>::cmp_ge(to_vec(x).q_, to_vec(edge).q_),
-                                   vops<T>::splat(T(1.0f)), vops<T>::zero()));
+    return vec_t<A>(vops<T>::sel(vops<T>::cmp_lt(to_vec(x).q_, to_vec(edge).q_), vops<T>::zero(),
+                                 vops<T>::splat(T(1.0f))));
 }
 template <class A, class B>
     requires(FnMixedVec<A, B> && GlslDoubleOrFloatVec<mixed_t<A, B>>)
@@ -1974,8 +1978,8 @@ template <class S, class B>
 SHADER_MATH_INLINE auto step(const S& edge, const B& x) {
     using T = vec_elem_t<B>;
     return vec_t<B>(
-        vops<T>::sel(vops<T>::cmp_ge(to_vec(x).q_, vops<T>::splat(static_cast<T>(edge))),
-                     vops<T>::splat(T(1.0f)), vops<T>::zero()));
+        vops<T>::sel(vops<T>::cmp_lt(to_vec(x).q_, vops<T>::splat(static_cast<T>(edge))),
+                     vops<T>::zero(), vops<T>::splat(T(1.0f))));
 }
 
 // smoothstep(lo, hi, x): undefined for lo == hi (division by zero)
@@ -2082,13 +2086,20 @@ SM_VEC_LIBM_FN(cosh, std::cosh(x))
 SM_VEC_LIBM_FN(tanh, std::tanh(x))
 #undef SM_VEC_LIBM_FN
 
-// pow(x < 0, non-integer) is NaN per libm (undefined in the shader languages)
+// pow(x, y) as shaders compute it, exp2(y * log2(x)): NaN for a negative x or
+// a NaN, and the sign of a zero x is dropped. DXC compiles the constant
+// exponent 2 to x * x, which takes any x; here a variable 2 does so as well.
+SHADER_MATH_INLINE float pow_lane(float x, float y) {
+    if (y == 2.0f) return x * x;
+    if (!(x >= 0.0f) || y != y) return std::numeric_limits<float>::quiet_NaN();
+    return std::pow(std::fabs(x), y);
+}
 template <class A, class B>
     requires SameNonDoubleFloatVec<A, B>
 SHADER_MATH_INLINE auto pow(const A& a, const B& b) {
     const vec_t<A> av = to_vec(a);
     const vec_t<A> bv = to_vec(b);
-    return map_lanes2(av, bv, [](float x, float y) { return std::pow(x, y); });
+    return map_lanes2(av, bv, [](float x, float y) { return pow_lane(x, y); });
 }
 // GLSL's pow and atan have no scalar second argument, and no double overload
 // to make half next to float ambiguous
@@ -2107,7 +2118,7 @@ SHADER_MATH_INLINE auto pow(const A& a, const S& s) {
     using T = vec_elem_t<A>;
     const vec_t<A> av = to_vec(a);
     const float y = static_cast<float>(static_cast<T>(s));
-    return map_lanes(av, [y](float x) { return std::pow(x, y); });
+    return map_lanes(av, [y](float x) { return pow_lane(x, y); });
 }
 
 // language-specific unary libm cores (exposed under their names by hlsl.hpp /
@@ -3120,6 +3131,14 @@ SHADER_MATH_INLINE fvec<2, scalar_call_t<S...>, Lg> lane_of(const X& x) {
 }
 using lang_tag = hlsl::lang_tag;
 
+// Plain C++ integers of the element types that convert to a common one in Lg
+template <class Lg, class A, class... S>
+concept PlainInts = is_int_elem_v<A> && (is_int_elem_v<S> && ...) &&
+                    is_int_elem_v<typename common_elems<Lg, A, S...>::type>;
+// sign gives an int in HLSL and the argument's type in GLSL
+template <class Lg, class A>
+using sign_elem_t = std::conditional_t<is_glsl_v<Lg>, A, std::int32_t>;
+
 }  // namespace detail
 }  // namespace shader_math
 
@@ -3154,6 +3173,32 @@ using lang_tag = hlsl::lang_tag;
         using T_ = ::shader_math::detail::scalar_call_t<A>;                           \
         return name(SHADER_MATH_SCALAR_LANE(T_, a))[0];                               \
     }
+// min / max / clamp / sign on plain C++ integers (max(int, int)): a call with
+// a vector, a component or a floating-point argument takes the other overloads
+#define SHADER_MATH_INT_SCALAR_FNS                                                              \
+    template <class A, class B>                                                                 \
+        requires ::shader_math::detail::PlainInts<lang_tag, A, B>                               \
+    SHADER_MATH_INLINE auto min(const A& a, const B& b) {                                       \
+        using T_ = ::shader_math::detail::common_elem_t<A, B, lang_tag>;                        \
+        return static_cast<T_>(b) < static_cast<T_>(a) ? static_cast<T_>(b) : static_cast<T_>(a); \
+    }                                                                                           \
+    template <class A, class B>                                                                 \
+        requires ::shader_math::detail::PlainInts<lang_tag, A, B>                               \
+    SHADER_MATH_INLINE auto max(const A& a, const B& b) {                                       \
+        using T_ = ::shader_math::detail::common_elem_t<A, B, lang_tag>;                        \
+        return static_cast<T_>(a) < static_cast<T_>(b) ? static_cast<T_>(b) : static_cast<T_>(a); \
+    }                                                                                           \
+    template <class A, class B, class C>                                                        \
+        requires ::shader_math::detail::PlainInts<lang_tag, A, B, C>                            \
+    SHADER_MATH_INLINE auto clamp(const A& x, const B& lo, const C& hi) {                       \
+        return min(max(x, lo), hi);                                                             \
+    }                                                                                           \
+    template <class A>                                                                          \
+        requires(::shader_math::detail::PlainInts<lang_tag, A> && std::is_signed_v<A>)          \
+    SHADER_MATH_INLINE auto sign(const A& a) {                                                  \
+        return static_cast<::shader_math::detail::sign_elem_t<lang_tag, A>>((a > 0) - (a < 0)); \
+    }
+
 #define SHADER_MATH_SCALAR_FN2(name) SHADER_MATH_SCALAR_FN2_IF(name, true)
 #define SHADER_MATH_SCALAR_FN2_IF(name, cond) \
     template <class A, class B>                                                         \
@@ -3320,10 +3365,11 @@ SHADER_MATH_INLINE auto faceforward(const A& n0, const B& i, const C& nref) {
     const T n = static_cast<T>(n0);
     return static_cast<T>(static_cast<T>(nref) * static_cast<T>(i) < T(0.0f) ? n : -n);
 }
-// modf(x, out ip)
+// modf(x, out ip); under its own name, because ADL would find a modf here next
+// to the language's own (v.x and the software half are types of detail)
 template <class A, class T>
     requires(GlslDoubleOrFloatScalarCall<A> && std::is_same_v<T, scalar_call_t<A>>)
-SHADER_MATH_INLINE T modf(const A& a, T& ip) {
+SHADER_MATH_INLINE T modf_scalar(const A& a, T& ip) {
     gvec<2, T> whole;
     const T fr = modf(lane1<T, glsl::lang_tag>(a), whole)[0];
     ip = whole[0];

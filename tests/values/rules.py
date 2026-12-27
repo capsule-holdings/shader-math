@@ -1,0 +1,290 @@
+"""What tests/values/run.py accepts as equal, and what it does not compare.
+
+* NOT_RUN: cases one of the sides cannot run.
+* Tolerances: how far a floating-point result may be from the reference.
+  Everything that is not listed must agree to the bit (NaN equals NaN, and a
+  denormal equals zero, which Vulkan may flush).
+* Skips: inputs for which the languages leave the result open, or for which
+  the reference is wrong. A skip looks at the operands of the one component,
+  so a special value does not hide the other components.
+"""
+
+import math
+import os
+import re
+
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "not_run.txt")) as f:
+    NOT_RUN = {ln.strip() for ln in f if ln.strip() and ln[0] != "#"}
+# Operators on C++'s own scalars are not shader-math's: % does not exist for
+# floating point (fmod is the spelling), and integer / % << >> are undefined, or
+# trap, where a GPU gives some value
+NOT_RUN |= {"hv_rem_float", "hv_rem_half"} | {
+    f"{lang}v_{op}_{t}" for lang in "hg" for op in ("div", "rem", "shift")
+    for t in ("int", "uint", "int16_t", "int64_t")}
+# glslang drops the rounding of a mat3 -> f16mat3 constructor (see "Known
+# reference bugs" in docs/glsl_interop.md)
+NOT_RUN |= {"g_mix_mat_from_half", "g_mix_half_mat_vec", "g_mix_mat_half_mat"}
+
+EPS = {"f": 2.0 ** -23, "h": 2.0 ** -10, "d": 2.0 ** -52}
+FMAX = {"f": 3.4028235e38, "h": 65504.0, "d": 1.7976931348623157e308}
+FTINY = {"f": 2.0 ** -126, "h": 2.0 ** -23, "d": 2.0 ** -1022}
+INT_RANGE = {"i": (-2 ** 31, 2 ** 31 - 1), "u": (0, 2 ** 32 - 1), "s": (-2 ** 15, 2 ** 15 - 1), "t": (0, 2 ** 16 - 1),
+             "l": (-2 ** 63, 2 ** 63 - 1), "m": (0, 2 ** 64 - 1)}
+
+# (functions, relative tolerance in ulps, absolute tolerance). Mesa
+# evaluates these with approximations of its own: asin / acos to about 4e-4,
+# atan to 2e-6, and sinh / tanh / asinh as differences, which lose the bits of
+# a small argument.
+TOLERANCES = [
+    ("asin acos", {"f": 8, "h": 4}, {"f": 5e-4, "h": 2e-3}),
+    ("atan atan2", {"f": 200, "h": 4}, {}),
+    ("sinh tanh asinh atanh acosh", {"f": 24, "h": 8}, {"f": 1.3e-7, "h": 1.5e-3}),
+    ("sin cos tan sincos", {"f": 4, "h": 2}, {}),
+    ("exp exp2 cosh", {"f": 12, "h": 4}, {}),
+    ("log log2 log10", {"f": 32, "h": 4}, {}),
+    ("pow", {"f": 24, "h": 6}, {}),
+    ("ldexp", {"f": 4, "h": 4}, {}),
+    ("smoothstep", {"f": 4, "h": 4, "d": 4}, {}),
+    ("normalize length distance", {"f": 4, "h": 4, "d": 4}, {}),
+]
+# Sums of products: the rounding (and whether a step is fused) is relative to
+# the largest intermediate value, not to the result, which can cancel out.
+SUMS = "mul dot cross lerp mix mad fma distance reflect refract determinant"
+SUM_ULPS = 8
+# HLSL and GLSL leave the order of evaluation open there, so near the range's
+# end one order overflows and another does not
+ORDER = "the order of evaluation decides what overflows"
+
+
+def calls(names, text):
+    return re.search(r"\b(?:%s)\s*\(" % "|".join(names.split()), text) is not None
+
+
+def finite(*xs):
+    return all(x is not None and math.isfinite(x) for x in xs)
+
+
+def isnan(x):
+    return isinstance(x, float) and math.isnan(x)
+
+
+def split_args(text, at):
+    """The arguments of the call whose '(' is text[at]."""
+    out, depth, cur = [], 0, ""
+    for ch in text[at:]:
+        depth += (ch in "([{") - (ch in ")]}")
+        if depth == 0:
+            return out + [cur.strip()]
+        if ch == "," and depth == 1:
+            out.append(cur.strip())
+            cur = ""
+        elif not (ch == "(" and depth == 1 and not cur and not out):
+            cur += ch
+    return out
+
+
+class Rule:
+    def __init__(self, c):
+        self.c, self.lang = c, c.lang
+        self.names = {n: (k, t) for k, (t, n) in enumerate(c.params)}
+        self.kinds = {t.kind for t, _ in c.params}
+        self.expr, self.ops = {}, {}
+        for t, name in c.locals:
+            m = re.search(rf"\b{name}\s*=\s*([^;=][^;]*)", c.body)
+            e = m.group(1) if m else ""
+            again = len(re.findall(rf"\b{name}\b[\w.\[\]]*\s*[-+*/%&|^]?=[^=]", c.body)) > 1
+            e = c.body if len(c.locals) == 1 or not e or again else e
+            self.expr[name] = re.sub(r"\(\w+\)(?=\w)", "", e)  # without casts: (float3x3)m
+
+    # ---- operands
+    def value(self, text, t, i, inp):
+        """Value of an operand at component i of a result of type t: a parameter, one of its components, a literal."""
+        text = text.strip()
+        try:
+            return float(text.rstrip("fFhHuUlL")) if "." in text else int(text.rstrip("uUlL"))
+        except ValueError:
+            pass
+        m = re.fullmatch(r"(\w+)(?:\.([xyzw]+))?", text)
+        if not m or m.group(1) not in self.names:
+            return None
+        k, pt = self.names[m.group(1)]
+        v = inp[k]
+        if m.group(2):
+            s = m.group(2)
+            return v["xyzw".index(s[i if len(s) > 1 else 0])]
+        if len(v) == 1:
+            return v[0]
+        if pt.inner and t.inner:  # matrices of different shapes line up by row and column
+            i = i // t.inner * pt.inner + i % t.inner
+        return v[i] if i < len(v) else None
+
+    def args(self, names, e, t, i, inp):
+        for m in re.finditer(r"\b(?:%s)\s*(?=\()" % "|".join(names.split()), e):
+            yield [self.value(a, t, i, inp) for a in split_args(e, m.end())]
+
+    def binary(self, sym, e, t, i, inp):
+        for m in re.finditer(r"(?<![\w.])([\w.]+)\s*%s=?\s*([\w.]+)" % sym, e):
+            a, b = m.groups()
+            if a not in self.names and a in self.expr:  # r = a; r %= b
+                a = self.expr[a].split(";")[0].split("=")[-1].strip()
+            yield self.value(a, t, i, inp), self.value(b, t, i, inp)
+
+    # ---- skips
+    def skip(self, t, name, i, inp):
+        """Why component i of the local `name` (of type t) is not compared, or None."""
+        e, kind = self.expr[name], t.kind
+        near = [self.value(n, t, i, inp) for n in self.names]
+        near = [x for x in near if x is not None]
+        every = [x for v in inp for x in v]
+        reduced = calls("any all", e)
+        if any(map(isnan, every if reduced else near)):
+            if "!=" in e or "!a" in e or "bool" in e or "bmat" in e or "bool" in t.name or calls("any all select", e):
+                if self.lang == "hlsl":
+                    return "DXC's SPIR-V compares a NaN with 0 (or by !=) as equal; its DXIL, like C++, as different"
+        if "packSnorm" in e and any(map(isnan, every)):
+            return "packSnorm of NaN is undefined"
+        if kind in FMAX and kind != "d" and self.kinds & {"l", "m"} and any(
+                isinstance(x, int) and abs(x) >= 2 ** 31 for x in near):
+            return "lavapipe converts 64-bit integers to float through 32 bits"
+        if ("h" in self.kinds or kind == "h") and any(isinstance(x, int) and abs(x) > 65504 for x in near):
+            return "an integer out of half's range converts to an undefined value"
+        if kind in INT_RANGE and "conv" in self.c.cid and t.outer == 0:
+            lo, hi = INT_RANGE[kind]
+            if not all(finite(x) and lo - 1 < x < hi + 1 for x in near):
+                return "C++ (a cast of its own scalars) leaves a value out of the integer's range undefined"
+        if kind in INT_RANGE:
+            for a, b in [*self.binary("/", e, t, i, inp), *self.binary("%", e, t, i, inp)]:
+                if b == 0 or (b == -1 and a in (-2 ** 15, -2 ** 31, -2 ** 63)):
+                    return "integer division by zero or overflow"
+            for a in [*self.args("bitfieldExtract", e, t, i, inp), *self.args("bitfieldInsert", e, t, i, inp)]:
+                if a[-2] < 0 or a[-1] < 0 or a[-2] + a[-1] > 32:
+                    return "bitfields out of the 32 bits are undefined"
+        for a, *_ in self.args("frexp", self.c.body, t, i, inp):
+            if re.search(rf"\b{name}\s*\)", self.c.body) and a is not None and not finite(a):
+                return "frexp's exponent of infinity and NaN is undefined"
+        for a, *_ in [*self.args("sin cos tan sincos", e, t, i, inp)]:
+            if a is not None and finite(a) and abs(a) > 1e5:
+                return "lavapipe's sine loses its period for huge arguments"
+        for a, *_ in self.args("sinh cosh", e, t, i, inp):
+            if kind == "f" and a is not None and 88.7 < abs(a) < 89.5:
+                return "exp(x) overflows before exp(x) / 2 does"
+        for a, *_ in self.args("round roundEven", e, t, i, inp):
+            if kind == "d" and a is not None and finite(a) and abs(a) % 1 == 0.5:
+                return "lavapipe rounds double ties toward zero"
+        for a, *_ in self.args("asinh acosh", e, t, i, inp):
+            if a is not None and not isnan(a) and abs(a) > math.sqrt(FMAX[kind]) / 2:
+                return "Mesa's asinh / acosh square the argument, which overflows"
+        for a, *_ in self.args("acosh", e, t, i, inp):
+            if a is not None and a < 1:
+                return "acosh of less than 1 is undefined"
+        for _, b in self.args("ldexp", e, t, i, inp):
+            if kind == "h" and b is not None and finite(b) and b < -14:
+                return "exp2(e) is a denormal half, with few bits"
+        for a in self.args("atan atan2", e, t, i, inp):
+            if len(a) == 2 and (a[0] == a[1] == 0 or a[0] is not None and a[1] is not None and not finite(*a)):
+                return "atan2 of two zeros or infinities is undefined"
+        for x, y in self.args("pow", e, t, i, inp):
+            if x is None or y is None:
+                continue
+            if x < 0 or (x == 0 and y <= 0) or not finite(x, y):
+                if x < 0 and y not in (1, 2) and finite(x, y):
+                    continue  # NaN on both sides
+                return "pow outside x > 0 is undefined, and constant exponents are folded"
+        for lo, hi, x in self.args("smoothstep", e, t, i, inp):
+            if lo is not None and hi is not None and not (lo < hi and finite(lo, hi)):
+                return "smoothstep needs lo < hi"
+        for a, b in [*self.args("fmod", e, t, i, inp), *self.binary("%", e, t, i, inp)]:
+            k = "h" if self.kinds & FMAX.keys() == {"h"} else kind
+            if kind in FMAX and not (finite(a, b) and b != 0 and abs(a / b) < 0.1 / EPS[k]):
+                return "the reference's a - b * trunc(a / b) is not fmod for huge or infinite quotients"
+        if calls("lit", e) and (i == 2 or any(map(isnan, every))):
+            return "DXC's SPIR-V computes lit wrongly (n.h * m for its power); its DXIL agrees with C++"
+        if (self.is_sum(e) or calls("length normalize inverse", e)) and kind in FMAX:
+            whole = calls("mul dot cross length distance normalize reflect refract determinant inverse", e) or any(
+                t.inner for t, _ in self.c.params)
+            seen = inp if whole else [near]
+            k = "h" if "h" in self.kinds else kind
+            if not finite(*[x for v in seen for x in v]) or not self.scale(e, seen) <= math.sqrt(FMAX[k]) / 4:
+                return ORDER
+        if calls("normalize", e) and max(map(abs, inp[0])) < 1e-18:
+            return "the squared length underflows"
+        if calls("inverse", e) and self.degenerate(inp[0]):
+            return "the matrix is close to singular"
+        if calls("refract", e):
+            why = self.refract(inp)
+            if why:
+                return why
+        return None
+
+    def is_sum(self, e):
+        return calls(SUMS, e) or any(t.inner for t, _ in self.c.params) and "*" in e or (
+            re.search(r"\) [+*] |[+*] \w+\(|\* \w+ [+-]", e) is not None)
+
+    def scale(self, e, inp):
+        """Upper bound (up to a small factor) of the intermediate values."""
+        mags = [max([1.0] + [abs(x) for x in v if finite(x)]) for v in inp]
+        m = re.search(r"\bdeterminant\((\w+)\)", e)
+        if m and m.group(1) in self.names:
+            k, t = self.names[m.group(1)]
+            return math.prod([mags[k]] * min(t.outer, t.inner))
+        if calls("length normalize distance", e) and not calls("dot cross reflect refract", e):
+            return max(mags)
+        s = math.prod(mags)
+        # an argument used twice, as in mad(h, h, 0.5), or squared
+        s *= math.prod(m for m, (_, n) in zip(mags, self.c.params) if len(re.findall(rf"\b{n}\b", e)) > 1)
+        return s * max(mags) if calls("reflect refract", e) else s
+
+    def degenerate(self, m):
+        n = int(math.sqrt(len(m)))
+        a = [[float(x) for x in m[r * n:r * n + n]] for r in range(n)]
+        size, det = max(1e-300, max(map(abs, m))), 1.0
+        for c in range(n):
+            p = max(range(c, n), key=lambda r: abs(a[r][c]))
+            if a[p][c] == 0:
+                return True
+            a[c], a[p] = a[p], a[c]
+            det *= a[c][c] / size
+            for r in range(c + 1, n):
+                f = a[r][c] / a[c][c]
+                a[r] = [x - f * y for x, y in zip(a[r], a[c])]
+        return abs(det) < 1e-2
+
+    def refract(self, inp):
+        i, n, eta = (inp + [[1.0]])[:3] if len(inp) >= 3 else (inp[0], inp[-1], [0.75])
+        m = min(len(i), len(n)) if min(len(i), len(n)) > 1 else max(len(i), len(n))
+        i, n = i * m if len(i) == 1 else i, n * m if len(n) == 1 else n
+        d = sum(x * y for x, y in zip(i[:m], n[:m]))
+        k = 1 - eta[0] ** 2 * (1 - d * d)
+        if abs(k) < 0.05 * (1 + (eta[0] * d) ** 2 + eta[0] ** 2):
+            return "refract is ill-conditioned at the critical angle"
+        return None
+
+    # ---- comparison
+    def same(self, t, name, i, r, v, inp):
+        if r == v or (isnan(r) and isnan(v)):
+            return True
+        if not isinstance(r, float):
+            return False
+        if not finite(r, v):  # one ulp apart at the end of the range
+            return calls("pow", self.expr[name]) and not isnan(r) and not isnan(v) and r * v > 0 and min(
+                abs(r), abs(v)) > 0.99 * FMAX["h" if self.kinds == {"h"} else t.kind]
+        e, kind, d = self.expr[name], t.kind, abs(r - v)
+        # a half function's result can be stored in a float
+        k = "h" if "h" in self.kinds and not self.widens(e) else kind
+        eps = EPS[k]
+        if d <= 2 * FTINY[k]:
+            return True
+        for names, ulps, floor in TOLERANCES:
+            if calls(names, e) and d <= ulps.get(k, 0) * eps * abs(r) + floor.get(k, 0):
+                return True
+        if self.is_sum(e) and d <= SUM_ULPS * eps * self.scale(e, inp):
+            return True
+        if calls("inverse", e):
+            return d <= 500 * eps * max(1.0, abs(r))
+        for a, b in [*self.args("fmod", e, t, i, inp), *self.binary("%", e, t, i, inp)]:
+            # a quotient next to an integer can round to it
+            return min(d, abs(d - abs(b))) <= 4 * eps * max(abs(a), abs(b))
+        return False
+
+    def widens(self, e):
+        return bool(self.kinds & {"f", "d"}) or self.lang == "glsl" and re.search(r"\d\.\d|\b\d+\b|\bka\b", e)

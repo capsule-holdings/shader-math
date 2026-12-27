@@ -75,6 +75,9 @@ built with this macro (`glsl_interop_nested_check`).
   bits only (`findMSB(int64_t(1) << 40)` is -1). shader-math counts at the argument's width, as
   GL_EXT_shader_explicit_arithmetic_types defines; the shared case leaves these out (`case_bits_width_bitfns`) and the
   unit tests check them (`tests/test_int_widths.cpp`).
+- **`f16mat3(mat3)` in glslang (15.1)**: the constructor does not round the components to half: the module keeps
+  the 32-bit values (`mat3 r = f16mat3(m)` returns `m`). shader-math rounds them, as `f16vec3(vec3)` does in both. The
+  value comparison leaves the three cases that use it out (`tests/values/rules.py`).
 
 ## Writing the shared files
 

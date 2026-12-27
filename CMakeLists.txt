@@ -224,6 +224,24 @@ if(SHADER_MATH_BUILD_TESTS)
     shader_math_warnings(skin_batch_check)
     add_test(NAME skin_batch_check COMMAND skin_batch_check)
 
+    # Every accepted conformance case and the systematic ones of
+    # tests/values, compiled by the real compiler, run on Vulkan and compared
+    # with shader-math's values (docs/conformance.md). Extra arguments: the
+    # reference compiler's options of run.py.
+    function(shader_math_value_test name lang)
+        add_executable(${name}_runner ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/vk_batch_runner.cpp)
+        target_link_libraries(${name}_runner PRIVATE Vulkan::Vulkan)
+        shader_math_warnings(${name}_runner)
+        add_test(NAME ${name}
+                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/run.py
+                         --lang ${lang} --runner $<TARGET_FILE:${name}_runner>
+                         --cxx ${CMAKE_CXX_COMPILER} ${ARGN} --
+                         "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>"
+                 COMMAND_EXPAND_LISTS)
+        # it uses every CPU by itself
+        set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON)
+    endfunction()
+
     # Slang cross-compilation check: the same math_cases.hlsli is built with
     # slangc (-target cpp, CPU execution) and with shader-math, and compare.py
     # checks the outputs slot by slot (see docs/slang_compat.md).
@@ -482,6 +500,9 @@ if(SHADER_MATH_BUILD_TESTS)
                              $<TARGET_FILE:dxc_vk_runner_matrix_swizzle>
                              $<TARGET_FILE:shader_math_dxc_cpp_matrix_swizzle>
                              dxc ${SM_DXC_MATRIX_SWIZZLE_SPV})
+            shader_math_value_test(dxc_interop_values_check hlsl --dxc ${DXC_EXECUTABLE})
+            set_tests_properties(dxc_interop_values_check PROPERTIES
+                                 ENVIRONMENT "LD_LIBRARY_PATH=${SM_DXC_ROOT}/lib")
             set_tests_properties(dxc_interop_check dxc_interop_half_check
                                  dxc_interop_matrix_swizzle_check PROPERTIES
                                  SKIP_RETURN_CODE 77)
@@ -641,6 +662,7 @@ if(SHADER_MATH_BUILD_TESTS)
                              $<TARGET_FILE:shader_math_glsl_interop_cpp_half>
                              vulkan ${SM_GLSL_HALF_SPV} --f16)
             set_tests_properties(glsl_interop_half_check PROPERTIES SKIP_RETURN_CODE 77)
+            shader_math_value_test(glsl_interop_values_check glsl --glslang ${GLSLANG_VALIDATOR})
 
             # .stpq swizzles: their own kernel and harness
             set(SM_GLSL_STPQ_SPV ${CMAKE_CURRENT_BINARY_DIR}/glsl_kernels_stpq.spv)

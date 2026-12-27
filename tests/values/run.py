@@ -1,0 +1,593 @@
+#!/usr/bin/env python3
+"""Compare the values shader-math computes with the real compilers' output.
+
+Every case (the accepted cases of tests/conformance/cases.py plus
+value_cases.py) is one statement list with typed parameters. The same text is
+compiled by DXC (HLSL) or glslang (GLSL) and run on Vulkan (lavapipe), and by
+a C++ compiler against shader-math, on the same input sets: ordinary values,
+and edge values (zeros, infinities, NaN, ties, limits). Every local variable
+the case declares is compared.
+
+  run.py --lang hlsl|glsl --runner <vk_batch_runner> [--dxc DXC | --glslang GLSLANG]
+         [--cxx CXX] [--save-ref FILE] [--verbose] [-- extra C++ flags]
+      run both sides and compare;
+  run.py --lang ... --ref FILE [--cxx CXX] [-- extra C++ flags]
+      compare with reference values saved by --save-ref (needs no GPU stack,
+      so another platform or backend can be checked)
+  run.py --lang ... --probe [--dxc | --glslang [--runner] | --cxx]
+      compile (and with --runner, run) every case on its own and list the ones that fail
+
+rules.py holds the tolerances and what is not compared, with the reasons.
+Exit codes: 0 = match, 1 = mismatch or error, 77 = the device lacks a type.
+"""
+
+import argparse
+import array
+import collections
+import concurrent.futures
+import math
+import os
+import random
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path[:0] = [HERE, os.path.join(ROOT, "tests", "conformance")]
+sys.dont_write_bytecode = True
+import cases  # noqa: E402
+import rules  # noqa: E402
+import value_cases  # noqa: E402
+
+# ---- types -------------------------------------------------------------------
+KINDS = ["f", "h", "d", "i", "u", "s", "t", "l", "m", "b"]  # s / t: 16-bit, l / m: 64-bit int / uint
+WORDS = {"d": 2, "l": 2, "m": 2}
+H_ELEM = {"float": "f", "half": "h", "float16_t": "h", "double": "d", "int": "i", "uint": "u", "dword": "u",
+          "int16_t": "s", "uint16_t": "t", "int64_t": "l", "uint64_t": "m", "bool": "b", "float32_t": "f",
+          "float64_t": "d", "int32_t": "i", "uint32_t": "u"}
+G_VEC = {"vec": "f", "f16vec": "h", "f32vec": "f", "f64vec": "d", "dvec": "d", "ivec": "i", "uvec": "u", "i32vec": "i",
+         "u32vec": "u", "i16vec": "s", "u16vec": "t", "i64vec": "l", "u64vec": "m", "bvec": "b"}
+G_MAT = {"mat": "f", "f16mat": "h", "dmat": "d", "f32mat": "f", "f64mat": "d"}
+
+Type = collections.namedtuple("Type", "name kind outer inner")  # outer x inner elements; 0 = no such dimension
+
+
+def parse_type(lang, name):
+    """Type of a type name, or None when it is not a numeric type."""
+    if name in H_ELEM:
+        return Type(name, H_ELEM[name], 0, 0)
+    if lang == "hlsl":
+        m = re.fullmatch(r"(?:vector|matrix)\s*<\s*(\w+)\s*,\s*(\d)\s*(?:,\s*(\d)\s*)?>", name)
+        if not m:
+            m = re.fullmatch(r"(\w+?)([1-4])(?:x([1-4]))?", name)
+        if not m or m.group(1) not in H_ELEM:
+            return None
+        return Type(name, H_ELEM[m.group(1)], int(m.group(2)), int(m.group(3) or 0))
+    m = re.fullmatch(r"(\w*?vec)([2-4])", name)
+    if m and m.group(1) in G_VEC:
+        return Type(name, G_VEC[m.group(1)], int(m.group(2)), 0)
+    m = re.fullmatch(r"(\w*?mat)([2-4])(?:x([2-4]))?", name)
+    if m and m.group(1) in G_MAT:
+        return Type(name, G_MAT[m.group(1)], int(m.group(2)), int(m.group(3) or m.group(2)))
+    return None
+
+
+def elements(t):
+    return max(t.outer, 1) * max(t.inner, 1)
+
+
+TYPE_RE = r"(?:vector\s*<[^>]*>|matrix\s*<[^>]*>|\w+)"
+
+
+def params_of(lang, text):
+    out = []
+    for p in text.split(","):
+        tname, name = p.split()
+        out.append((parse_type(lang, tname), name))
+    return out
+
+
+def locals_of(lang, body):
+    """(Type, name) of every variable the case declares at the top level."""
+    out, depth, start, stmts = [], 0, 0, []
+    for i, ch in enumerate(body):
+        depth += (ch in "{(") - (ch in "})")
+        if ch == ";" and depth == 0:
+            stmts.append(body[start:i].strip())
+            start = i + 1
+    for st in stmts:
+        m = re.match(r"(?:const\s+)?(%s)\s+(.*)$" % TYPE_RE, st, re.S)
+        t = m and parse_type(lang, re.sub(r"\s+", " ", m.group(1)))
+        if not t:
+            continue
+        depth, cur, parts = 0, "", []
+        for ch in m.group(2):
+            depth += (ch in "({[") - (ch in ")}]")
+            if ch == "," and depth == 0:
+                parts.append(cur)
+                cur = ""
+            else:
+                cur += ch
+        for d in parts + [cur]:
+            n = re.match(r"\s*(\w+)\s*(=|\[|$)", d)
+            if n and n.group(2) != "[":
+                out.append((t, n.group(1)))
+    return out
+
+
+Case = collections.namedtuple("Case", "cid lang params body locals")
+
+
+def corpus(lang):
+    truth = {}
+    with open(os.path.join(ROOT, "tests", "conformance", "expected.tsv")) as f:
+        for line in f:
+            if not line.startswith("#"):
+                cid, verdict, _ = line.split("\t", 2)
+                truth[cid] = verdict == "ok"
+    with open(os.path.join(ROOT, "tests", "conformance", "known_mismatches.txt")) as f:
+        known = {ln.split("#")[0].strip() for ln in f}
+    src, text = (cases.HLSL, cases.H_PARAMS) if lang == "hlsl" else (cases.GLSL, cases.G_PARAMS)
+    allp = params_of(lang, text)
+    for cid, cat, body in src:
+        full = f"{lang[0]}_{cid}"
+        if truth[full] and full not in known:
+            used = [p for p in allp if re.search(rf"\b{p[1]}\b", body)]
+            yield Case(full, lang, used, body, locals_of(lang, body))
+    for cid, params, body in (value_cases.HLSL if lang == "hlsl" else value_cases.GLSL):
+        yield Case(f"{lang[0]}v_{cid}", lang, params_of(lang, params), body, locals_of(lang, body))
+
+
+# ---- inputs ------------------------------------------------------------------
+ARGS, COMPS = 10, 16
+INF, NAN = math.inf, math.nan
+FMAX = {"f": struct.unpack("<f", b"\xff\xff\x7f\x7f")[0], "h": 65504.0, "d": sys.float_info.max}
+FTINY = {"f": 2.0 ** -126, "h": 2.0 ** -14, "d": 2.0 ** -1022}
+FBIG = {"f": 2.0 ** 24 + 2, "h": 2050.0, "d": 2.0 ** 53 + 2}
+BITS = {"i": 32, "u": 32, "s": 16, "t": 16, "l": 64, "m": 64}
+# (name, edge): ordinary sets are compared for every function; edge sets carry
+# one special value among ordinary ones, or specials in every component
+SETS = ([("small", False)] * 6 + [("unit", False)] * 4 + [("positive", False)] * 6 + [("large", False)] * 4
+        + [("one_edge", True)] * 12 + [("all_edge", True)] * 12)
+EDGE_FROM = next(i for i, s in enumerate(SETS) if s[1])
+
+
+def specials(kind):
+    if kind in FMAX:
+        return [0.0, -0.0, INF, -INF, NAN, 1.0, -1.0, 0.5, 1.5, 2.5, -0.5, -1.5, -2.5, FMAX[kind], -FMAX[kind],
+                FTINY[kind], -FTINY[kind], FBIG[kind], -FBIG[kind], 1e-3, 255.5, 0.49999997 if kind != "h" else 0.4998]
+    n = BITS[kind]
+    if kind in "isl":
+        return [0, 1, -1, 2, -2, 7, -7, 2 ** (n - 1) - 1, -2 ** (n - 1), n - 1, n, n + 1, 100, -100]
+    return [0, 1, 2, 3, 7, 2 ** (n - 1), 2 ** (n - 1) - 1, 2 ** n - 1, 2 ** n - 2, n - 1, n, n + 1, 100]
+
+
+def make_value(rng, kind, name, k):
+    if kind == "b":
+        return rng.random() < 0.5
+    if name == "all_edge" or (name == "one_edge" and k == 0):
+        return rng.choice(specials(kind))
+    if kind in FMAX:
+        if name == "unit":
+            return rng.uniform(0.01, 0.99)
+        if name == "positive":
+            return rng.uniform(0.1, 6.0)
+        if name == "large":
+            return rng.uniform(-1000.0, 1000.0) if kind != "h" else rng.uniform(-100.0, 100.0)
+        return rng.uniform(-3.0, 3.0)
+    signed = kind in "isl"
+    if name == "large":
+        top = 2 ** (BITS[kind] // 2 - 1) - 1
+        return rng.randint(-top if signed else 0, top)
+    if name in ("unit", "positive"):
+        return rng.randint(1, 15)
+    return rng.randint(-20 if signed else 0, 20)
+
+
+def to_words(kind, v):
+    if kind == "b":
+        return [int(v), 0]
+    if kind == "f":
+        return [*struct.unpack("<I", struct.pack("<f", v)), 0]
+    if kind == "h":
+        return [*struct.unpack("<H", struct.pack("<e", v)), 0]
+    if kind == "d":
+        return list(struct.unpack("<II", struct.pack("<d", v)))
+    if kind in "lm":
+        return [v & 0xFFFFFFFF, (v >> 32) & 0xFFFFFFFF]
+    return [v & 0xFFFFFFFF if kind in "iu" else v & 0xFFFF, 0]
+
+
+def make_inputs():
+    """words[set][kind][arg][component][2], flat; and the values for reports."""
+    words, values = array.array("I"), {}
+    for s, (name, _) in enumerate(SETS):
+        for kind in KINDS:
+            rng = random.Random(f"{s}/{kind}")
+            for a in range(ARGS):
+                edge_at = rng.randrange(4)
+                for c in range(COMPS):
+                    v = make_value(rng, kind, name, (c - edge_at) % 4 + (a != s % 3))
+                    w = to_words(kind, v)
+                    words.extend(w)
+                    values[s, kind, a, c] = from_words(kind, w)
+    return words, values
+
+
+def from_words(kind, w):
+    if kind == "f":
+        return struct.unpack("<f", struct.pack("<I", w[0]))[0]
+    if kind == "h":
+        return struct.unpack("<e", struct.pack("<H", w[0] & 0xFFFF))[0]
+    if kind == "d":
+        return struct.unpack("<d", struct.pack("<II", *w))[0]
+    if kind in "lm":
+        v = w[0] | (w[1] << 32)
+        return v - (1 << 64) if kind == "l" and v >> 63 else v
+    v = w[0]
+    if kind in "st":
+        v &= 0xFFFF
+        return v - (1 << 16) if kind == "s" and v >> 15 else v
+    return v - (1 << 32) if kind == "i" and v >> 31 else v
+
+
+# ---- source ------------------------------------------------------------------
+STRIDE = len(KINDS) * ARGS * COMPS * 2
+HLSL_HEAD = """
+[[vk::binding(0)]] StructuredBuffer<uint> In : register(t0);
+[[vk::binding(1)]] RWStructuredBuffer<uint> Out : register(u0);
+static uint cur, S;
+#define A(k, a, c) In[S * %d + ((k * %d + a) * %d + c) * 2]
+#define A2(k, a, c) In[S * %d + ((k * %d + a) * %d + c) * 2 + 1]
+#define I_f(a, c) asfloat(A(0, a, c))
+#define I_h(a, c) asfloat16(uint16_t(A(1, a, c)))
+#define I_d(a, c) asdouble(A(2, a, c), A2(2, a, c))
+#define I_i(a, c) int(A(3, a, c))
+#define I_u(a, c) A(4, a, c)
+#define I_s(a, c) int16_t(A(5, a, c))
+#define I_t(a, c) uint16_t(A(6, a, c))
+#define I_l(a, c) int64_t(uint64_t(A(7, a, c)) | (uint64_t(A2(7, a, c)) << 32))
+#define I_m(a, c) (uint64_t(A(8, a, c)) | (uint64_t(A2(8, a, c)) << 32))
+#define I_b(a, c) (A(9, a, c) != 0)
+void O_f(float v) { Out[cur++] = asuint(v); }
+void O_h(half v) { Out[cur++] = asuint16(v); }
+void O_d(double v) { uint lo, hi; asuint(v, lo, hi); Out[cur++] = lo; Out[cur++] = hi; }
+void O_i(int v) { Out[cur++] = uint(v); }
+void O_u(uint v) { Out[cur++] = v; }
+void O_s(int16_t v) { Out[cur++] = uint(v) & 0xffff; }
+void O_t(uint16_t v) { Out[cur++] = uint(v); }
+void O_l(int64_t v) { Out[cur++] = uint(v); Out[cur++] = uint(v >> 32); }
+void O_m(uint64_t v) { Out[cur++] = uint(v); Out[cur++] = uint(v >> 32); }
+void O_b(bool v) { Out[cur++] = v ? 1u : 0u; }
+""" % ((STRIDE, ARGS, COMPS) * 2)
+GLSL_HEAD = """#version 450
+#extension GL_EXT_shader_explicit_arithmetic_types : require
+layout(local_size_x = 1) in;
+layout(std430, binding = 0) readonly buffer InB { uint In[]; };
+layout(std430, binding = 1) buffer OutB { uint Out[]; };
+uint cur, S;
+#define A(k, a, c) In[S * %d + ((k * %d + a) * %d + c) * 2]
+#define A2(k, a, c) In[S * %d + ((k * %d + a) * %d + c) * 2 + 1]
+#define I_f(a, c) uintBitsToFloat(A(0, a, c))
+#define I_h(a, c) uint16BitsToFloat16(uint16_t(A(1, a, c)))
+#define I_d(a, c) packDouble2x32(uvec2(A(2, a, c), A2(2, a, c)))
+#define I_i(a, c) int(A(3, a, c))
+#define I_u(a, c) A(4, a, c)
+#define I_s(a, c) int16_t(A(5, a, c))
+#define I_t(a, c) uint16_t(A(6, a, c))
+#define I_l(a, c) packInt2x32(ivec2(int(A(7, a, c)), int(A2(7, a, c))))
+#define I_m(a, c) packUint2x32(uvec2(A(8, a, c), A2(8, a, c)))
+#define I_b(a, c) (A(9, a, c) != 0)
+void O_f(float v) { Out[cur++] = floatBitsToUint(v); }
+void O_h(float16_t v) { Out[cur++] = uint(float16BitsToUint16(v)); }
+void O_d(double v) { uvec2 w = unpackDouble2x32(v); Out[cur++] = w.x; Out[cur++] = w.y; }
+void O_i(int v) { Out[cur++] = uint(v); }
+void O_u(uint v) { Out[cur++] = v; }
+void O_s(int16_t v) { Out[cur++] = uint(int(v)) & 0xffffu; }
+void O_t(uint16_t v) { Out[cur++] = uint(v); }
+void O_l(int64_t v) { ivec2 w = unpackInt2x32(v); Out[cur++] = uint(w.x); Out[cur++] = uint(w.y); }
+void O_m(uint64_t v) { uvec2 w = unpackUint2x32(v); Out[cur++] = w.x; Out[cur++] = w.y; }
+void O_b(bool v) { Out[cur++] = v ? 1u : 0u; }
+""" % ((STRIDE, ARGS, COMPS) * 2)
+
+
+def load_expr(lang, t, arg):
+    n = elements(t)
+    items = ", ".join(f"I_{t.kind}({arg}, {c})" for c in range(n))
+    if t.outer == 0:
+        return items
+    return f"{t.name}({items})"
+
+
+def store_stmts(t, name):
+    if t.outer == 0:
+        return f"O_{t.kind}({name});"
+    if t.inner == 0:
+        return " ".join(f"O_{t.kind}({name}[{i}]);" for i in range(t.outer))
+    return " ".join(f"O_{t.kind}({name}[{i}][{j}]);" for i in range(t.outer) for j in range(t.inner))
+
+
+def case_words(c):
+    return sum(elements(t) * WORDS.get(t.kind, 1) for t, _ in c.locals)
+
+
+def case_function(c, k):
+    plist = ", ".join(f"{t.name} {n}" for t, n in c.params)
+    stores = " ".join(store_stmts(t, n) for t, n in c.locals)
+    return f"void case_{k}({plist})\n{{\n    {c.body}\n    {stores}\n}}\n"
+
+
+def call(c, k, base):
+    args = ", ".join(load_expr(c.lang, t, i) for i, (t, _) in enumerate(c.params))
+    return f"    cur = {base}; case_{k}({args});\n"
+
+
+def shader_source(lang, chunk):
+    """Source of a kernel for a list of cases, and its output words per set."""
+    fns = "".join(case_function(c, k) for k, c in enumerate(chunk))
+    total = sum(case_words(c) for c in chunk)
+    calls, off = "", 0
+    for k, c in enumerate(chunk):
+        calls += call(c, k, f"S * {total} + {off}")
+        off += case_words(c)
+    if lang == "hlsl":
+        return (f"{HLSL_HEAD}{fns}[numthreads(1, 1, 1)]\nvoid main(uint3 g : SV_GroupID)\n{{\n    S = g.x;\n"
+                f"{calls}}}\n"), total
+    return f"{GLSL_HEAD}{fns}void main()\n{{\n    S = gl_WorkGroupID.x;\n{calls}}}\n", total
+
+
+def cpp_text(lang, s):
+    # Names the C++ platform also declares globally: float16_t (arm_neon.h, see
+    # tests/conformance/cases.py), and with libc++ and MSVC scalar round / atan2 / pow
+    # (see "Toolchain differences" in docs/compat_mapping.md)
+    s = re.sub(r"\bfloat16_t\b", "::shader_math::glsl::float16_t", s)
+    return re.sub(r"\b(round|atan2|pow)\(", rf"::shader_math::{lang}::\1(", s)
+
+
+def cpp_source(lang, chunk, index):
+    fns = "".join("static " + cpp_text(lang, case_function(c, k)) for k, c in enumerate(chunk))
+    calls = "".join(call(c, k, "cur") for k, c in enumerate(chunk))
+    return (f'#include "cpp_side.hpp"\nusing namespace {lang};\n{fns}'
+            f"void run_chunk_{index}()\n{{\n{cpp_text(lang, calls)}}}\n")
+
+
+def cpp_main(n, stride):
+    decl = "".join(f"void run_chunk_{i}();\n" for i in range(n))
+    calls = "".join(f"        run_chunk_{i}();\n" for i in range(n))
+    return (f'#include "cpp_side.hpp"\n#include <cstdio>\n#include <vector>\nconst std::uint32_t* in_words;\n'
+            f"std::uint32_t* cur;\n{decl}int main(int argc, char** argv)\n{{\n"
+            f"    if (argc != 4) return 1;\n"
+            f"    const std::size_t sets = {len(SETS)}, stride = {stride}, words = std::stoul(argv[3]);\n"
+            f"    std::vector<std::uint32_t> in(sets * stride), out(sets * words);\n"
+            f'    std::FILE* f = std::fopen(argv[1], "rb");\n'
+            f"    if (!f || std::fread(in.data(), 4, in.size(), f) != in.size()) return 1;\n    std::fclose(f);\n"
+            f"    for (std::size_t s = 0; s < sets; ++s) {{\n        in_words = in.data() + s * stride;\n"
+            f"        cur = out.data() + s * words;\n{calls}"
+            f"        if (cur != out.data() + (s + 1) * words) return 2;\n    }}\n"
+            f'    f = std::fopen(argv[2], "wb");\n'
+            f"    if (!f || std::fwrite(out.data(), 4, out.size(), f) != out.size()) return 1;\n"
+            f"    return std::fclose(f);\n}}\n")
+
+
+# ---- running -----------------------------------------------------------------
+def write(path, text):
+    with open(path, "w") as f:
+        f.write(text)
+
+
+def sh(cmd):
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    return p.returncode, p.stdout + p.stderr
+
+
+def shader_cmd(args, src, out):
+    if args.lang == "hlsl":
+        # -Gis: IEEE strictness, so the compiler does not fold NaN and -0 away
+        return [args.dxc, "-T", "cs_6_2", "-E", "main", "-HV", "2021", "-enable-16bit-types", "-Gis", "-spirv",
+                "-fspv-target-env=vulkan1.2", "-Fo", out, src]
+    return [args.glslang, "-V", "--target-env", "vulkan1.2", "-o", out, src]
+
+
+def parallel(jobs, cmds):
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as ex:
+        return list(ex.map(sh, cmds))
+
+
+def chunks(seq, n):
+    return [seq[i:i + n] for i in range(0, len(seq), n)]
+
+
+def fail_on(results, names):
+    bad = [(n, out) for n, (rc, out) in zip(names, results) if rc != 0]
+    for n, out in bad[:3]:
+        print(f"{n} failed:\n{out[:3000]}")
+    if bad:
+        raise SystemExit(1)
+
+
+def run_reference(args, todo, tmp, input_path):
+    """{case id: words of all sets} from the real compiler."""
+    parts = chunks(todo, 64)
+    ext = "hlsl" if args.lang == "hlsl" else "comp"
+    cmds, totals = [], []
+    for i, part in enumerate(parts):
+        text, total = shader_source(args.lang, part)
+        write(f"{tmp}/k{i}.{ext}", text)
+        cmds.append(shader_cmd(args, f"{tmp}/k{i}.{ext}", f"{tmp}/k{i}.spv"))
+        totals.append(total)
+    fail_on(parallel(args.jobs, cmds), [f"kernel {i}" for i in range(len(parts))])
+    groups = chunks(list(range(len(parts))), max(1, math.ceil(len(parts) / args.jobs)))
+    res = parallel(args.jobs, [[args.runner, input_path, str(max(totals) * len(SETS)), str(len(SETS))]
+                               + [f"{tmp}/k{i}.{e}" for i in g for e in ("spv", "out")] for g in groups])
+    if any(rc == 77 for rc, _ in res):
+        print(res[0][1].strip())
+        raise SystemExit(77)
+    fail_on(res, [f"runner {g}" for g in groups])
+    ref = {}
+    for i, part in enumerate(parts):
+        words = array.array("I")
+        with open(f"{tmp}/k{i}.out", "rb") as f:
+            words.frombytes(f.read())
+        off = 0
+        for c in part:
+            n = case_words(c)
+            ref[c.cid] = [list(words[s * totals[i] + off:s * totals[i] + off + n]) for s in range(len(SETS))]
+            off += n
+    return ref
+
+
+def cpp_flags(args):
+    return ["-std=c++20", *args.opt.split(), "-I" + os.path.join(ROOT, "include"), "-I" + HERE, *args.extra]
+
+
+def run_cpp(args, todo, tmp, input_path):
+    parts = chunks(todo, 100)
+    write(f"{tmp}/main.cpp", cpp_main(len(parts), STRIDE))
+    for i, part in enumerate(parts):
+        write(f"{tmp}/c{i}.cpp", cpp_source(args.lang, part, i))
+    srcs = [f"{tmp}/main.cpp"] + [f"{tmp}/c{i}.cpp" for i in range(len(parts))]
+    fail_on(parallel(args.jobs, [[args.cxx, *cpp_flags(args), "-c", s, "-o", s + ".o"] for s in srcs]), srcs)
+    fail_on([sh([args.cxx, *cpp_flags(args), *[s + ".o" for s in srcs], "-o", f"{tmp}/cpp"])], ["link"])
+    total = sum(case_words(c) for c in todo)
+    fail_on([sh([f"{tmp}/cpp", input_path, f"{tmp}/cpp.out", str(total)])], ["C++ side"])
+    words = array.array("I")
+    with open(f"{tmp}/cpp.out", "rb") as f:
+        words.frombytes(f.read())
+    out, off = {}, 0
+    for c in todo:
+        n = case_words(c)
+        out[c.cid] = [list(words[s * total + off:s * total + off + n]) for s in range(len(SETS))]
+        off += n
+    return out
+
+
+def write_inputs(path):
+    words, values = make_inputs()
+    with open(path, "wb") as f:
+        words.tofile(f)
+    return values
+
+
+def probe(args, todo, tmp):
+    cmds = []
+    for i, c in enumerate(todo):
+        if args.dxc or args.glslang:
+            src = f"{tmp}/p{i}.{'hlsl' if args.lang == 'hlsl' else 'comp'}"
+            write(src, shader_source(args.lang, [c])[0])
+            cmds.append(shader_cmd(args, src, f"{tmp}/p{i}.spv"))
+        else:
+            write(f"{tmp}/p{i}.cpp", cpp_source(args.lang, [c], 0))
+            cmds.append([args.cxx, *cpp_flags(args), "-fsyntax-only", f"{tmp}/p{i}.cpp"])
+    results = parallel(args.jobs, cmds)
+    if args.runner:
+        write_inputs(f"{tmp}/input.bin")
+        runs = [i for i, (rc, _) in enumerate(results) if rc == 0]
+        ran = parallel(args.jobs, [[args.runner, f"{tmp}/input.bin", str(case_words(todo[i]) * len(SETS)), str(len(SETS)),
+                                    f"{tmp}/p{i}.spv", f"{tmp}/p{i}.out"] for i in runs])
+        for i, r in zip(runs, ran):
+            results[i] = r
+    bad = 0
+    for c, (rc, out) in zip(todo, results):
+        if rc != 0:
+            bad += 1
+            err = next((ln for ln in out.splitlines() if "error" in ln.lower()), f"exit {rc}")
+            print(f"{c.cid}\t{c.body}\t{re.sub(r'^.*?error:?', '', err, flags=re.I).strip()[:140]}")
+    print(f"{bad} of {len(todo)} cases fail")
+    return 1 if bad else 0
+
+
+def compare(args, todo, ref, cpp, values):
+    failures, slots, skipped = [], 0, collections.Counter()
+    for c in todo:
+        rule = rules.Rule(c)
+        bad = []
+        for s in range(len(SETS)):
+            inp = [[values[s, t.kind, a, k] for k in range(elements(t))] for a, (t, _) in enumerate(c.params)]
+            off = 0
+            for t, name in c.locals:
+                w = WORDS.get(t.kind, 1)
+                n = elements(t)
+                rv = [from_words(t.kind, ref[c.cid][s][off + i * w:off + (i + 1) * w]) for i in range(n)]
+                cv = [from_words(t.kind, cpp[c.cid][s][off + i * w:off + (i + 1) * w]) for i in range(n)]
+                off += n * w
+                ok = True
+                for i, (r, v) in enumerate(zip(rv, cv)):
+                    why = rule.skip(t, name, i, inp)
+                    if why:
+                        skipped[why] += 1
+                        continue
+                    slots += 1
+                    ok = ok and rule.same(t, name, i, r, v, inp)
+                if not ok:
+                    bad.append((s, name, rv, cv, inp))
+        if bad:
+            failures.append((c, bad))
+    for c, bad in failures:
+        print(f"FAIL {c.cid}: ({', '.join(t.name + ' ' + n for t, n in c.params)}) {c.body}  [{len(bad)} sets]")
+        for s, name, rv, cv, inp in bad[:args.show]:
+            print(f"     set {s} ({SETS[s][0]}) {name}: ref={fmt(rv)} cpp={fmt(cv)} in={' '.join(map(fmt, inp))}")
+    for why, n in sorted(skipped.items()):
+        print(f"not compared: {n} values ({why})")
+    print(f"{args.lang}: {len(todo) - len(failures)}/{len(todo)} cases match on {len(SETS)} input sets, "
+          f"{slots} values compared")
+    return 1 if failures else 0
+
+
+def fmt(vs):
+    return "[" + ", ".join(f"{v:.9g}" if isinstance(v, float) else str(v) for v in vs) + "]"
+
+
+def main():
+    argv = sys.argv[1:]
+    extra = []
+    if "--" in argv:
+        i = argv.index("--")
+        argv, extra = argv[:i], argv[i + 1:]
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--lang", choices=["hlsl", "glsl"], required=True)
+    ap.add_argument("--dxc")
+    ap.add_argument("--glslang")
+    ap.add_argument("--runner")
+    ap.add_argument("--cxx")
+    ap.add_argument("--opt", default="-O1")
+    ap.add_argument("--ref", help="read the reference values from this file")
+    ap.add_argument("--save-ref", help="write the reference values to this file")
+    ap.add_argument("--probe", action="store_true")
+    ap.add_argument("--only", help="regular expression on the case ids")
+    ap.add_argument("--show", type=int, default=2, help="input sets shown per failing case")
+    ap.add_argument("--jobs", type=int, default=os.cpu_count())
+    args = ap.parse_args(argv)
+    args.extra = extra
+
+    todo = [c for c in corpus(args.lang) if c.locals and not (args.only and not re.search(args.only, c.cid))]
+    todo = [c for c in todo if c.cid not in rules.NOT_RUN]
+    with tempfile.TemporaryDirectory() as tmp:
+        if args.probe:
+            return probe(args, todo, tmp)
+        input_path = f"{tmp}/input.bin"
+        values = write_inputs(input_path)
+        if args.ref:
+            ref = {}
+            with open(args.ref) as f:
+                for line in f:
+                    cid, data = line.split("\t")
+                    ref[cid] = [[int(w, 16) for w in s.split()] for s in data.rstrip("\n").split(";")]
+            missing = [c.cid for c in todo if c.cid not in ref]
+            if missing:
+                raise SystemExit(f"{args.ref} lacks {len(missing)} cases, e.g. {missing[:3]}")
+        else:
+            ref = run_reference(args, todo, tmp, input_path)
+        if args.save_ref:
+            with open(args.save_ref, "w") as f:
+                for c in todo:
+                    f.write(c.cid + "\t" + ";".join(" ".join(f"{w:x}" for w in s) for s in ref[c.cid]) + "\n")
+        if not args.cxx:
+            return 0
+        return compare(args, todo, ref, run_cpp(args, todo, tmp, input_path), values)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

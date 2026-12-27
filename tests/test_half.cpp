@@ -43,7 +43,8 @@ static_assert(can_mul_op<h::half3, h::half3>);
 static_assert(std::is_same_v<mul_op_t<h::half3, h::float3>, h::float3>);
 static_assert(std::is_same_v<mul_op_t<g::f16vec3, g::vec3>, g::vec3>);
 static_assert(std::is_same_v<mul_op_t<h::half3, h::int16_t3>, h::half3>);
-static_assert(std::is_same_v<mul_op_t<h::half3, h::int3>, h::float3>);
+static_assert(std::is_same_v<mul_op_t<h::half3, h::int3>, h::half3>);
+static_assert(std::is_same_v<mul_op_t<h::uint64_t3, h::half3>, h::half3>);
 static_assert(std::is_same_v<mul_op_t<h::half3, h::double3>, h::double3>);
 static_assert(std::is_same_v<mul_op_t<g::f16vec3, g::i16vec3>, g::f16vec3>);
 static_assert(!can_mul_op<h::half3, g::vec3>);  // never across languages
