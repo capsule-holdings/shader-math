@@ -153,6 +153,8 @@ class Rule:
             if not all(finite(x) and lo - 1 < x < hi + 1 for x in near):
                 return "C++ (a cast of its own scalars) leaves a value out of the integer's range undefined"
         if kind in INT_RANGE:
+            if self.lang == "glsl" and "%" in e and any(x < 0 for x in near):
+                return "GLSL leaves % of a negative operand undefined (glslang 15.1 floors, 15.2 truncates)"
             for a, b in [*self.binary("/", e, t, i, inp), *self.binary("%", e, t, i, inp)]:
                 if b == 0 or (b == -1 and a in (-2 ** 15, -2 ** 31, -2 ** 63)):
                     return "integer division by zero or overflow"
@@ -211,9 +213,9 @@ class Rule:
         if calls("inverse", e) and self.degenerate(inp[0]):
             return "the matrix is close to singular"
         if calls("refract", e):
-            why = self.refract(inp)
-            if why:
-                return why
+            k, size = self.refract(e, inp)
+            if abs(k) < 0.05 * size:
+                return "refract is ill-conditioned at the critical angle"
         return None
 
     def is_sum(self, e):
@@ -232,6 +234,9 @@ class Rule:
         s = math.prod(mags)
         # an argument used twice, as in mad(h, h, 0.5), or squared
         s *= math.prod(m for m, (_, n) in zip(mags, self.c.params) if len(re.findall(rf"\b{n}\b", e)) > 1)
+        if calls("refract", e) and finite(*[x for v in inp for x in v]):
+            # eta * i - (eta * d + sqrt(k)) * n, where sqrt(k) is no larger than sqrt(size)
+            s = max(s, self.refract(e, inp)[1] * max(mags))
         return s * max(mags) if calls("reflect refract", e) else s
 
     def degenerate(self, m):
@@ -249,15 +254,15 @@ class Rule:
                 a[r] = [x - f * y for x, y in zip(a[r], a[c])]
         return abs(det) < 1e-2
 
-    def refract(self, inp):
-        i, n, eta = (inp + [[1.0]])[:3] if len(inp) >= 3 else (inp[0], inp[-1], [0.75])
-        m = min(len(i), len(n)) if min(len(i), len(n)) > 1 else max(len(i), len(n))
-        i, n = i * m if len(i) == 1 else i, n * m if len(n) == 1 else n
-        d = sum(x * y for x, y in zip(i[:m], n[:m]))
-        k = 1 - eta[0] ** 2 * (1 - d * d)
-        if abs(k) < 0.05 * (1 + (eta[0] * d) ** 2 + eta[0] ** 2):
-            return "refract is ill-conditioned at the critical angle"
-        return None
+    def refract(self, e, inp):
+        """k = 1 - eta^2 * (1 - dot(n, i)^2) of the call, and the size of its terms."""
+        m = re.search(r"\brefract\s*(?=\()", e)
+        i, n, eta = [inp[self.names[a][0]] if a in self.names else [float(a)] for a in split_args(e, m.end())]
+        width = min([len(v) for v in (i, n) if len(v) > 1] or [1])
+        i, n = [v * width if len(v) == 1 else v[:width] for v in (i, n)]
+        d = sum(x * y for x, y in zip(i, n))
+        most, eta2 = sum(abs(x * y) for x, y in zip(i, n)), eta[0] * eta[0]  # not **, which raises on overflow
+        return 1 - eta2 * (1 - d * d), 1 + eta2 * (1 + most * most)
 
     # ---- comparison
     def same(self, t, name, i, r, v, inp):

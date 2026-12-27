@@ -165,7 +165,7 @@ Differences caused by C++ syntax:
 | int → float, int ↔ uint | implicit either way | implicit int → uint, int / uint → float only | ○ / ○ | |
 | bool ↔ int | implicit | constructor only | ○ / ○ | As for bool ↔ float |
 | `+ - * /` | ○ | ○ | ○ / ○ | Wrap around. `x / 0` gives all bits set, `INT_MIN / -1` wraps (undefined in the languages) |
-| `%` | truncating | truncating | ○ / ○ | Sign of the dividend; `x % 0` gives all bits set |
+| `%` | truncating | truncating (undefined for a negative operand; glslang 15.1 floors) | ○ / ○ | Sign of the dividend; `x % 0` gives all bits set |
 | `& \| ^ ~` | ○ | ○ | ○ / ○ | |
 | `<< >>` | count masked to 5 bits | undefined for counts ≥ 32 | ○ / ○ | Count modulo 32 in both. The count may have the other signedness (`i >> u`). `k << v` is HLSL only |
 | Mixed operands | `i * 2.5` → float3, `i + u` → uint3 | `i * 2.5` → vec3, `i + u` → uvec3 | ○ / ○ | Compound assignment keeps the left type: HLSL `i += a` truncates, GLSL `i += a` is an error |
