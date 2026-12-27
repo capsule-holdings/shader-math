@@ -38,7 +38,7 @@ struct Corner {  // one triangle corner (expanded, no index reuse)
 
 // What the GPU sees (pitch 24). Deliberately plain floats, NOT shader-math
 // float3: sizeof(float3) == 16 (register storage) is language compatibility,
-// not a GPU ABI. fvec::store() is the sanctioned bridge (writes exactly N
+// not a GPU ABI. ext::store() is the sanctioned bridge (writes exactly N
 // lanes).
 struct GpuVertex {
     float pos[3];
@@ -106,8 +106,8 @@ inline void skin_simd4(const Corner* in, size_t n, const float4x4* palette,
             p += mul(m, rp) * c.weight[w];
             nv += mul(m, rn) * c.weight[w];
         }
-        float3(p).store(out[i].pos);
-        normalize(float3(nv)).store(out[i].nrm);
+        shader_math::ext::store(float3(p), out[i].pos);
+        shader_math::ext::store(normalize(float3(nv)), out[i].nrm);
     }
 }
 
@@ -153,10 +153,10 @@ inline void skin_avx2pair(const Corner* in, size_t n, const float4x4* palette,
         }
         const float4 rp0(avx::lo(accP)), rp1(avx::hi(accP));
         const float4 rn0(avx::lo(accN)), rn1(avx::hi(accN));
-        float3(rp0).store(out[i].pos);
-        float3(rp1).store(out[i + 1].pos);
-        normalize(float3(rn0)).store(out[i].nrm);
-        normalize(float3(rn1)).store(out[i + 1].nrm);
+        shader_math::ext::store(float3(rp0), out[i].pos);
+        shader_math::ext::store(float3(rp1), out[i + 1].pos);
+        shader_math::ext::store(normalize(float3(rn0)), out[i].nrm);
+        shader_math::ext::store(normalize(float3(rn1)), out[i + 1].nrm);
     }
     if (i < n) skin_simd4(in + i, n - i, palette, out + i);  // odd tail
 }

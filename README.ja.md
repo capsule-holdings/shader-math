@@ -140,7 +140,7 @@ void glsl_side() {
 
 `transpose` / `determinant` / `dot` / `cross` / `length` / `normalize` / `all` / `any` は両方にある。`inverse` は GLSL のみで、
 HLSL の行列には拡張の `shader_math::ext::inverse(m)` を使う（言語に無い機能は `shader_math::ext` に置き、修飾して呼んだときだけ
-使えるようにしている）。`out` / `inout` 引数は C++ の参照で書くが、スウィズルは参照に渡せないので、`shader_math::ext::ref` で包む
+使えるようにしている）。`ext::identity<float4x4>()` と、成分を配列へ書く `ext::store(v, p)` もここにある。`out` / `inout` 引数は C++ の参照で書くが、スウィズルは参照に渡せないので、`shader_math::ext::ref` で包む
 （`void skin(vec3& p)` に `skin(ext::ref(pos.xyz))`）。`hlsl::` / `glsl::` の関数は自分の言語の引数だけを取る（`hlsl::dot(glsl のベクトル)` はエラー）。
 
 ## Restrict 設計（未定義の演算はコンパイルエラー）
@@ -352,6 +352,11 @@ GLSL:
 - `float16_t` とリテラルの `pow` は `float` になる（以前は `double`）
 - `abs(uvec3)` はコンパイルできない。GLSL には符号なしのオーバーロードが無く、呼び出しが曖昧になるため
 - `mix(v, 1.0, bvec)` は GLSL と同じくコンパイルできない。`mix(v, vec3(1.0), b)` と書く
+
+0.8 で非推奨になり、0.9 で無くなるもの（0.8 ではコンパイラの警告が出るが動く）:
+
+- `float4x4::identity()`。`shader_math::ext::identity<float4x4>()` と書く
+- `v.store(p)`。`shader_math::ext::store(v, p)` と書く
 
 `using namespace hlsl` / `using namespace glsl` の下では、新しい名前が自前の宣言とぶつかることがある: double の型（`double3`、`dvec3`、
 `dmat3` など）、`int2x2`〜`uint4x4`（HLSL）、`float1`、`int1`、`float1x3` など（HLSL）、`int16_t2`〜`uint64_t4`（HLSL）、

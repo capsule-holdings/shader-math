@@ -1110,7 +1110,8 @@ struct fvec : fvec_store<N, T, Lg> {
     SHADER_MATH_INLINE T& operator[](int i) { return comp_[i]; }
     SHADER_MATH_INLINE T operator[](int i) const { return comp_[i]; }
 
-    SHADER_MATH_INLINE void store(T* p) const {
+    // The old name of ext::store(v, p); goes in 0.9
+    [[deprecated("use shader_math::ext::store(v, p)")]] SHADER_MATH_INLINE void store(T* p) const {
         T t[4];
         ops_t::store4(q_, t);
         for (int i = 0; i < N; ++i) p[i] = t[i];
@@ -3541,6 +3542,16 @@ template <class S>
              std::is_assignable_v<S&, const typename detail::ref_value<S>::type&>)
 [[nodiscard]] SHADER_MATH_INLINE detail::ref_arg<S> ref(S& s) {
     return detail::ref_arg<S>(s);
+}
+
+// Writes the N components of a vector or a swizzle to p[0] .. p[N - 1].
+template <class V>
+    requires detail::VecLike<V>
+SHADER_MATH_INLINE void store(const V& v, detail::vec_elem_t<V>* p) {
+    using T = detail::vec_elem_t<V>;
+    T t[4];
+    detail::vops<T>::store4(detail::to_vec(v).q_, t);
+    for (int i = 0; i < detail::vec_size_v<V>; ++i) p[i] = t[i];
 }
 
 }  // namespace ext

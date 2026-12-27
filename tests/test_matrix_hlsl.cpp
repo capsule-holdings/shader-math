@@ -193,7 +193,7 @@ void test_matrix_hlsl() {
             for (int c = 0; c < 4; ++c) CHECK_NEAR(i4[r][c], r == c ? 1.0f : 0.0f);
 
         // identity determinant
-        CHECK_NEAR(determinant(float4x4::identity()), 1.0f);
+        CHECK_NEAR(determinant(shader_math::ext::identity<float4x4>()), 1.0f);
     }
 
     // ---- comparisons: per-component bool results (HLSL semantics) -------------

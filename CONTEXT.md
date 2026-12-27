@@ -142,8 +142,9 @@ through `comp_` / the proxy's `d[]`.
   `isnan` / `isinf` / `round` / `all` / `any` have explicit signatures because of interactions with MSVC UCRT's `isnan(_Ty)` and `::round(float)`.
   The scalar `round` / `isnan` / `isinf` are placed only in the language namespaces (if `detail` also had the same ones,
   a call that passes a component `v.x` would be ambiguous under ADL).
-- Features that the languages do not have (such as an HLSL version of `inverse`) are in `shader_math::ext`. It is not an associated namespace of any type, so these functions are not
-  found by ADL, and writing them as in a shader (`inverse(m)`) does not compile.
+- Features that the languages do not have (an HLSL version of `inverse`, `identity`, `store`, `ref`) are in `shader_math::ext`. It is not an associated namespace of any type, so these functions are not
+  found by ADL, and writing them as in a shader (`inverse(m)`) does not compile. `float4x4::identity()` and `v.store(p)` were members until 0.7;
+  they are deprecated in 0.8 and go in 0.9.
 - Placing `hlsl` / `glsl` directly at the top level was rejected (risk of collisions, e.g. DirectXShaderCompiler uses an `hlsl` namespace).
   Resolved by placing them under the root `shader_math` + global aliases.
 
