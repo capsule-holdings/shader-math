@@ -113,8 +113,6 @@ mat3 rotation(float a) {
 
 // every word is back
 static_assert(std::is_same_v<float, decltype(1.0f)>);
-static int outer_macro = 1;
-static int in = loop, precise = 2, highp = 3, unroll = 4;
 
 void test_syntax() {
     {
@@ -163,5 +161,7 @@ void test_syntax() {
         CHECK(not(bvec2(true, false)) == bvec2(false, true));
     }
 #endif
+    const int outer_macro = 1;
+    const int in = loop, precise = 2, highp = 3, unroll = 4;
     CHECK(in + precise + highp + unroll == 10);
 }
