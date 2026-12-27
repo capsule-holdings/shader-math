@@ -219,7 +219,9 @@ inline void flip(shader_math::glsl::bvec2& b, bool& c) {
     b = shader_math::glsl::not_(b);
     c = !c;
 }
+#if defined(SHADER_MATH_HAS_HALF)
 inline void half2x(shader_math::hlsl::half2& h) { h = h + h; }
+#endif
 template <class T>
 concept CanRef = requires(T&& t) { shader_math::ext::ref(static_cast<T&&>(t)); };
 }  // namespace ref_args
@@ -252,9 +254,11 @@ static void test_ref_arguments() {
     gl::bvec3 b(true, false, true);
     flip(ref(b.xy), ref(b.z));
     CHECK(!b.x && b.y && !b.z);
+#if defined(SHADER_MATH_HAS_HALF)
     hl::half3 h(hl::float3(1.0f, 2.0f, 3.0f));
     half2x(ref(h.zx));
     CHECK(static_cast<float>(h.x) == 2.0f && static_cast<float>(h.y) == 2.0f && static_cast<float>(h.z) == 6.0f);
+#endif
 
     static_assert(CanRef<decltype((a.xy))> && CanRef<decltype((a.x))>);
     // what a shader cannot pass as inout either
