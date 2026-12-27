@@ -167,6 +167,49 @@ static void test_compound_hlsl() {
 
 template <class X, class Y, class C>
 concept CanMix = requires(const X& x, const Y& y, const C& c) { mix(x, y, c); };
+// c ? v.xy : v.yx, whose branches are two proxy types
+template <class V2, class V3, class V4, class B3>
+static void test_conditional_swizzles() {
+    const V4 a(1.0f, 2.0f, 3.0f, 4.0f);
+    const V2 e(5.0f, 6.0f);
+    const B3 b(true, false, true);
+    for (int k = 0; k < 2; ++k) {
+        const bool c = k == 1;
+        V4 d = a;
+        d.xy = c ? d.xy : d.yx;
+        CHECK_EQF(float(d.x), c ? 1.0f : 2.0f);
+        CHECK_EQF(float(d.y), c ? 2.0f : 1.0f);
+        // repeated lanes convert only to the same repeats
+        const V3 r = c ? a.xxy : a.wzy, r2 = c ? a.wzy : a.xxy;
+        CHECK(float(r.x) == (c ? 1.0f : 4.0f) && float(r.y) == (c ? 1.0f : 3.0f) && float(r.z) == 2.0f);
+        CHECK(float(r2.x) == (c ? 4.0f : 1.0f) && float(r2.y) == (c ? 3.0f : 1.0f));
+        const V2 same = c ? a.xx : a.zz;
+        CHECK(float(same.x) == (c ? 1.0f : 3.0f) && float(same.y) == (c ? 1.0f : 3.0f));
+        // of vectors of different widths, in an expression, with a vector
+        const V2 w = c ? e.yx : a.zw, w2 = c ? a.zw : e.yx;
+        CHECK(float(w.x) == (c ? 6.0f : 3.0f) && float(w2.x) == (c ? 3.0f : 6.0f));
+        const V2 x = 2.0f * (c ? a.xy : a.zx) + e;
+        CHECK(float(x.x) == (c ? 7.0f : 11.0f) && float(x.y) == (c ? 10.0f : 8.0f));
+        const V3 v = c ? V3(0.0f, 0.0f, 0.0f) : V3(a.zyx);
+        CHECK_EQF(float(v.x), c ? 0.0f : 3.0f);
+        const auto q = c ? b.xy : b.yz;
+        CHECK(bool(q[0]) == c && bool(q[1]) == !c);
+    }
+}
+
+static void test_sized_names() {
+    using namespace shader_math::hlsl;
+    CHECK(is<float2>(float32_t2(1.0f, 2.0f)) && is<double3>(float64_t3(1.0, 2.0, 3.0)));
+    CHECK(is<int4>(int32_t4(1, 2, 3, 4)) && is<uint2>(uint32_t2(1u, 2u)));
+    static_assert(std::is_same_v<float32_t3x4, float3x4> && std::is_same_v<uint32_t2x3, uint2x3>);
+#if defined(SHADER_MATH_HAS_HALF)
+    static_assert(std::is_same_v<float16_t3, half3> && std::is_same_v<float16_t4x4, half4x4>);
+    // C++ computes 16 bits in int
+    const half h = static_cast<half>(4.0f);
+    CHECK(is<half>(asfloat16(asuint16(h) >> 1)) && asuint16(asfloat16(asuint16(h) >> 1)) == 0x2200);
+#endif
+}
+
 static void test_glsl_common_type() {
     using namespace shader_math::glsl;
     const vec3 a(1.5f, -2.0f, 3.0f);
@@ -182,6 +225,7 @@ static void test_glsl_common_type() {
     CHECK(is<ivec3>(abs(u16vec3(uint16_t(1), uint16_t(2), uint16_t(65535)))));
     CHECK(abs(u16vec3(uint16_t(1), uint16_t(2), uint16_t(65535))) == ivec3(1, 2, 65535));
     CHECK(lessThan(l, l) == bvec3(false));
+    const bvec3 b3(true, false, true);
     CHECK(lessThan(a, l) == bvec3(true, false, false));
     CHECK(mix(l, a, bvec3(true, false, true)) == dvec3(1.5, -3.0, 3.0));
     CHECK_EQF(max(a.x, i.x), 2.0f);
@@ -198,6 +242,18 @@ static void test_glsl_common_type() {
     CHECK_EQF(modf(a.x, q.w), 0.5f);
     CHECK_EQF(float(q.w), 1.0f);
 
+    const bvec3 nb = not(b3);
+    CHECK(nb == bvec3(false, true, false) && any(not(b3.xy)));
+    CHECK(is<float>(radians(180.0)) && is<float>(degrees(0.5)) && is<int>(floatBitsToInt(0.5)));
+    CHECK(radians(180.0) == radians(180.0f) && floatBitsToInt(1.0) == 0x3F800000);
+    // v.zyx[i]
+    vec4 sw(1.0f, 2.0f, 3.0f, 4.0f);
+    const vec4 csw = sw;
+    CHECK(csw.wzy[1] == 3.0f && csw.xx[1] == 1.0f);
+    sw.wzy[0] = 9.0f;
+    sw.yx[1] += 1.0f;
+    CHECK(sw == vec4(2.0f, 2.0f, 3.0f, 9.0f));
+
     // a component on the right of every kind of left operand
     u64vec4 q64(1u);
     q64 += l.x;
@@ -209,6 +265,8 @@ static void test_glsl_common_type() {
     fm -= i.x;
     CHECK(q64 == u64vec4(9u, 3u, 3u, 3u) && dv == dvec3(1.5, 3.0, 3.0) && fm[0] == vec3(-1.0f, -2.0f, -2.0f));
 
+    float mip = 0.0f;
+    CHECK(is<float>(modf(a.x * 2.5, mip)) && modf(a.x * 2.5, mip) == 0.75f && mip == 3.0f);
     uint ue = 0u;
     CHECK_EQF(frexp(6.0f, ue), 0.75f);
     CHECK(ue == 3u);
@@ -257,5 +315,10 @@ void test_combined() {
     test_components_hlsl();
     test_packed_bytes();
     test_compound_hlsl();
+    test_sized_names();
+    test_conditional_swizzles<shader_math::hlsl::float2, shader_math::hlsl::float3, shader_math::hlsl::float4,
+                              shader_math::hlsl::bool3>();
+    test_conditional_swizzles<shader_math::glsl::vec2, shader_math::glsl::vec3, shader_math::glsl::vec4,
+                              shader_math::glsl::bvec3>();
     test_glsl_common_type();
 }

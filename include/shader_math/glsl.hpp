@@ -4,7 +4,7 @@
 //   matrixCompMult(). == / != return a single bool; per-component comparisons
 //   are equal()/lessThan()/... returning bvec. Relational operators (<, > ...)
 //   are NOT defined for vectors, exactly like GLSL.
-//   GLSL's not() is spelled not_() (`not` is a C++ alternative token).
+//   not(b) works through operator! (`not` is a C++ alternative token).
 #pragma once
 
 #include "matrix.hpp"
@@ -186,6 +186,17 @@ SHADER_MATH_INLINE float radians(const A& a) {
 }
 template <class A>
     requires(std::is_integral_v<A> && detail::is_int32_elem_v<A>)
+SHADER_MATH_INLINE float degrees(const A& a) {
+    return ::shader_math::glsl::degrees(static_cast<float>(a));
+}
+// radians(45.0): a plain double is a literal, which GLSL reads as a float
+template <class A>
+    requires std::is_same_v<A, double>
+SHADER_MATH_INLINE float radians(const A& a) {
+    return ::shader_math::glsl::radians(static_cast<float>(a));
+}
+template <class A>
+    requires std::is_same_v<A, double>
 SHADER_MATH_INLINE float degrees(const A& a) {
     return ::shader_math::glsl::degrees(static_cast<float>(a));
 }
@@ -420,7 +431,8 @@ SHADER_MATH_INLINE T ldexp(const A& a, I e) {
 
 // floatBitsToInt / floatBitsToUint / intBitsToFloat / uintBitsToFloat: the
 // same bits as another 32-bit type; an argument converts to the type the
-// function takes as GLSL converts implicitly (intBitsToFloat(i16vec3))
+// function takes as GLSL converts implicitly (intBitsToFloat(i16vec3)); a plain
+// double is a literal (floatBitsToInt(0.5))
 #define SM_GLSL_BITCAST(name, From, U)                                                   \
     template <class A>                                                                   \
         requires(detail::VecOf<A, lang_tag> &&                                           \
@@ -429,7 +441,8 @@ SHADER_MATH_INLINE T ldexp(const A& a, I e) {
         return detail::bitcast_vec<U>(detail::gvec<detail::vec_size_v<A>, From>(detail::to_vec(a))); \
     }                                                                                    \
     template <class S, class V = typename detail::scalar_value<std::remove_cvref_t<S>>::type> \
-        requires(!detail::VecLike<S> && detail::arg_elem_v<V, From, lang_tag>)           \
+        requires(!detail::VecLike<S> && (detail::arg_elem_v<V, From, lang_tag> ||        \
+                                         (std::is_same_v<V, double> && std::is_same_v<From, float>))) \
     SHADER_MATH_INLINE U name(const S& s) {                                              \
         return detail::bitcast_scalar<U>(static_cast<From>(static_cast<V>(s)));          \
     }
@@ -442,7 +455,8 @@ SM_GLSL_BITCAST(uintBitsToFloat, uint, float)
 #if defined(SHADER_MATH_HAS_HALF)
 // float16BitsToInt16 / float16BitsToUint16 / int16BitsToFloat16 /
 // uint16BitsToFloat16 (GL_EXT_shader_explicit_arithmetic_types): the same
-// bits as another 16-bit type
+// bits as another 16-bit type. A plain int is taken for a 16-bit one, which C++
+// promotes in every operation (int16BitsToFloat16(i >> 1))
 #define SM_GLSL_BITCAST16(name, From, U)                                                 \
     template <class A>                                                                   \
         requires(detail::VecOf<A, lang_tag> &&                                           \
@@ -452,7 +466,8 @@ SM_GLSL_BITCAST(uintBitsToFloat, uint, float)
                                         [](From x) { return detail::bitcast_lane<U>(x); }); \
     }                                                                                    \
     template <class S, class V = typename detail::scalar_value<std::remove_cvref_t<S>>::type> \
-        requires(!detail::VecLike<S> && detail::arg_elem_v<V, From, lang_tag>)           \
+        requires(!detail::VecLike<S> && (detail::arg_elem_v<V, From, lang_tag> ||        \
+                                         (std::is_same_v<S, int> && detail::is_int_elem_v<From>))) \
     SHADER_MATH_INLINE U name(const S& s) {                                              \
         return detail::bitcast_lane<U>(static_cast<From>(static_cast<V>(s)));            \
     }
@@ -864,6 +879,12 @@ template <class A, class T>
     requires requires(const A& a, T& ip) { detail::core::modf_scalar(a, ip); }
 SHADER_MATH_INLINE T modf(const A& a, T& ip) {
     return detail::core::modf_scalar(a, ip);
+}
+// modf(v * 256.0, ip): C++ computes in double what GLSL computes in float
+template <class A>
+    requires std::is_same_v<A, double>
+SHADER_MATH_INLINE float modf(const A& a, float& ip) {
+    return detail::core::modf_scalar(static_cast<float>(a), ip);
 }
 SHADER_MATH_INT_SCALAR_FNS
 #if defined(SHADER_MATH_HAS_HALF)
@@ -1686,7 +1707,8 @@ SHADER_MATH_INLINE auto equal(const A& a, const B& b) {
         detail::ops::m_not(notEqual(a, b).m_));
 }
 
-// GLSL not(bvec). `not` is a C++ keyword, hence the trailing underscore.
+// GLSL not(bvec). C++ reads `not(b)` as `!(b)`, so the operator below makes it
+// work, at the price of accepting !b, which GLSL rejects. not_ is the older name.
 template <int N>
 SHADER_MATH_INLINE detail::bvec<N, lang_tag> not_(const detail::bvec<N, lang_tag>& a) {
     return detail::bvec<N, lang_tag>(detail::ops::m_not(a.m_));
@@ -1694,6 +1716,11 @@ SHADER_MATH_INLINE detail::bvec<N, lang_tag> not_(const detail::bvec<N, lang_tag
 template <int M, int... Is>
 SHADER_MATH_INLINE auto not_(const detail::bswzn<M, lang_tag, Is...>& a) {
     return not_(detail::to_bvec(a));
+}
+template <class B>
+    requires detail::BoolVecOf<B, lang_tag>
+SHADER_MATH_INLINE auto operator!(const B& b) {
+    return not_(b);
 }
 
 // ---- matrix functions (GLSL 8.6) ----------------------------------------------

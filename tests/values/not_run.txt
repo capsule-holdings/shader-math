@@ -71,3 +71,6 @@ hv_scalar_cmp_int3x3
 # reference bugs" in docs/glsl_interop.md); lavapipe fails on them.
 g_i16_bitCount
 g_i64_bitCount
+# DXC compiles these (SPIR-V and DXIL) but drops the write through the index of a
+# swizzle without an error. shader-math writes the component, as GLSL does.
+h_gen_swz_index_write

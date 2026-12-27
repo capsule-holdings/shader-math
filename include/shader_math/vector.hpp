@@ -441,6 +441,32 @@ constexpr bool swz_unique() {
     return true;
 }
 
+// c ? v.xy : v.yx. The two proxies are different types, and ?: needs exactly
+// one of them to convert to the other: to the one whose repeated lanes the
+// other repeats too, and to the later (width, lanes) if both ways would do.
+template <int... Is>
+struct lane_list {};
+template <int... Is, int... Js>
+constexpr bool swz_fits(lane_list<Is...>, lane_list<Js...>) {
+    constexpr int n = static_cast<int>(sizeof...(Is));
+    const int a[n] = {Is...}, b[n] = {Js...};
+    for (int i = 0; i < n; ++i)
+        for (int j = i + 1; j < n; ++j)
+            if (b[i] == b[j] && a[i] != a[j]) return false;
+    return true;
+}
+template <int... Is, int... Js>
+constexpr bool swz_converts(int from, lane_list<Is...> is, int to, lane_list<Js...> js) {
+    if (!swz_fits(is, js)) return false;
+    if (!swz_fits(js, is)) return true;
+    constexpr int n = static_cast<int>(sizeof...(Is));
+    const int a[n] = {Is...}, b[n] = {Js...};
+    if (from != to) return from < to;
+    for (int i = 0; i < n; ++i)
+        if (a[i] != b[i]) return a[i] < b[i];
+    return false;
+}
+
 // ---- swizzles of swizzles (v.xy.yx), opt-in -------------------------------
 // GLSL / HLSL read any swizzle of a swizzle. Here the nested members exist
 // only under SHADER_MATH_NESTED_SWIZZLE, and only on 2- and 3-component
@@ -471,6 +497,12 @@ struct SHADER_MATH_MAY_ALIAS nswz {
         requires(K >= 2)
     {
         return fvec<(K >= 2 ? K : 2), T, Lg>(d[Js]...);
+    }
+    SHADER_MATH_INLINE T operator[](int i) const
+        requires(K >= 2)
+    {
+        constexpr int j[] = {Js...};
+        return d[j[i]];
     }
 };
 
@@ -627,11 +659,33 @@ struct SHADER_MATH_MAY_ALIAS swz
         return fvec<(M >= 2 ? M : 2), T, Lg>(d[Is]...);
     }
 
+    // the other swizzle of a ?:
+    template <int N2, int... Js>
+        requires(M >= 2 && sizeof...(Js) == sizeof...(Is) &&
+                 swz_converts(N, lane_list<Is...>{}, N2, lane_list<Js...>{}))
+    SHADER_MATH_INLINE operator swz<T, N2, Lg, Js...>() const {
+        swz<T, N2, Lg, Js...> r{};
+        ((r.d[Js] = d[Is]), ...);
+        return r;
+    }
+
     // the first component (float(v.zyx)), as for vectors
     template <class S>
         requires(M >= 2 && VecToScalar<S>)
     SHADER_MATH_INLINE explicit operator S() const {
         return elem_cast<S>(d[idx[0]]);
+    }
+
+    // v.zyx[i]
+    SHADER_MATH_INLINE T operator[](int i) const
+        requires(M >= 2)
+    {
+        return d[idx[i]];
+    }
+    SHADER_MATH_INLINE T& operator[](int i)
+        requires(M >= 2 && writable)
+    {
+        return d[idx[i]];
     }
 
     // ---- writes (constraint-based: misuse is a compile error) ----------
@@ -2700,6 +2754,14 @@ struct SHADER_MATH_MAY_ALIAS bswzn {
     bswzn(const bswzn&) = default;
 
     SHADER_MATH_INLINE operator bvec<K, Lg>() const { return bvec<K, Lg>(ops::lane_b(d, Is)...); }
+    // the other swizzle of a ?:, as for swz
+    template <int M2, int... Js>
+        requires(sizeof...(Js) == sizeof...(Is) && swz_converts(M, lane_list<Is...>{}, M2, lane_list<Js...>{}))
+    SHADER_MATH_INLINE operator bswzn<M2, Lg, Js...>() const {
+        bswzn<M2, Lg, Js...> r{};
+        ((r.d = mask_with_lane(r.d, Js, ops::lane_b(d, Is))), ...);
+        return r;
+    }
     SHADER_MATH_INLINE bool operator[](int i) const {
         constexpr int idx[K] = {Is...};
         return ops::lane_b(d, idx[i]);

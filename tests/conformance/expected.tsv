@@ -979,6 +979,20 @@ h_gen_dvar_sub_mat	ok
 h_gen_dvar_add_half	ok	
 h_gen_delem_add_vec	ok	
 h_gen_delem_mat_add	ok	
+h_gen_cond_swz	ok	
+h_gen_cond_swz_repeat	ok	
+h_gen_cond_swz_width	ok	
+h_gen_cond_swz_vec	ok	
+h_gen_cond_swz_op	ok	
+h_gen_sized_names	ok	
+h_gen_sized_half	ok	
+h_gen_asfloat16_shift	ok	
+h_gen_asfloat16_int	err	no matching function for call to 'asfloat16'
+h_gen_modf_literal_mul	ok	
+h_gen_swz_index	ok	
+h_gen_swz_index_var	ok	
+h_gen_swz_index_write	ok	
+h_gen_call_swz_index	ok	
 h_gen_lit_half	ok	
 h_gen_lit_mixed	ok	
 h_gen_dvar_rem	err	modulo cannot be used with doubles, cast to float first
@@ -1752,6 +1766,20 @@ g_gen_field_extract_i16	ok
 g_gen_field_insert_i16	ok	
 g_gen_field_extract_narrow	ok	
 g_gen_field_insert_narrow	ok	
+g_gen_swz_index	ok	
+g_gen_swz_index_write	ok	
+g_gen_cond_swz	ok	
+g_gen_cond_swz_repeat	ok	
+g_gen_cond_swz_width	ok	
+g_gen_cond_bswz	ok	
+g_gen_half_bits_shift	ok	
+g_gen_modf_literal_mul	ok	
+g_gen_not_compare	ok	
+g_gen_any_not	ok	
+g_gen_radians_literal	ok	
+g_gen_degrees_literal	ok	
+g_gen_bits_literal	ok	
+g_gen_not_float	err	g_gen_not_float.comp:4: 'not' : no matching overloaded function found
 g_gen_frexp_uint_scalar	ok	
 g_gen_frexp_float_elem	ok	
 g_gen_modf_int_scalar	ok	

@@ -218,7 +218,7 @@ macOS and Windows ARM64 are not available on Blacksmith, so they use GitHub-host
 
 - Multi-component matrix swizzles (`_m00_m11`) are not implemented. All single components `_m00` to `_44` are supported
   (multi-component swizzles would need up to 16⁴ member declarations, a combinatorial explosion. They are also rarely used in real shaders).
-- GLSL `not()` → `not_()` (C++ keyword)
+- GLSL `not(b)` is `operator!` (C++ reads `not` as `!`); `not_()` is the older name
 - `v.x` is a proxy type (use `float(v.x)` for varargs)
 - The scope is float and half vectors and matrices (half is native only on ARM FEAT_FP16; elsewhere it is promoted
   to f32), 16- / 32- / 64-bit int / uint vectors (docs/design/int_vectors.md), HLSL's int / uint matrices and the
