@@ -82,9 +82,16 @@ Incompatibilities found in audits that cross-checked against the official specif
 - **Implicit conversions follow each language**: HLSL converts between all element types and truncates vectors and matrices;
   GLSL only widens (including half → float). They used to be rejected on purpose in HLSL (truncation, bool ↔ numbers,
   half ↔ float); they were added because the aim is that everything C++ can express agrees with the languages.
-- **HLSL arguments that need converting go through one place** (the "arguments of other widths" section of `hlsl.hpp`):
-  overloads that apply only when no other one does convert every argument to one element type and shape, then call the
-  ordinary function. A new HLSL function gets widths, splats and bools by adding it to that list.
+- **HLSL functions and operators share one rule for their arguments** (`detail::hfn_shape`, `hop_shape`, `hcommon_t` in
+  `hlsl.hpp`): each overload takes any argument, works out the shape and element type the language gives, converts every
+  argument to them (`hconv`) and computes on registers. A new HLSL function gets widths, splats, bools and components by
+  using the `SM_HLSL_*` macros. The rules were read off DXC's answers for about 25,000 generated expressions.
+- **GLSL functions resolve overloads as glslang does** (`detail::gfn_elem_t` in `glsl.hpp`): the ordinary overloads take
+  arguments of one type, `SM_GLSL_RESOLVE` adds the calls that glslang converts to float, double or an integer type.
+- Functions in `vector.hpp` that both languages call are in `detail::core`, which ADL does not search, so that only the
+  languages' own overloads are candidates.
+- Non-template functions in the headers must not use vectors of rare element types: defining one instantiates the whole
+  vector class in every program (the packed-byte functions are templates for this reason).
 - HLSL's implicit vector -> scalar conversion (`float s = v;`) is left out on purpose: `fabs(v)` and other C functions would
   then compile and silently use one component. `float(v)` works.
 - GLSL half with float is an error in the functions that have a `double` overload (`detail::FnArgs`), because glslang finds
@@ -216,7 +223,7 @@ macOS and Windows ARM64 are not available on Blacksmith, so they use GitHub-host
 - The scope is float and half vectors and matrices (half is native only on ARM FEAT_FP16; elsewhere it is promoted
   to f32), 16- / 32- / 64-bit int / uint vectors (docs/design/int_vectors.md), HLSL's int / uint matrices and the
   packing functions.
-  `double`, 1xN, HLSL's 8-bit packing, and GPU-only features (textures, derivatives, atomics) are out of scope.
+  8-bit integers and GPU-only features (textures, derivatives, atomics) are out of scope.
 - `%` is an HLSL-only operation (GLSL float does not have it) → out of scope. `++`/`--` are also out of scope.
 - The library provides language compatibility, not memory ABI compatibility (`sizeof(float3) == 16`; constant buffer packing is a separate matter).
 

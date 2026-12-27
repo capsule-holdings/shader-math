@@ -57,7 +57,15 @@ struct SHADER_MATH_MAY_ALIAS mswz {
     template <class S>
         requires(valid && CvtScalar<S, T>)
     SHADER_MATH_INLINE mswz& operator=(const S& s) {
-        d[RI * 4 + CI] = static_cast<T>(s);
+        d[RI * 4 + CI] = elem_cast<T>(s);
+        return *this;
+    }
+    // the first component of a vector or matrix
+    template <class S>
+        requires(valid && (ctor_arg_size<T, hlsl::lang_tag, true, S>() > 1))
+    SHADER_MATH_INLINE mswz& operator=(const S& s) {
+        int k = 0;
+        put_components<T>(&d[RI * 4 + CI], k, 1, s);
         return *this;
     }
     SHADER_MATH_INLINE mswz& operator=(const mswz& o)
@@ -73,18 +81,6 @@ struct SHADER_MATH_MAY_ALIAS mswz {
         d[RI * 4 + CI] = static_cast<T>(o);
         return *this;
     }
-#define SM_MSWZ_COMPOUND(sym)                                \
-    template <class S>                                       \
-        requires(valid && CvtScalar<S, T>)                   \
-    SHADER_MATH_INLINE mswz& operator sym##=(const S& s) {   \
-        d[RI * 4 + CI] sym## = static_cast<T>(s);            \
-        return *this;                                        \
-    }
-    SM_MSWZ_COMPOUND(+)
-    SM_MSWZ_COMPOUND(-)
-    SM_MSWZ_COMPOUND(*)
-    SM_MSWZ_COMPOUND(/)
-#undef SM_MSWZ_COMPOUND
     // m._11++ / --m._m00
     SHADER_MATH_INLINE mswz& operator++()
         requires valid
@@ -114,12 +110,60 @@ struct SHADER_MATH_MAY_ALIAS mswz {
     }
 };
 
+// ... of a bool matrix, whose rows are mask registers (bools for one column)
+template <int C>
+struct SHADER_MATH_MAY_ALIAS bool_row {
+    mreg m;
+    SHADER_MATH_INLINE bool get(int c) const { return ops::lane_b(m, c); }
+    SHADER_MATH_INLINE void set(int c, bool b) { m = mask_with_lane(m, c, b); }
+};
+template <>
+struct SHADER_MATH_MAY_ALIAS bool_row<1> {
+    bool m[4];
+    SHADER_MATH_INLINE bool get(int) const { return m[0]; }
+    SHADER_MATH_INLINE void set(int, bool b) { m[0] = b; }
+};
+template <int R, int C, int RI, int CI>
+struct SHADER_MATH_MAY_ALIAS mswz<bool, R, C, RI, CI> {
+    static constexpr bool valid = (RI >= 0 && RI < R && CI >= 0 && CI < C);
+    bool_row<C> d[R];
+
+    mswz() = default;
+    mswz(const mswz&) = default;
+
+    SHADER_MATH_INLINE operator bool() const {
+        static_assert(valid, "shader-math: matrix element accessor out of range for this matrix size");
+        return d[RI].get(CI);
+    }
+    template <class S>
+        requires(valid && ctor_arg_size<bool, hlsl::lang_tag, true, S>() >= 1)
+    SHADER_MATH_INLINE mswz& operator=(const S& s) {
+        bool b = false;
+        int k = 0;
+        put_components<bool>(&b, k, 1, s);
+        return set(b);
+    }
+    SHADER_MATH_INLINE mswz& operator=(const mswz& o)
+        requires(valid)
+    {
+        return set(static_cast<bool>(o));
+    }
+
+private:
+    SHADER_MATH_INLINE mswz& set(bool b) {
+        d[RI].set(CI, b);
+        return *this;
+    }
+};
+
 // Members shared by hlsl::matrix and, under SHADER_MATH_MATRIX_SWIZZLE, its
 // storage base: the row registers, a flat view, and the 16 single-element
 // accessors (declared for every shape; out-of-range ones fail where used).
 #define SM_HMAT_COMMON(R, C)                                                         \
     ::shader_math::detail::hvec<C, T> row_[R];                                       \
     T flat_[R * 4];                                                                  \
+    SM_HMAT_ELEMENTS(R, C)
+#define SM_HMAT_ELEMENTS(R, C)                                                       \
     /* zero-based element accessors */                                               \
     ::shader_math::detail::mswz<T, R, C, 0, 0> _m00;                                 \
     ::shader_math::detail::mswz<T, R, C, 0, 1> _m01;                                 \
@@ -197,20 +241,6 @@ struct SHADER_MATH_MAY_ALIAS mmswz {
     SHADER_MATH_INLINE mmswz& operator=(const V& o) {
         return *this = hvec<K, T>(to_vec(o));  // gather first: m._m00_m01 = m._m01_m00
     }
-
-#  define SM_MMSWZ_COMPOUND(sym)                             \
-    template <class V>                                       \
-    SHADER_MATH_INLINE mmswz& operator sym##=(const V& v)    \
-        requires(writable)                                   \
-    {                                                        \
-        *this = hvec<K, T>(*this) sym v;                     \
-        return *this;                                        \
-    }
-    SM_MMSWZ_COMPOUND(+)
-    SM_MMSWZ_COMPOUND(-)
-    SM_MMSWZ_COMPOUND(*)
-    SM_MMSWZ_COMPOUND(/)
-#  undef SM_MMSWZ_COMPOUND
 };
 
 template <class T, int R, int... F>
@@ -699,6 +729,16 @@ struct matrix
         detail::unpack_dense<R, C>(a, row_);
     }
 
+    // A longer vector cut to a matrix of one row, column or element
+    template <class V>
+        requires((R == 1 || C == 1) &&
+                 (detail::ctor_arg_size<T, lang_tag, false, V>() > R * C))
+    SHADER_MATH_INLINE matrix(const V& v) SM_HMAT_INIT {
+        T a[R * C];
+        detail::gather_components<T>(a, R * C, v);
+        detail::unpack_dense<R, C>(a, row_);
+    }
+
     // Truncation of a bigger matrix (upper-left cut), implicit like HLSL's
     // (float2x2 r = m33). Growth is not provided (HLSL has no widening cast).
     template <class U, int R2, int C2>
@@ -706,6 +746,16 @@ struct matrix
     SHADER_MATH_INLINE matrix(const matrix<U, R2, C2>& o) SM_HMAT_INIT {
         for (int r = 0; r < R; ++r)
             for (int c = 0; c < C; ++c) row_[r][c] = detail::elem_cast<T>(o.row_[r][c]);
+    }
+
+    // A matrix of another shape with as many components (float3x2(m23)), row by
+    // row; explicit only
+    template <class U, int R2, int C2>
+        requires(R2 * C2 == R * C && R2 != R)
+    SHADER_MATH_INLINE explicit matrix(const matrix<U, R2, C2>& o) SM_HMAT_INIT {
+        T a[R * C];
+        detail::gather_components<T>(a, R * C, o);
+        detail::unpack_dense<R, C>(a, row_);
     }
 
     // Element-type conversion: implicit between every numeric type, as for
@@ -752,24 +802,8 @@ struct matrix
     SHADER_MATH_INLINE detail::hvec<C, T>& operator[](int r) { return row_[r]; }
     SHADER_MATH_INLINE const detail::hvec<C, T>& operator[](int r) const { return row_[r]; }
 
-    // HLSL converts a matrix to the vector of the same component count, row
-    // by row (float4 v = m22, float3 v = m13 / m31, float1 v = m11), and a
-    // 1x1 matrix also converts to its scalar element
-    SHADER_MATH_INLINE operator detail::hvec<(R * C <= 4 ? R * C : 4), T>() const
-        requires(R * C >= 1 && R * C <= 4)
-    {
-        if constexpr (R == 1 && C == 1) {
-            return row_[0];
-        } else if constexpr (R * C <= 4) {
-            T a[R * C];
-            detail::pack_dense<R, C>(row_, a);
-            T t[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
-            for (int i = 0; i < R * C; ++i) t[i] = a[i];
-            return detail::hvec<R * C, T>(detail::vops<T>::load4(t));
-        } else {
-            return {};
-        }
-    }
+    // (HLSL converts a matrix to vectors implicitly, see detail::fvec.) A 1x1
+    // matrix converts to its element
     SHADER_MATH_INLINE operator T() const
         requires(R == 1 && C == 1)
     {
@@ -789,44 +823,52 @@ struct matrix<bool, R, C> {
     using elem_t = bool;
     using row_t = std::conditional_t<C == 1, detail::fvec<1, bool, lang_tag>,
                                      detail::bvec<C, lang_tag>>;
-    static constexpr int flat_bvec_n = (R * C >= 2 && R * C <= 4) ? R * C : 2;
 
-    row_t row_[R];
+    using T = bool;
+    union {
+        row_t row_[R];
+        SM_HMAT_ELEMENTS(R, C)
+    };
 
-    SHADER_MATH_INLINE matrix() = default;
-    SHADER_MATH_INLINE matrix(bool b) {
+    SHADER_MATH_INLINE matrix() : row_{} {}
+    SHADER_MATH_INLINE matrix(const matrix& o) : row_{} {
+        for (int r = 0; r < R; ++r) row_[r] = o.row_[r];
+    }
+    SHADER_MATH_INLINE matrix& operator=(const matrix& o) {
+        for (int r = 0; r < R; ++r) row_[r] = o.row_[r];
+        return *this;
+    }
+    template <class S>
+        requires detail::CvtScalar<S, bool>
+    SHADER_MATH_INLINE matrix(const S& s) : row_{} {
+        const bool b = static_cast<bool>(s);
         for (int r = 0; r < R; ++r) row_[r] = row_t(b);
     }
-    template <class... B>
-        requires(sizeof...(B) == R * C && R * C > 1 && (std::is_convertible_v<B, bool> && ...))
-    SHADER_MATH_INLINE matrix(B... bs) {
-        const bool a[R * C] = {static_cast<bool>(bs)...};
-        for (int r = 0; r < R; ++r)
-            for (int c = 0; c < C; ++c) row_[r][c] = a[r * C + c];
-    }
+    // component lists, of scalars, vectors and matrices (see above)
     template <class... V>
-        requires(C >= 2 && sizeof...(V) == R &&
-                 (std::is_same_v<std::remove_cvref_t<V>, row_t> && ...))
-    SHADER_MATH_INLINE matrix(const V&... rows) {
-        const row_t rr[R] = {rows...};
-        for (int r = 0; r < R; ++r) row_[r] = rr[r];
+        requires((sizeof...(V) >= 2 || detail::any_vector_arg<V...>) &&
+                 detail::ctor_fill<R * C, bool, lang_tag, true, V...>() == 1)
+    SHADER_MATH_INLINE matrix(const V&... v) : row_{} {
+        fill(v...);
     }
-    SHADER_MATH_INLINE matrix(const detail::bvec<flat_bvec_n, lang_tag>& v)
-        requires(R * C >= 2 && R * C <= 4 && !(R == 1 && C == R * C))
-    {
-        if constexpr (R * C >= 2 && R * C <= 4) {
-            for (int r = 0; r < R; ++r)
-                for (int c = 0; c < C; ++c) row_[r][c] = v[r * C + c];
-        } else {
-            (void)v;
-        }
+    template <class V>
+        requires((R == 1 || C == 1) &&
+                 (detail::ctor_arg_size<bool, lang_tag, false, V>() > R * C))
+    SHADER_MATH_INLINE matrix(const V& v) : row_{} {
+        fill(v);
+    }
+
+    template <class U, int R2, int C2>
+        requires(R2 * C2 == R * C && R2 != R)
+    SHADER_MATH_INLINE explicit matrix(const matrix<U, R2, C2>& o) : row_{} {
+        fill(o);
     }
 
     // From a numeric matrix (nonzero is true) or a bigger one (the upper-left
     // part), implicit like HLSL's
     template <class U, int R2, int C2>
         requires(R2 >= R && C2 >= C && !(std::is_same_v<U, bool> && R2 == R && C2 == C))
-    SHADER_MATH_INLINE matrix(const matrix<U, R2, C2>& o) {
+    SHADER_MATH_INLINE matrix(const matrix<U, R2, C2>& o) : row_{} {
         for (int r = 0; r < R; ++r)
             for (int c = 0; c < C; ++c) {
                 if constexpr (std::is_same_v<U, bool>)
@@ -842,28 +884,16 @@ struct matrix<bool, R, C> {
     SHADER_MATH_INLINE operator bool() const
         requires(R == 1 && C == 1)
     {
-        if constexpr (R == 1 && C == 1)
-            return static_cast<bool>(row_[0]);
-        else
-            return false;
+        return static_cast<bool>(row_[0][0]);
     }
-    SHADER_MATH_INLINE operator detail::fvec<1, bool, lang_tag>() const
-        requires(R == 1 && C == 1)
-    {
-        if constexpr (R == 1 && C == 1)
-            return row_[0];
-        else
-            return {};
-    }
-    SHADER_MATH_INLINE operator detail::bvec<flat_bvec_n, lang_tag>() const
-        requires(R * C >= 2 && R * C <= 4)
-    {
-        detail::bvec<flat_bvec_n, lang_tag> v;
-        if constexpr (R * C >= 2 && R * C <= 4) {
-            for (int r = 0; r < R; ++r)
-                for (int c = 0; c < C; ++c) v[r * C + c] = static_cast<bool>(row_[r][c]);
-        }
-        return v;
+
+private:
+    template <class... V>
+    SHADER_MATH_INLINE void fill(const V&... v) {
+        bool a[R * C];
+        detail::gather_components<bool>(a, R * C, v...);
+        for (int r = 0; r < R; ++r)
+            for (int c = 0; c < C; ++c) row_[r][c] = a[r * C + c];
     }
 };
 
@@ -968,7 +998,13 @@ struct matrix {
     // GLSL m.length(): the number of columns
     static constexpr int length() { return Cn; }
 
-    // GLSL vecN(m): the first N components, column by column (explicit only)
+    // GLSL vecN(m): the first N components, column by column (explicit only),
+    // of any element type (ivec3(m))
+    template <int N, class U>
+        requires(N >= 2 && N <= Cn * Rn && !std::is_same_v<U, T> && detail::is_num_v<U>)
+    SHADER_MATH_INLINE explicit operator detail::gvec<N, U>() const {
+        return detail::gvec<N, U>(detail::gvec<N, T>(*this));
+    }
     template <int N>
         requires(N <= Cn * Rn)
     SHADER_MATH_INLINE explicit operator detail::gvec<N, T>() const {
@@ -993,6 +1029,8 @@ struct mat_traits<hlsl::matrix<T, R, C>> {
         return static_cast<T>(m.row_[i / C][i % C]);
     }
 };
+template <class T, int R, int C, int N>
+inline constexpr bool mat_to_vec<hlsl::matrix<T, R, C>, N> = R * C == N || ((R == 1 || C == 1) && R * C > N);
 template <int Cn, int Rn, class T>
 struct mat_traits<glsl::matrix<Cn, Rn, T>> {
     static constexpr int size = Cn * Rn;
@@ -1022,6 +1060,7 @@ SM_HMAT_INIT {
 }  // namespace hlsl
 #undef SM_HMAT_INIT
 #undef SM_HMAT_COMMON
+#undef SM_HMAT_ELEMENTS
 
 namespace glsl {
 template <int Cn, int Rn, class T>
@@ -1029,38 +1068,5 @@ SHADER_MATH_INLINE matrix<Cn, Rn, T>::matrix(const hlsl::matrix<T, Rn, Cn>& h) {
     detail::transpose_regs<Rn, Cn>(h.row_, col_);
 }
 }  // namespace glsl
-
-namespace detail {
-// Row helpers for hlsl::matrix: a 1-column row is lifted to a 2-lane vector so
-// every component-wise matrix operator and intrinsic reuses the exact vector
-// rules (wrapping integer arithmetic, promotions, SFINAE) for C == 1 as well.
-template <int C, class T>
-using hmat_row_op_t = hvec<(C == 1 ? 2 : C), T>;
-
-template <int C, class T>
-SHADER_MATH_INLINE decltype(auto) hmat_row_in(const hvec<C, T>& r) {
-    if constexpr (C == 1)
-        return hvec<2, T>(r[0]);
-    else
-        return (r);
-}
-template <int C, class T, class V>
-SHADER_MATH_INLINE void hmat_row_out(hvec<C, T>& dst, const V& src) {
-    if constexpr (C == 1)
-        dst[0] = src[0];
-    else
-        dst = src;
-}
-template <int C, class Dst, class B>
-SHADER_MATH_INLINE void hmat_brow_out(Dst& dst, const B& src) {
-    if constexpr (C == 1)
-        dst = fvec<1, bool, hlsl::lang_tag>(src[0]);
-    else
-        dst = src;
-}
-// The hlsl matrix of shape R x C whose element type is the vector result V's
-template <int R, int C, class V>
-using hmat_of_rows = hlsl::matrix<vec_elem_t<V>, R, C>;
-}  // namespace detail
 
 }  // namespace shader_math

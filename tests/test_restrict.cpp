@@ -181,7 +181,9 @@ static_assert(!std::is_constructible_v<g::vec4, g::mat2, float>);  // float unus
 static_assert(!std::is_constructible_v<g::mat3, g::mat2, g::vec4, float>);
 static_assert(std::is_constructible_v<h::float3x3, h::float2x2, float, float, float, float, float>);
 static_assert(!std::is_constructible_v<h::float4, float, h::float2x2>);
-static_assert(!std::is_constructible_v<h::float3x2, h::float2x3>);  // a lone matrix is not a list
+// a lone matrix of as many components, explicitly only
+static_assert(std::is_constructible_v<h::float3x2, h::float2x3> &&
+              !std::is_convertible_v<h::float2x3, h::float3x2>);
 
 // ---- matrix -> vector: HLSL implicitly for the same component count, GLSL explicitly --
 static_assert(std::is_convertible_v<h::float2x2, h::float4>);
@@ -196,7 +198,7 @@ static_assert(!std::is_convertible_v<h::bool1x3, bool>);
 static_assert(!std::is_convertible_v<h::bool3x1, bool>);
 static_assert(std::is_convertible_v<h::bool1x3, h::bool3>);
 static_assert(!std::is_convertible_v<h::float1x3, h::float3x1>);
-static_assert(!std::is_constructible_v<h::float1x3, h::float3x1>);
+static_assert(std::is_constructible_v<h::float1x3, h::float3x1>);
 static_assert(!std::is_convertible_v<h::float3x3, h::float3> &&
               !std::is_constructible_v<h::float3, h::float2x2>);
 static_assert(std::is_constructible_v<g::vec3, g::mat2> && !std::is_convertible_v<g::mat2, g::vec4>);

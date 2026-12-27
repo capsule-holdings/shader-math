@@ -45,6 +45,11 @@ h_mix_bool_lt
 h_mix_clamp_mat_bool
 h_mix_isnan_mat_bool
 h_mix_bool_mat_int_eq
+h_gen_addu64
+h_gen_addu64_4
+h_gen_bool_mat_elem
+h_gen_bool_mat_write
+h_gen_select_mat_scalar
 hv_cmp_float2x2
 hv_scalar_cmp_float2x2
 hv_cmp_float3x3

@@ -212,7 +212,8 @@ shader_math::store(m, ptr);                // 行列はコンストラクタの�
 HLSL では、言語と同じく引数の幅・要素型・種類が違ってもよい。ベクトルは最も短いものに切り詰め、スカラーは全成分に広げ、
 bool は 0 か 1 として扱う（`dot(v3, v4)`、`step(v, 0.5)`、`clamp(v, lo, 1.0)`、`max(v, b)`）。
 GLSL では、`double` のオーバーロードがある関数で half と `float` を混ぜると曖昧になり（`max(f16vec3, vec3)`）、
-glslang と同じくエラーになる。`pow` と `atan` では使える。エラーになるところは明示的に変換する。
+glslang と同じくエラーになる。`pow` と `atan` では使える。エラーになるところは明示的に変換する。64 ビット整数のベクトルと `float`、
+int ベクトルと half の組み合わせでは、これらの関数は glslang と同じく `double` で計算する（`max(vec3, i64vec3)` は `dvec3`）。
 
 スカラーにも効く（`max(dot(n, l), 0.0)`、`saturate(v.x)`、`lerp(a, b, 0.5f)`）。ベクトル引数が無く、
 少なくとも 1 つが float / double / half / 1 成分の swizzle（`v.x`）/ 行列の要素（`m._11`）の呼び出しがスカラー版になり、
@@ -241,6 +242,8 @@ genType = スカラー / ベクトルだけなので `glsl` で `abs(mat3)` は�
 - 幾何（両言語共通）: `distance` `reflect` `refract` `faceforward`（`dot` `cross` `length`
   `normalize` と同じくスカラー / ベクトルを返す）
 - HLSL のみ: `lerp` `frac` `rcp` `rsqrt` `saturate` `atan2` `fmod` `mad` `isfinite` `sincos`
+  `msad4` `AddUint64` `D3DCOLORtoUBYTE4`、バイトを詰める関数 `pack_u8` `pack_s8` `pack_clamp_u8` `pack_clamp_s8`
+  `unpack_u8u32` `unpack_s8s32` `unpack_u8u16` `unpack_s8s16` `dot4add_u8packed` `dot4add_i8packed`、`dot2add`、
   `log10` `ldexp`（指数は float）`frexp`（指数を float で返す）`select`（HLSL 2021）`dst` `lit`
   （`lit` は HLSL と同じくスカラー引数で `float4` を返す）、float ベクトル / 行列の `%`（`fmod` と同じ）
 - GLSL のみ: `mix` `fract` `inversesqrt` `roundEven` `atan(y, x)` `mod` `fma` `asinh` `acosh` `atanh`、
@@ -254,7 +257,7 @@ genType = スカラー / ベクトルだけなので `glsl` で `abs(mat3)` は�
 
 - `round` は .5 を偶数へ丸める（`round(2.5) = 2`、`round(-0.5) = -0`）。HLSL は DXC の DXIL（`Round_ne`）・
   SPIR-V（`RoundEven`）と同じ。GLSL は .5 の向きを実装に任せているので `glsl::round` も `roundEven` と同じ
-- `sign` は両言語とも同じベクトル型を返す（HLSL 本家の int 返しは採用しない）
+- `sign` は、HLSL では int を返し（`sign(float3)` は `int3`）、GLSL では引数と同じ型を返す
 - `min` / `max` は片方が NaN ならもう片方を返す（IEEE の minNum / maxNum。D3D の規則）。そのため `saturate(NaN) = 0`、
   `clamp(NaN, lo, hi) = lo`。全 backend で同じ（GLSL は未定義なので、この挙動でも仕様の範囲内）
 - `rcp` / `rsqrt` / `inversesqrt` は近似命令（`rcpps` / `rsqrtps`）を使わない正確版
@@ -292,12 +295,15 @@ HLSL:
 - int ベクトルの `reversebits` は int ベクトルになる（以前は uint ベクトル）
 - ビット関数は float の引数を uint ではなく int に変換するので、負の値の結果が変わる（`countbits(-2.0f)` は 31。以前は 0）
 - HLSL の暗黙変換が、情報を失うものも含めて効くようになった: `float3 v = v4;` はエラーにならず、成分を 1 つ落とす
+- `sign` は HLSL と同じく int を返す（以前は引数と同じ型）。そのため `sign(v) / 2` は整数の割り算になり、
+  `auto s = sign(v)` は `int3` になる
 
 GLSL:
 
 - `pow(vec3, float)` は GLSL と同じくコンパイルできない。`pow(v, vec3(2.0))` と書く
 - `ivec3 *= 2u` は、積が `uvec3` になるのでコンパイルできない
 - `float16_t` とリテラルの `pow` は `float` になる（以前は `double`）
+- `abs(uvec3)` はコンパイルできない。GLSL には符号なしのオーバーロードが無く、呼び出しが曖昧になるため
 
 `using namespace hlsl` / `using namespace glsl` の下では、新しい名前が自前の宣言とぶつかることがある: double の型（`double3`、`dvec3`、
 `dmat3` など）、`int2x2`〜`uint4x4`（HLSL）、`float1`、`int1`、`float1x3` など（HLSL）、`int16_t2`〜`uint64_t4`（HLSL）、
@@ -404,7 +410,7 @@ MSVC と Apple Clang は CI ランナーの既定版のみ確認。
 - GLSL の `not()` は C++ の代替トークン（`!`）と衝突するため `not_()`
 - `v.x` はプロキシ型（可変長引数に直接渡すときは `float(v.x)` にする）
 - 対象は float・double・half（ベクトルと行列）、16 / 32 / 64 ビットの int / uint ベクトル、HLSL の 32 ビット int / uint・bool 行列（1..4 × 1..4 の全形）。
-  16 / 64 ビットの整数行列、HLSL の 8 ビットのパック（`pack_u8`、`int8_t4_packed` など）、GPU 専用機能（テクスチャ・微分・atomic）は対象外
+  16 / 64 ビットの整数行列、8 ビットの整数（GLSL の `int8_t`、`u8vec4` など）、GPU 専用機能（テクスチャ・微分・atomic）は対象外
 - 言語互換であってメモリ ABI 互換ではない（`sizeof(float3) == 16`。定数バッファのパッキングとは別物）
 - 成分アクセス・swizzle は SIMD レジスタとの union による型パンニングで実装している。
   ISO C++ では未定義動作で、gcc / clang / MSVC の実装上の扱いに依存する（gcc / clang ではプロキシ型に

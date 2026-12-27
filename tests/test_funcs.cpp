@@ -190,7 +190,7 @@ template <class A>
 concept has_asinh = requires(const A& a) { asinh(a); acosh(a); atanh(a); };
 template <class A>
 concept has_mix_bvec = requires(const A& a) { mix(a, a, lessThan(a, a)); };
-static_assert(!has_log10<vec4> && !has_ldexp<vec4> && !has_frexp<vec4> && !has_select<vec4>);
+static_assert(!has_log10<vec4> && !has_ldexp<vec4> && has_frexp<vec4> && !has_select<vec4>);
 static_assert(!has_dst<vec4> && !has_lit<vec4> && !has_mod_op<vec4> && has_asinh<vec4> &&
               has_mix_bvec<vec4>);
 // all / any on numeric vectors are HLSL's; GLSL's take bool vectors only
@@ -567,7 +567,8 @@ static void test_funcs_scalar() {
     static_assert(std::same_as<decltype(shader_math::hlsl::max(1.0, 2.0)), double>);
     static_assert(std::same_as<decltype(shader_math::hlsl::max(1.0, 2.0f)), float>);
     static_assert(std::same_as<decltype(shader_math::hlsl::max(1, 2)), int>);
-    static_assert(!hlsl_max_ok<bool, bool>);
+    static_assert(hlsl_max_ok<bool, bool>);  // computed in float
+    static_assert(std::same_as<decltype(shader_math::hlsl::max(true, false)), float>);
 }
 
 // ---- NaN rules (D3D): min / max ignore a NaN operand -------------------------

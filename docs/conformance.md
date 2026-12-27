@@ -7,7 +7,8 @@ mode on `linux-x64-gcc` against `tests/conformance/known_mismatches.txt`.
 - Cases: `cases.py`. Each case is one statement, placed in the body of a function that has the same parameters for
   HLSL and GLSL (`float3 a`, `float3x3 m`, `bool3 bb`, `half3 h`, and so on). The categories are `ctor`
   (constructors and conversions), `swizzle`, `operator`, `intrinsic`, `scalar` (functions with scalar arguments),
-  `matrix_fn`, and `out_of_scope` (int / double, bit casts, derivatives, and other things outside the scope of
+  `matrix_fn`, `combined` (representatives of the mismatches found by generating combinations of argument types),
+  and `out_of_scope` (int / double, bit casts, derivatives, and other things outside the scope of
   shader-math).
 - Expected results: `expected.tsv`. It records whether DXC (`-T cs_6_2 -HV 2021 -enable-16bit-types`) and glslang
   (`#version 450` + `GL_EXT_shader_explicit_arithmetic_types`) accepted each case. Regenerate it when you add cases.

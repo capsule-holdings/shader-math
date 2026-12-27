@@ -10,7 +10,7 @@ namespace g = shader_math::glsl;
 template <class A, class B>
 concept can_add = requires(const A& a, const B& b) { a + b; };
 template <class A, class B>
-concept can_dot = requires(const A& a, const B& b) { shader_math::detail::dot(a, b); };
+concept can_dot = requires(const A& a, const B& b) { shader_math::detail::core::dot(a, b); };
 template <class A, class B>
 concept can_times = requires(const A& a, const B& b) { a * b; };
 template <class A, class B>

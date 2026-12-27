@@ -264,6 +264,10 @@ struct mat_traits {
 template <class M>
 inline constexpr int mat_size_v = mat_traits<std::remove_cvref_t<M>>::size;
 
+// Whether HLSL converts matrix M to a vector of N components implicitly
+template <class M, int N>
+inline constexpr bool mat_to_vec = false;
+
 // Bool vectors and their swizzles of two or more components (b.xy)
 template <int M, class Lg, int... Is>
 struct bswzn;
@@ -633,6 +637,14 @@ struct SHADER_MATH_MAY_ALIAS swz
         d[idx[0]] = elem_cast<T>(s);
         return *this;
     }
+    // HLSL: the first component of a vector or matrix
+    template <class S>
+        requires(M == 1 && writable && !is_glsl_v<Lg> && (ctor_arg_size<T, Lg, true, S>() > 1))
+    SHADER_MATH_INLINE swz& operator=(const S& s) {
+        int k = 0;
+        put_components<T>(&d[idx[0]], k, 1, s);
+        return *this;
+    }
     SHADER_MATH_INLINE swz& operator=(const fvec<(M >= 2 ? M : 2), T, Lg>& v)
         requires(M >= 2 && writable)
     {
@@ -659,17 +671,17 @@ struct SHADER_MATH_MAY_ALIAS swz
         return *this = fvec<M, T, Lg>(o);
     }
 
-    // ---- compound assignment -------------------------------------------
+    // ---- compound assignment (HLSL: the operators of hlsl.hpp) ---------
 #define SM_SWZ_COMPOUND(sym)                                     \
     template <class S>                                           \
-        requires(M == 1 && writable && CompAssign<S, T, Lg>)     \
+        requires(is_glsl_v<Lg> && M == 1 && writable && CompAssign<S, T, Lg>) \
     SHADER_MATH_INLINE swz& operator sym##=(const S& s) {        \
         d[idx[0]] sym## = elem_cast<T>(s);                       \
         return *this;                                            \
     }                                                            \
     template <class V>                                           \
     SHADER_MATH_INLINE swz& operator sym##=(const V& v)          \
-        requires(M >= 2 && writable)                             \
+        requires(is_glsl_v<Lg> && M >= 2 && writable)            \
     {                                                            \
         *this = fvec<M, T, Lg>(*this) sym v;                     \
         return *this;                                            \
@@ -945,6 +957,11 @@ struct fvec : fvec_store<N, T, Lg> {
         requires(sizeof...(As) >= 2 && ctor_fill<N, T, Lg, false, As...>() == 1 &&
                  any_foreign_elem<T, As...>)
     SHADER_MATH_INLINE fvec(const As&... as) : store_t(gathered(as...)) {}
+    // ... and, in HLSL, with a matrix (float4(s, m13))
+    template <class... As>
+        requires(!is_glsl_v<Lg> && sizeof...(As) >= 2 && any_matrix_arg<As...> &&
+                 ctor_fill<N, T, Lg, true, As...>() == 1)
+    SHADER_MATH_INLINE fvec(const As&... as) : store_t(gathered(as...)) {}
 
     // GLSL component lists longer than N (vec3(v2, w2), vec4(s, v4),
     // vec4(s, m2)): every argument contributes, the last one may be cut short
@@ -1000,6 +1017,11 @@ struct fvec : fvec_store<N, T, Lg> {
     template <int M, int... Is>
         requires(is_glsl_v<Lg> && static_cast<int>(sizeof...(Is)) >= N)
     SHADER_MATH_INLINE explicit fvec(const bswzn<M, Lg, Is...>& b) : fvec(to_bvec(b)) {}
+    // HLSL converts a matrix to the vector of as many components, row by row
+    // (float4 v = m22), and one of a single row or column to a shorter one
+    template <class A>
+        requires(!is_glsl_v<Lg> && mat_size_v<A> >= N && mat_to_vec<A, N>)
+    SHADER_MATH_INLINE fvec(const A& m) : store_t(gathered(m)) {}
     // ... and from a swizzle of the other element type or language
     // (half4(f.wzyx)): the proxy cannot deduce U through the overload above
     template <class U, int M, class Lg2, int... Is>
@@ -1103,16 +1125,14 @@ struct fvec<1, T, Lg> {
         requires(!std::is_same_v<U, T> && !CvtScalar<fvec<1, U, Lg>, T>)
     SHADER_MATH_INLINE explicit fvec(const fvec<1, U, Lg>& o)
         : comp_{elem_cast<T>(o.comp_[0]), T(0), T(0), T(0)} {}
-    // the first component of a longer vector (float1 f = v3), implicit as every
-    // HLSL truncation
-    template <int M, class U>
-        requires(M >= 2 && !is_glsl_v<Lg> && arg_elem_v<U, T, Lg>)
-    SHADER_MATH_INLINE fvec(const fvec<M, U, Lg>& o)
-        : comp_{elem_cast<T>(o[0]), T(0), T(0), T(0)} {}
-    template <class U, int M, int... Is>
-        requires(sizeof...(Is) >= 2 && !is_glsl_v<Lg> && arg_elem_v<U, T, Lg>)
-    SHADER_MATH_INLINE fvec(const swz<U, M, Lg, Is...>& s)
-        : fvec(fvec<static_cast<int>(sizeof...(Is)), U, Lg>(s)) {}
+    // the first component of a longer vector or a matrix (float1 f = v3),
+    // implicit as every HLSL truncation
+    template <class A>
+        requires(ctor_arg_size<T, Lg, true, A>() > 1)
+    SHADER_MATH_INLINE fvec(const A& a) : comp_{T(0), T(0), T(0), T(0)} {
+        int k = 0;
+        put_components<T>(comp_, k, 1, a);
+    }
     SHADER_MATH_INLINE operator T() const { return comp_[0]; }
     template <class F>
         requires(is_soft_half_v<T> && std::is_floating_point_v<F>)
@@ -1122,48 +1142,31 @@ struct fvec<1, T, Lg> {
     SHADER_MATH_INLINE T& operator[](int) { return comp_[0]; }
     SHADER_MATH_INLINE const T& operator[](int) const { return comp_[0]; }
 
-#define SM_VEC1_COMPOUND(sym)                                                    \
-    template <class S>                                                         \
-        requires requires(const T& t, const S& s) { elem_cast<T>(t sym s); }   \
-    SHADER_MATH_INLINE fvec& operator sym##=(const S& s) {                     \
-        comp_[0] = elem_cast<T>(comp_[0] sym s);                               \
-        return *this;                                                          \
-    }
-    SM_VEC1_COMPOUND(+)
-    SM_VEC1_COMPOUND(-)
-    SM_VEC1_COMPOUND(*)
-    SM_VEC1_COMPOUND(/)
-#undef SM_VEC1_COMPOUND
-    SHADER_MATH_INLINE fvec& operator++() {
+    SHADER_MATH_INLINE fvec& operator++()
+        requires(!std::is_same_v<T, bool>)
+    {
         comp_[0] = static_cast<T>(comp_[0] + T(1));
         return *this;
     }
-    SHADER_MATH_INLINE fvec& operator--() {
+    SHADER_MATH_INLINE fvec& operator--()
+        requires(!std::is_same_v<T, bool>)
+    {
         comp_[0] = static_cast<T>(comp_[0] - T(1));
         return *this;
     }
-    SHADER_MATH_INLINE fvec operator++(int) {
+    SHADER_MATH_INLINE fvec operator++(int)
+        requires(!std::is_same_v<T, bool>)
+    {
         const fvec o = *this;
         ++*this;
         return o;
     }
-    SHADER_MATH_INLINE fvec operator--(int) {
+    SHADER_MATH_INLINE fvec operator--(int)
+        requires(!std::is_same_v<T, bool>)
+    {
         const fvec o = *this;
         --*this;
         return o;
-    }
-    // HLSL's % on a floating-point scalar (fmod: truncating, the sign of a);
-    // C++ has no built-in one to fall back on. Rejected for double (HLSL error).
-    template <class S>
-        requires(!std::is_integral_v<T> && !std::is_same_v<T, double> && CvtScalar<S, T>)
-    friend SHADER_MATH_INLINE T operator%(const fvec& a, const S& b) {
-        return fmod_impl(fvec<2, T, Lg>(a.comp_[0]), fvec<2, T, Lg>(elem_cast<T>(b)))[0];
-    }
-    template <class S>
-        requires(!std::is_integral_v<T> && !std::is_same_v<T, double> && CvtScalar<S, T> &&
-                 !std::is_same_v<S, fvec>)
-    friend SHADER_MATH_INLINE T operator%(const S& a, const fvec& b) {
-        return fmod_impl(fvec<2, T, Lg>(elem_cast<T>(a)), fvec<2, T, Lg>(b.comp_[0]))[0];
     }
 };
 
@@ -1241,6 +1244,7 @@ concept FloatVecN = VecLike<A> && std::is_same_v<vec_elem_t<A>, float> && vec_si
 
 // Scalar operand rules for vector-scalar operators:
 //   float vectors:  any arithmetic scalar (int / double literals keep working)
+//                   but a component of a double vector, which is no literal
 //   double vectors: any arithmetic scalar except bool (and components)
 //   half vectors:   half; other scalars by language (half_scalar_t below)
 //   int / uint vectors: any integer scalar but bool (int3 * 2.5f fails)
@@ -1274,7 +1278,9 @@ concept ScalarFor =
     ((std::is_same_v<T, float> || std::is_same_v<T, double>) &&
      is_half_elem_v<typename scalar_value<std::remove_cvref_t<S>>::type>) ||
     (std::is_same_v<T, float> &&
-     std::is_arithmetic_v<typename scalar_value<std::remove_cvref_t<S>>::type>) ||
+     std::is_arithmetic_v<typename scalar_value<std::remove_cvref_t<S>>::type> &&
+     !(std::is_class_v<std::remove_cvref_t<S>> &&
+       std::is_same_v<typename scalar_value<std::remove_cvref_t<S>>::type, double>)) ||
     (std::is_same_v<T, double> &&
      std::is_arithmetic_v<typename scalar_value<std::remove_cvref_t<S>>::type> &&
      !std::is_same_v<typename scalar_value<std::remove_cvref_t<S>>::type, bool>) ||
@@ -1298,14 +1304,14 @@ struct scalar_value<nswz<T, N, Lg, J>> {
 // The type an integer scalar has next to an integer vector of T, in language
 // Lg. GLSL types every integer (2 is an int, 2u a uint, one component its
 // vector's element). HLSL types 2u as a uint and a component as its element,
-// but an unsuffixed literal takes the vector's type, so a plain signed scalar
-// counts as a T (an int variable cannot be told apart from the literal).
+// but an unsuffixed literal takes the vector's type, so a plain int counts as
+// a T (an int variable cannot be told apart from the literal).
 template <class S, class T, class Lg>
 constexpr auto int_scalar_elem() {
     using V = typename scalar_value<std::remove_cvref_t<S>>::type;
     if constexpr (!std::is_integral_v<V> || std::is_same_v<V, bool>) {
         return std::type_identity<void>{};
-    } else if constexpr (!is_glsl_v<Lg> && std::is_arithmetic_v<std::remove_cvref_t<S>> && std::is_signed_v<V>) {
+    } else if constexpr (!is_glsl_v<Lg> && std::is_same_v<std::remove_cvref_t<S>, int>) {
         return std::type_identity<T>{};
     } else {
         using W = std::conditional_t<sizeof(V) == 2, std::int16_t,
@@ -1360,7 +1366,9 @@ template <class A>
 concept HalfVec = VecLike<A> && is_half_elem_v<vec_elem_t<A>>;
 // A scalar argument of a function whose vectors are A
 template <class S, class A>
-concept ScalarOf = VecLike<A> && (ScalarFor<S, vec_elem_t<A>> ||
+concept ScalarOf = VecLike<A> &&
+                   !(is_glsl_v<vec_lang_t<A>> &&
+                     std::is_same_v<typename scalar_value<std::remove_cvref_t<S>>::type, bool>) && (ScalarFor<S, vec_elem_t<A>> ||
                                   (HalfVec<A> && is_half_elem_v<half_scalar_t<S, vec_lang_t<A>>>));
 // A scalar operand that keeps vector A's type, and integer scalars that take
 // it to another element type
@@ -1368,7 +1376,7 @@ template <class S, class A>
 concept VecScalar = ScalarOf<S, A> &&
                     (!IntVec<A> || std::is_same_v<int_scalar_op_t<A, S>, vec_elem_t<A>>);
 template <class A, class... S>
-concept PromotingScalars = IntVec<A> && !std::is_void_v<int_scalar_op_t<A, S...>> &&
+concept PromotingScalars = IntVec<A> && VecOf<A, glsl::lang_tag> && !std::is_void_v<int_scalar_op_t<A, S...>> &&
                            !std::is_same_v<int_scalar_op_t<A, S...>, vec_elem_t<A>>;
 template <class S, class A>
 concept PromotingScalar = PromotingScalars<A, S>;
@@ -1442,13 +1450,13 @@ SHADER_MATH_INLINE fvec<N, T, Lg> operator--(fvec<N, T, Lg>& a, int) {
 
 #define SM_VEC_COMPOUND(sym)                                                            \
     template <int N, class T, class Lg, class B>                                        \
-        requires(SameVec<fvec<N, T, Lg>, B>)                                            \
+        requires(is_glsl_v<Lg> && SameVec<fvec<N, T, Lg>, B>)                           \
     SHADER_MATH_INLINE fvec<N, T, Lg>& operator sym##=(fvec<N, T, Lg>& a, const B& b) { \
         a = a sym b;                                                                    \
         return a;                                                                       \
     }                                                                                   \
     template <int N, class T, class Lg, class S>                                        \
-        requires VecScalar<S, fvec<N, T, Lg>>                                           \
+        requires(is_glsl_v<Lg> && VecScalar<S, fvec<N, T, Lg>>)                         \
     SHADER_MATH_INLINE fvec<N, T, Lg>& operator sym##=(fvec<N, T, Lg>& a, const S& s) { \
         a = a sym s;                                                                    \
         return a;                                                                       \
@@ -1467,7 +1475,7 @@ SM_VEC_COMPOUND(/)
 // so it needs the language's implicit conversion back (HLSL int3 += float3
 // truncates; GLSL ivec3 += vec3 does not compile).
 template <class A, class B>
-concept MixedVec = VecLike<A> && VecLike<B> && (vec_size_v<A> == vec_size_v<B>) &&
+concept MixedVec = VecOf<A, glsl::lang_tag> && VecLike<B> && (vec_size_v<A> == vec_size_v<B>) &&
                    std::is_same_v<vec_lang_t<A>, vec_lang_t<B>> &&
                    MixedElems<vec_elem_t<A>, vec_elem_t<B>, vec_lang_t<A>>;
 template <class A, class B>
@@ -1478,7 +1486,7 @@ using common3_elem_t =
     typename common_elems<vec_lang_t<A>, vec_elem_t<A>, vec_elem_t<B>, vec_elem_t<C>>::type;
 template <class A, class B, class C>
 concept MixedVec3 =
-    VecLike<A> && VecLike<B> && VecLike<C> && vec_size_v<A> == vec_size_v<B> &&
+    VecOf<A, glsl::lang_tag> && VecLike<B> && VecLike<C> && vec_size_v<A> == vec_size_v<B> &&
     vec_size_v<A> == vec_size_v<C> && std::is_same_v<vec_lang_t<A>, vec_lang_t<B>> &&
     std::is_same_v<vec_lang_t<A>, vec_lang_t<C>> &&
     !(std::is_same_v<vec_elem_t<A>, vec_elem_t<B>> &&
@@ -1511,8 +1519,19 @@ template <class... As>
 concept HalfWithLiteral =
     half_ambiguous_v<As...> && ((is_half_elem_v<As> || std::is_same_v<As, double> ||
                                  (std::is_integral_v<As> && sizeof(As) >= 4)) && ...);
+// arguments of an integer overload that both fit equally well: int16_t with
+// uint16_t converts to int and to uint16_t
+template <class... As>
+inline constexpr bool int16_ambiguous_v =
+    ((is_int_elem_v<num_elem_t<As>> && sizeof(num_elem_t<As>) == 2) && ...) &&
+    (std::is_signed_v<num_elem_t<As>> || ...) && (std::is_unsigned_v<num_elem_t<As>> || ...);
+// a 64-bit integer next to float or half: the functions convert both to double
+template <class... As>
+inline constexpr bool double_only_v =
+    ((is_int_elem_v<num_elem_t<As>> && sizeof(num_elem_t<As>) == 8) || ...) &&
+    ((std::is_same_v<num_elem_t<As>, float> || is_half_elem_v<num_elem_t<As>>) || ...);
 template <class Lg, class... As>
-concept FnArgs = !is_glsl_v<Lg> || !half_ambiguous_v<As...>;
+concept FnArgs = !is_glsl_v<Lg> || (!half_ambiguous_v<As...> && !double_only_v<As...>);
 template <class A, class B>
 concept FnMixedVec = MixedVec<A, B> && FnArgs<vec_lang_t<A>, A, B>;
 template <class A, class B, class C>
@@ -1528,13 +1547,20 @@ using float_vec_t = fvec<vec_size_v<A>, float, vec_lang_t<A>>;
 template <class A, class S>
 constexpr auto float_scalar_elem() {
     using V = typename scalar_value<std::remove_cvref_t<S>>::type;
-    if constexpr (HalfVec<A>) {
+    if constexpr (std::is_same_v<V, double> && std::is_class_v<std::remove_cvref_t<S>>) {
+        // one component of a double vector is no literal
+        return std::type_identity<
+            std::conditional_t<std::is_same_v<vec_elem_t<A>, double>, void, double>>{};
+    } else if constexpr (HalfVec<A>) {
         using R = half_scalar_t<S, vec_lang_t<A>>;
         return std::type_identity<std::conditional_t<is_half_elem_v<R>, void, R>>{};
     } else if constexpr (!IntVec<A>) {
         return std::type_identity<void>{};
     } else if constexpr (is_half_elem_v<V>) {
         return std::type_identity<common_elem_t<vec_elem_t<A>, V, vec_lang_t<A>>>{};
+    } else if constexpr (std::is_same_v<V, double> && sizeof(vec_elem_t<A>) == 8) {
+        // no literal: i64vec3 * 1.5 does not compile in GLSL, only a double does
+        return std::type_identity<double>{};
     } else {
         return std::type_identity<
             std::conditional_t<std::is_floating_point_v<V> &&
@@ -1549,7 +1575,7 @@ using float_scalar_t = typename decltype(float_scalar_elem<A, S>())::type;
 template <class A, class S>
 using float_scalar_vec_t = fvec<vec_size_v<A>, float_scalar_t<A, S>, vec_lang_t<A>>;
 template <class A, class S>
-concept FloatingScalar = VecLike<A> && !VecLike<S> && !std::is_void_v<float_scalar_t<A, S>>;
+concept FloatingScalar = VecOf<A, glsl::lang_tag> && !VecLike<S> && !std::is_void_v<float_scalar_t<A, S>>;
 // any scalar vector A takes next to it, keeping its element type or not
 template <class S, class A>
 concept AnyScalarOf = ScalarOf<S, A> || FloatingScalar<A, S>;
@@ -1597,46 +1623,6 @@ SM_MIXED_BINOP(-)
 SM_MIXED_BINOP(*)
 SM_MIXED_BINOP(/)
 #undef SM_MIXED_BINOP
-
-// ---- HLSL operands of different widths ---------------------------------------
-// The longer vector is truncated (float3 + float4 is a float3). Compound
-// assignment keeps the left operand's width, so only the right one may be
-// longer.
-template <class A, class B>
-concept TruncVec = VecOf<A, hlsl::lang_tag> && VecOf<B, hlsl::lang_tag> &&
-                   vec_size_v<A> != vec_size_v<B>;
-template <class A, class B>
-inline constexpr int min_size_v =
-    vec_size_v<A> < vec_size_v<B> ? vec_size_v<A> : vec_size_v<B>;
-template <int M, class A>
-SHADER_MATH_INLINE vec_t<A, M> cut_vec(const A& a) {
-    return vec_t<A, M>(to_vec(a).q_);
-}
-#define SM_TRUNC_BINOP(sym)                                                              \
-    template <class A, class B>                                                          \
-        requires(TruncVec<A, B> && requires(const vec_t<A, min_size_v<A, B>>& x,         \
-                                            const vec_t<B, min_size_v<A, B>>& y) { x sym y; }) \
-    SHADER_MATH_INLINE auto operator sym(const A& a, const B& b) {                       \
-        constexpr int M = min_size_v<A, B>;                                              \
-        return cut_vec<M>(a) sym cut_vec<M>(b);                                          \
-    }
-#define SM_TRUNC_COMPOUND(sym)                                                           \
-    template <int N, class T, class B>                                                   \
-        requires(TruncVec<hvec<N, T>, B> && (vec_size_v<B> > N) &&                       \
-                 requires(hvec<N, T>& x, const vec_t<B, N>& y) { x sym y; })             \
-    SHADER_MATH_INLINE hvec<N, T>& operator sym(hvec<N, T>& a, const B& b) {             \
-        return a sym cut_vec<N>(b);                                                      \
-    }
-SM_TRUNC_BINOP(+)
-SM_TRUNC_BINOP(-)
-SM_TRUNC_BINOP(*)
-SM_TRUNC_BINOP(/)
-SM_TRUNC_COMPOUND(+=)
-SM_TRUNC_COMPOUND(-=)
-SM_TRUNC_COMPOUND(*=)
-SM_TRUNC_COMPOUND(/=)
-#undef SM_TRUNC_BINOP
-#undef SM_TRUNC_COMPOUND
 
 // ---- integer operators (int / uint vectors, both languages) ----------------
 // % truncates like / (the sign follows the dividend); x / 0, x % 0 and
@@ -1699,21 +1685,20 @@ SHADER_MATH_INLINE auto operator~(const A& a) {
 }
 
 // << / >>: the result has the left operand's type; the count is a vector of
-// the same width and language (int or uint) or an integer scalar, taken
-// modulo 32. >> is arithmetic on int, logical on uint.
+// the same width and language (integers of any size) or an integer scalar,
+// taken modulo the size in bits. >> is arithmetic on int, logical on uint.
 template <class A, class B>
-concept ShiftCount = IntVec<A> && IntVec<B> && vec_size_v<A> == vec_size_v<B> &&
-                     std::is_same_v<vec_lang_t<A>, vec_lang_t<B>> &&
-                     sizeof(vec_elem_t<A>) == sizeof(vec_elem_t<B>);
+concept ShiftCount = VecOf<A, glsl::lang_tag> && IntVec<A> && IntVec<B> && vec_size_v<A> == vec_size_v<B> &&
+                     std::is_same_v<vec_lang_t<A>, vec_lang_t<B>>;
 #define SM_INT_SHIFT(sym, fn)                                                          \
     template <class A, class B>                                                        \
         requires ShiftCount<A, B>                                                      \
     SHADER_MATH_INLINE auto operator sym(const A& a, const B& n) {                     \
         using T = vec_elem_t<A>;                                                       \
-        return vec_t<A>(vops<T>::fn(to_vec(a).q_, to_vec(n).q_));                      \
+        return vec_t<A>(vops<T>::fn(to_vec(a).q_, vec_t<A>(to_vec(n)).q_));             \
     }                                                                                  \
     template <class A, class S>                                                        \
-        requires(IntVec<A> && is_int_scalar_v<S>)                                      \
+        requires(VecOf<A, glsl::lang_tag> && IntVec<A> && !VecLike<S> && is_int_elem_v<num_elem_t<S>>) \
     SHADER_MATH_INLINE auto operator sym(const A& a, const S& n) {                     \
         using T = vec_elem_t<A>;                                                       \
         return vec_t<A>(vops<T>::fn(to_vec(a).q_, vops<T>::splat(static_cast<T>(n)))); \
@@ -1724,7 +1709,7 @@ SM_INT_SHIFT(>>, shr)
 
 #define SM_INT_COMPOUND(sym)                                                            \
     template <int N, class T, class Lg, class B>                                        \
-        requires(is_int_elem_v<T> && requires(const fvec<N, T, Lg>& a, const B& b) {    \
+        requires(is_glsl_v<Lg> && is_int_elem_v<T> && requires(const fvec<N, T, Lg>& a, const B& b) { \
             { a sym b } -> std::convertible_to<fvec<N, T, Lg>>;                         \
         })                                                                              \
     SHADER_MATH_INLINE fvec<N, T, Lg>& operator sym##=(fvec<N, T, Lg>& a, const B& b) { \
@@ -1740,6 +1725,11 @@ SM_INT_COMPOUND(>>)
 #undef SM_INT_COMPOUND
 
 // ---- shared vector functions (same meaning in both languages) --------------
+// They live in a namespace of their own, which argument-dependent lookup does
+// not search: a call in shader code only sees the language's functions
+// (hlsl::max, glsl::max), whose rules for mixed arguments differ. The hlsl
+// ones convert their arguments first and then run these on glsl vectors.
+namespace core {
 template <class A, class B>
     requires SameFloatVec<A, B>
 SHADER_MATH_INLINE vec_elem_t<A> dot(const A& a0, const B& b0) {
@@ -2361,6 +2351,8 @@ SHADER_MATH_INLINE vec_elem_t<A> idot(const A& a0, const B& b0) {
     return static_cast<T>(s);
 }
 
+}  // namespace core
+
 // f applied to each int / uint lane of a, giving R lanes (the bit functions)
 template <class R, class A, class F>
 SHADER_MATH_INLINE fvec<vec_size_v<A>, R, vec_lang_t<A>> map_int_lanes(const A& a, F f) {
@@ -2595,6 +2587,8 @@ constexpr int bool_arg_size() {
         return std::is_same_v<vec_lang_t<A>, Lg> ? vec_size_v<A> : -100;
     else if constexpr (bvec_size_v<A> >= 2)
         return std::is_same_v<bvec_lang_t<A>, Lg> ? bvec_size_v<A> : -100;
+    else if constexpr (mat_size_v<A> > 0)
+        return !is_glsl_v<Lg> && std::is_same_v<typename mat_traits<A>::lang, Lg> ? mat_size_v<A> : -100;
     else
         return BoolCtorArg<A> ? 1 : -100;
 }
@@ -2628,10 +2622,27 @@ public:
     SHADER_MATH_INLINE bref& operator=(const bswz<N, I, Lg>& o) {
         return *this = static_cast<bool>(o);
     }
+    // HLSL: b[i] |= x, on ints where a bool is 0 or 1
+#define SM_BREF_COMPOUND(sym)                                                          \
+    template <class B>                                                                 \
+        requires(!is_glsl_v<Lg> && BoolArg<B, Lg> &&                                   \
+                 std::is_integral_v<typename scalar_value<B>::type>)                   \
+    SHADER_MATH_INLINE bref& operator sym##=(const B& v) {                             \
+        using V = typename scalar_value<B>::type;                                      \
+        return *this = (static_cast<V>(static_cast<bool>(*this)) sym static_cast<V>(v)) != 0; \
+    }
+    SM_BREF_COMPOUND(&)
+    SM_BREF_COMPOUND(|)
+    SM_BREF_COMPOUND(^)
+#undef SM_BREF_COMPOUND
 
 private:
     mreg& m_;
     int i_;
+};
+template <class Lg>
+struct scalar_value<bref<Lg>> {
+    using type = bool;
 };
 
 // Single-component accessor (b.x, b.a) overlaying the mask register, like
@@ -2669,6 +2680,11 @@ struct SHADER_MATH_MAY_ALIAS bswz {
     }
 };
 
+template <int N, int I, class Lg>
+struct scalar_value<bswz<N, I, Lg>> {
+    using type = bool;
+};
+
 // Two or more components of a bool vector (b.xy), overlaying the mask register
 template <int M, class Lg, int... Is>
 struct SHADER_MATH_MAY_ALIAS bswzn {
@@ -2700,6 +2716,12 @@ struct SHADER_MATH_MAY_ALIAS bswzn {
         requires writable
     {
         return *this = to_bvec(o);
+    }
+    // HLSL: b.xy = b.z, b.xy = m[1][2] (a plain bool converts to the vector)
+    template <class B>
+        requires(writable && !is_glsl_v<Lg> && !std::is_arithmetic_v<B> && BoolArg<B, Lg>)
+    SHADER_MATH_INLINE bswzn& operator=(const B& v) {
+        return *this = bvec<K, Lg>(to_bool(v));
     }
     template <int M2, int... Js>
         requires(writable && sizeof...(Js) == sizeof...(Is))
@@ -2811,7 +2833,7 @@ struct bvec : bvec_store<N, Lg> {
     // component lists with vectors in them (bool4(b, s)); GLSL cuts the last
     // argument short
     template <class... As>
-        requires(sizeof...(As) >= 2 && any_vector_arg<As...> &&
+        requires(sizeof...(As) >= 2 && (any_vector_arg<As...> || any_matrix_arg<As...>) &&
                  ((bool_arg_size<Lg, As>() + ...) == N ||
                   (is_glsl_v<Lg> && ctor_fill<N, float, Lg, false, As...>() == 2)))
     SHADER_MATH_INLINE bvec(const As&... as) : store_t(mreg()) {
@@ -2820,16 +2842,14 @@ struct bvec : bvec_store<N, Lg> {
         (put_bools(t, k, as), ...);
         m_ = from_bools({t[0], t[1], t[2], t[3]});
     }
-    // GLSL: from the first components of a matrix (bvec4(m2))
+    // GLSL: from the first components of a matrix (bvec4(m2)); HLSL: from the
+    // matrices a vector takes (see fvec)
     template <class A>
         requires(is_glsl_v<Lg> && mat_size_v<A> >= N)
-    SHADER_MATH_INLINE explicit bvec(const A& m) : store_t(mreg()) {
-        using MT = mat_traits<A>;
-        using E = typename MT::elem;
-        bool t[4] = {false, false, false, false};
-        for (int i = 0; i < N; ++i) t[i] = MT::at(m, i) != E(0.0f);
-        m_ = from_bools({t[0], t[1], t[2], t[3]});
-    }
+    SHADER_MATH_INLINE explicit bvec(const A& m) : store_t(from_matrix(m)) {}
+    template <class A>
+        requires(!is_glsl_v<Lg> && mat_size_v<A> >= N && mat_to_vec<A, N>)
+    SHADER_MATH_INLINE bvec(const A& m) : store_t(from_matrix(m)) {}
     // ... and from the other language's bool vector
     template <class Lg2>
         requires(!std::is_same_v<Lg2, Lg>)
@@ -2859,6 +2879,13 @@ struct bvec : bvec_store<N, Lg> {
 
 private:
     template <class A>
+    static SHADER_MATH_INLINE mreg from_matrix(const A& m) {
+        bool t[4] = {false, false, false, false};
+        int k = 0;
+        put_components<bool>(t, k, N, m);
+        return from_bools({t[0], t[1], t[2], t[3]});
+    }
+    template <class A>
     static SHADER_MATH_INLINE void put_bools(bool* out, int& k, const A& a) {
         if constexpr (vec_size_v<A> >= 2) {
             const bvec<vec_size_v<A>, Lg> b(a);
@@ -2866,6 +2893,9 @@ private:
         } else if constexpr (bvec_size_v<A> >= 2) {
             const auto b = to_bvec(a);
             for (int i = 0; i < bvec_size_v<A> && k < N; ++i) out[k++] = b[i];
+        } else if constexpr (mat_size_v<A> > 0) {
+            for (int i = 0; i < mat_size_v<A> && k < N; ++i)
+                out[k++] = mat_traits<A>::at(a, i) != typename mat_traits<A>::elem(0);
         } else if (k < N) {
             out[k++] = to_bool(a);
         }
@@ -2878,12 +2908,13 @@ private:
     }
 };
 
-// +b is b (both languages accept unary + on bool vectors)
-template <int N, class Lg>
-SHADER_MATH_INLINE bvec<N, Lg> operator+(const bvec<N, Lg>& b) {
+// +b is b in GLSL (in HLSL it is an int vector)
+template <int N>
+SHADER_MATH_INLINE bvec<N, glsl::lang_tag> operator+(const bvec<N, glsl::lang_tag>& b) {
     return b;
 }
 
+namespace core {
 template <int N, class Lg>
 SHADER_MATH_INLINE bool all(const bvec<N, Lg>& b) {
     return ops::all_n(b.m_, N);
@@ -2968,6 +2999,8 @@ SHADER_MATH_INLINE auto select_impl(const bvec<N, Lg>& c, const S& s, const B& b
     return select_impl(c, static_cast<R>(s), fvec<N, R, Lg>(to_vec(b)));
 }
 
+}  // namespace core
+
 // ---- scalar arguments ---------------------------------------------------------
 // Both languages apply their component-wise functions to scalars as well
 // (max(dot(n, l), 0.0)). A scalar call has no vector argument and at least
@@ -2996,10 +3029,6 @@ struct scalar_elem<half_t> {
 #endif
 template <class T, int N, class Lg, int I>
 struct scalar_elem<swz<T, N, Lg, I>> {
-    using type = T;
-};
-template <class T, class Lg>
-struct scalar_elem<fvec<1, T, Lg>> {
     using type = T;
 };
 #if defined(SHADER_MATH_NESTED_SWIZZLE)
@@ -3153,10 +3182,10 @@ using sign_elem_t = std::conditional_t<is_glsl_v<Lg>, A, std::int32_t>;
     template <class... As>                                                               \
         requires(cond && ::shader_math::detail::ArgsOf<lang_tag, std::remove_cvref_t<As>...> && \
                  requires(As&&... as) {                                                  \
-                     ::shader_math::detail::name(static_cast<As&&>(as)...);              \
+                     ::shader_math::detail::core::name(static_cast<As&&>(as)...);              \
                  })                                                                      \
     SHADER_MATH_INLINE decltype(auto) name(As&&... as) {                                 \
-        return ::shader_math::detail::name(static_cast<As&&>(as)...);                   \
+        return ::shader_math::detail::core::name(static_cast<As&&>(as)...);                   \
     }
 
 // Scalar overloads of a component-wise function `name` that has vector
@@ -3228,7 +3257,8 @@ using sign_elem_t = std::conditional_t<is_glsl_v<Lg>, A, std::int32_t>;
 namespace shader_math {
 namespace detail {
 
-// Shared detail scalar overloads preserve the language tag of any proxy
+namespace core {
+// Shared scalar overloads preserve the language tag of any proxy
 // argument (defaulting to glsl::lang_tag for plain scalars so double calls
 // work in GLSL while HLSL double proxies route through hlsl's float-lowering).
 #define SM_DETAIL_SCALAR_FN1(name)                                                           \
@@ -3375,6 +3405,8 @@ SHADER_MATH_INLINE T modf_scalar(const A& a, T& ip) {
     ip = whole[0];
     return fr;
 }
+
+}  // namespace core
 
 // compile-time loop helper (used by matrix code)
 template <int NN, class F>
