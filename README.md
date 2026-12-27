@@ -348,6 +348,10 @@ Both languages:
   the multiplication out or use `sign(x) * pow(abs(x), y)`. An unqualified `pow(s, t)` on two `float` variables still calls the C
   library's function with libc++ and MSVC and gives -8
 - `step` with a NaN argument is 1; it was 0
+- `c ? v.x : 1` has the type of the component; it was an `int`, so -2.25 became -2. For this, a component of a float or half vector or
+  matrix no longer converts implicitly to other types (half still does to float and double). `int i = v.x`, `double d = v.x`,
+  `half h = v.x` and passing `v.x` to an `int` parameter do not compile, although HLSL accepts them; write `int(v.x)`, `double(v.x)`,
+  `half(v.x)`
 - An integer scalar has its language's type (see the integer vectors above): `int3 * 2u` and `max(int3, 2u)` are unsigned vectors.
   In HLSL, `int3(-1) < 2u` is therefore false, and `>>` on the unsigned result is a logical shift
 
@@ -365,7 +369,7 @@ GLSL:
 
 - `pow(vec3, float)` does not compile, as in GLSL; write `pow(v, vec3(2.0))`
 - `ivec3 *= 2u` does not compile, because the product is a `uvec3`
-- `pow` of a `float16_t` and a literal is a `float`; it was a `double`
+- `pow` of a component of a `float16_t` vector and a literal (`pow(h.x, 2.0)`) is a `float`; it was a `double`
 - `abs(uvec3)` does not compile, because GLSL has no unsigned overload and finds the call ambiguous
 - `mix(v, 1.0, bvec)` does not compile, as in GLSL; write `mix(v, vec3(1.0), b)`
 
