@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798369858683,
+  "lastUpdate": 1798369861172,
   "repoUrl": "https://github.com/capsule-holdings/shader-math",
   "entries": {
     "linux-x64-gcc": [
@@ -40931,6 +40931,160 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/capsule-holdings/shader-math/commit/3562e4a5c630aee84cbaacf2003fd96706cbf7d6"
         },
         "date": 1798369675058,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hlsl mul(float4x4, float4x4) [NEON]",
+            "value": 3.427,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [NEON]",
+            "value": 3.44,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [NEON]",
+            "value": 1.57,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [NEON]",
+            "value": 6.969,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [NEON]",
+            "value": 16.529,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [NEON]",
+            "value": 25.738,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [NEON]",
+            "value": 1.54,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [NEON]",
+            "value": 5.258,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [NEON]",
+            "value": 23.394,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [NEON]",
+            "value": 0.556,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [NEON]",
+            "value": 0.556,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [NEON]",
+            "value": 0.695,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [NEON]",
+            "value": 2.726,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4x4) [scalar]",
+            "value": 20.653,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [scalar]",
+            "value": 9.535,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [scalar]",
+            "value": 1.933,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [scalar]",
+            "value": 4.797,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [scalar]",
+            "value": 10.009,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [scalar]",
+            "value": 21.076,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [scalar]",
+            "value": 1.454,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [scalar]",
+            "value": 3.612,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [scalar]",
+            "value": 21.476,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [scalar]",
+            "value": 0.418,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [scalar]",
+            "value": 0.556,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [scalar]",
+            "value": 2.641,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [scalar]",
+            "value": 6.539,
+            "unit": "ns/elem"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "1418865+emuesuenu@users.noreply.github.com",
+            "name": "Hidenori Kondo",
+            "username": "emuesuenu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3562e4a5c630aee84cbaacf2003fd96706cbf7d6",
+          "message": "Move identity() and store() to shader_math::ext (#149)\n\n`float4x4::identity()` and `v.store(p)` exist in neither HLSL nor GLSL, but were available as members. They move to `shader_math::ext`, where the other extensions (`inverse`, `ref`) already are.\n\n| Deprecated in 0.8, removed in 0.9 | New |\n| --- | --- |\n| `float4x4::identity()` | `shader_math::ext::identity<float4x4>()` |\n| `v.store(p)` | `shader_math::ext::store(v, p)` |\n\n- The old names still work and give a deprecation warning that names the replacement. A project that treats warnings as errors has to change them when it updates\n- `ext::store` also takes a swizzle: `ext::store(v.zyx, p)`\n- `ext::identity` takes HLSL matrices only; GLSL has `mat4(1.0)`\n- `shader_math::load` / `shader_math::store` of `std.hpp` are unchanged\n\nThe migration notes, the compatibility table and the example use the new names. `tests/test_restrict.cpp` covers both the new functions and the old names.\n\nChecked locally with Apple Clang, g++ 13 and g++ 14 (unit tests), and with Apple Clang and g++ 14 (conformance, no unexpected mismatches). MSVC is checked in CI.",
+          "timestamp": "2026-12-27T20:03:02+09:00",
+          "tree_id": "70c4cff596f43c3cf6b0c1dc20a80bb4a8c78727",
+          "url": "https://github.com/capsule-holdings/shader-math/commit/3562e4a5c630aee84cbaacf2003fd96706cbf7d6"
+        },
+        "date": 1798369860324,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
