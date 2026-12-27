@@ -160,7 +160,7 @@ SHADER_MATH_LANG_FORWARD(log)
 SHADER_MATH_LANG_FORWARD(log2)
 SHADER_MATH_LANG_FORWARD(max)
 SHADER_MATH_LANG_FORWARD(min)
-SHADER_MATH_LANG_FORWARD_IF(pow, true)
+SHADER_MATH_LANG_FORWARD_IF(pow, (!detail::HalfWithLiteral<std::remove_cvref_t<As>...>))
 SHADER_MATH_LANG_FORWARD(sign)
 SHADER_MATH_LANG_FORWARD(sin)
 SHADER_MATH_LANG_FORWARD(smoothstep)
@@ -168,6 +168,34 @@ SHADER_MATH_LANG_FORWARD(sqrt)
 SHADER_MATH_LANG_FORWARD(step)
 SHADER_MATH_LANG_FORWARD(tan)
 SHADER_MATH_LANG_FORWARD(trunc)
+
+// 32-bit integer vectors convert to float in the functions that have no double
+// overload (sin(ivec3)); in the others the call is ambiguous (sqrt(ivec3))
+#define SM_GLSL_FLOAT_PROMOTE(name, impl)                                        \
+    template <class A>                                                           \
+        requires(detail::VecOf<A, lang_tag> && detail::is_int32_elem_v<detail::vec_elem_t<A>>) \
+    SHADER_MATH_INLINE auto name(const A& a) {                                   \
+        return ::shader_math::detail::impl(::shader_math::detail::float_arg(a)); \
+    }
+SM_GLSL_FLOAT_PROMOTE(radians, radians)
+SM_GLSL_FLOAT_PROMOTE(degrees, degrees)
+SM_GLSL_FLOAT_PROMOTE(sin, sin)
+SM_GLSL_FLOAT_PROMOTE(cos, cos)
+SM_GLSL_FLOAT_PROMOTE(tan, tan)
+SM_GLSL_FLOAT_PROMOTE(asin, asin)
+SM_GLSL_FLOAT_PROMOTE(acos, acos)
+SM_GLSL_FLOAT_PROMOTE(atan, atan)
+SM_GLSL_FLOAT_PROMOTE(sinh, sinh)
+SM_GLSL_FLOAT_PROMOTE(cosh, cosh)
+SM_GLSL_FLOAT_PROMOTE(tanh, tanh)
+SM_GLSL_FLOAT_PROMOTE(asinh, asinh_impl)
+SM_GLSL_FLOAT_PROMOTE(acosh, acosh_impl)
+SM_GLSL_FLOAT_PROMOTE(atanh, atanh_impl)
+SM_GLSL_FLOAT_PROMOTE(exp, exp)
+SM_GLSL_FLOAT_PROMOTE(exp2, exp2)
+SM_GLSL_FLOAT_PROMOTE(log, log)
+SM_GLSL_FLOAT_PROMOTE(log2, log2)
+#undef SM_GLSL_FLOAT_PROMOTE
 
 // isnan / isinf / round / all / any have explicit signatures. The vector
 // forms name the vector type because the MSVC UCRT declares unconstrained
@@ -733,7 +761,31 @@ SHADER_MATH_SCALAR_FN1(roundEven)
 SHADER_MATH_SCALAR_FN1(asinh)
 SHADER_MATH_SCALAR_FN1(acosh)
 SHADER_MATH_SCALAR_FN1(atanh)
-SHADER_MATH_SCALAR_FN2(atan)
+SHADER_MATH_SCALAR_FN2_IF(atan, (!detail::HalfWithLiteral<A, B>))
+template <class A, class T>
+    requires requires(const A& a, T& ip) { detail::modf_scalar(a, ip); }
+SHADER_MATH_INLINE T modf(const A& a, T& ip) {
+    return detail::modf_scalar(a, ip);
+}
+SHADER_MATH_INT_SCALAR_FNS
+#if defined(SHADER_MATH_HAS_HALF)
+// a half scalar next to a literal or an int: these have no double overload to
+// make it ambiguous, and compute in float
+#define SM_GLSL_HALF_LITERAL(name)                                                \
+    template <class B>                                                            \
+        requires detail::HalfWithLiteral<detail::half_t, B>                       \
+    SHADER_MATH_INLINE float name(const detail::half_t& a, const B& b) {          \
+        return ::shader_math::glsl::name(static_cast<float>(a), static_cast<float>(b)); \
+    }                                                                             \
+    template <class A>                                                            \
+        requires detail::HalfWithLiteral<A, detail::half_t>                       \
+    SHADER_MATH_INLINE float name(const A& a, const detail::half_t& b) {          \
+        return ::shader_math::glsl::name(static_cast<float>(a), static_cast<float>(b)); \
+    }
+SM_GLSL_HALF_LITERAL(pow)
+SM_GLSL_HALF_LITERAL(atan)
+#undef SM_GLSL_HALF_LITERAL
+#endif
 SHADER_MATH_SCALAR_FN2_IF(mod, (detail::FnScalars<lang_tag, A, B>))
 SHADER_MATH_SCALAR_FN3_IF(fma, (detail::FnScalars<lang_tag, A, B, C>))
 template <class A, class B>

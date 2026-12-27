@@ -566,7 +566,8 @@ static void test_funcs_scalar() {
     static_assert(std::same_as<decltype(shader_math::hlsl::max(1.0f, 2)), float>);
     static_assert(std::same_as<decltype(shader_math::hlsl::max(1.0, 2.0)), double>);
     static_assert(std::same_as<decltype(shader_math::hlsl::max(1.0, 2.0f)), float>);
-    static_assert(!hlsl_max_ok<int, int>);
+    static_assert(std::same_as<decltype(shader_math::hlsl::max(1, 2)), int>);
+    static_assert(!hlsl_max_ok<bool, bool>);
 }
 
 // ---- NaN rules (D3D): min / max ignore a NaN operand -------------------------
@@ -945,6 +946,77 @@ static void test_funcs_index_and_matrix_args() {
     }
 }
 
+// ---- values the real compilers give (tests/values) ---------------------------
+static void test_funcs_reference_values() {
+    const float qn = std::numeric_limits<float>::quiet_NaN();
+    {
+        using namespace shader_math::hlsl;
+        // pow is exp2(y * log2(x)): no negative base, except for the square
+        const float3 base(-2.0f, 2.0f, -0.0f);
+        const float3 cube = pow(base, 3.0f);
+        CHECK(isnan(cube)[0] && !isnan(cube)[1]);
+        CHECK_NEAR(cube[1], 8.0f);
+        CHECK_EQF(cube[2], 0.0f);
+        CHECK(isnan(pow(base, float3(3.0f)))[0]);
+        CHECK_EQF(pow(base, 2.0f)[0], 4.0f);
+        CHECK(isnan(pow(float2(qn, 1.0f), 0.0f))[0]);
+        CHECK(isnan(pow(base.x, base.y + 1.0f)));
+        // step(edge, x) is x < edge ? 0 : 1, so 1 with a NaN
+        CHECK_EQF(step(float3(qn, 1.0f, 1.0f), float3(1.0f, qn, 0.0f))[0], 1.0f);
+        CHECK_EQF(step(float3(qn, 1.0f, 1.0f), float3(1.0f, qn, 0.0f))[1], 1.0f);
+        CHECK_EQF(step(float3(qn, 1.0f, 1.0f), float3(1.0f, qn, 0.0f))[2], 0.0f);
+        CHECK_EQF(step(0.5f, float2(qn, 0.0f))[0], 1.0f);
+        // integers alone
+        static_assert(std::same_as<decltype(min(1, 2u)), std::uint32_t>);
+        CHECK(max(-3, 2) == 2 && min(-3, 2) == -3 && clamp(9, 0, 4) == 4 && sign(-7) == -1);
+        CHECK(max(std::int64_t(1) << 40, std::int64_t(2)) == std::int64_t(1) << 40);
+        static_assert(std::same_as<decltype(mad(std::int16_t(1), std::int16_t(2), std::int16_t(3))), std::int16_t>);
+        CHECK(mad(3, 4, 5) == 17 && mad(65536, 65536, 7) == 7);
+        const int3 m = mad(int3(1, 2, 3), int3(4), int3(5, 6, 7));
+        CHECK(m[0] == 9 && m[1] == 14 && m[2] == 19);
+        const float2x2 l = ldexp(float2x2(1.0f, 2.0f, 3.0f, 4.0f), float2x2(1.0f, 0.0f, 2.0f, -1.0f));
+        CHECK_EQF(l[1][0], 12.0f);
+        CHECK_EQF(l[1][1], 2.0f);
+        // the output functions on a component
+        float ip = 0.0f;
+        CHECK_EQF(modf(float2(-2.5f, 1.0f).x, ip), -0.5f);
+        CHECK_EQF(ip, -2.0f);
+    }
+    {
+        using namespace shader_math::glsl;
+        CHECK(isnan(pow(vec2(-2.0f, 2.0f), vec2(3.0f)))[0]);
+        CHECK_EQF(step(1.0f, vec2(qn, 0.0f))[0], 1.0f);
+        CHECK(max(-3, 2) == 2 && min(3u, 2u) == 2u && clamp(9, 0, 4) == 4 && sign(-7) == -1);
+        CHECK_NEAR(sin(ivec3(1, 0, 2))[0], std::sin(1.0f));
+        CHECK_NEAR(exp(uvec2(1u, 2u))[1], std::exp(2.0f));
+        float ip = 0.0f;
+        CHECK_EQF(modf(vec2(-2.5f, 1.0f).x, ip), -0.5f);
+    }
+#if defined(SHADER_MATH_HAS_HALF)
+    {
+        // an integer of any width converts to half in HLSL
+        using namespace shader_math::hlsl;
+        const half3 h(half(0.5f), half(1.0f), half(2.0f));
+        static_assert(std::same_as<decltype(int3(1) * h), half3>);
+        static_assert(std::same_as<decltype(max(h, uint3(1u))), half3>);
+        static_assert(std::same_as<decltype(int64_t3(1) + h), half3>);
+        CHECK_EQF(static_cast<float>((int3(2049, 1, 2) + h)[0]), 2048.0f);  // 2048.5 has no half
+        CHECK_EQF(static_cast<float>((int3(7, 8, 9) % half3(half(4.0f)))[0]), 3.0f);
+        half ih = half(0.0f);
+        CHECK_EQF(static_cast<float>(modf(half(2.5f), ih)), 0.5f);
+    }
+    {
+        // glslang computes a half scalar next to a literal in float here
+        using namespace shader_math::glsl;
+        const auto hs = shader_math::glsl::float16_t(0.3f);
+        static_assert(std::same_as<decltype(pow(hs, 2.0)), float>);
+        static_assert(std::same_as<decltype(atan(hs, 1.0)), float>);
+        static_assert(std::same_as<decltype(atan(1, hs)), float>);
+        CHECK_NEAR(atan(hs, 1.0), std::atan2(static_cast<float>(hs), 1.0f));
+    }
+#endif
+}
+
 void test_funcs() {
     test_funcs_exact();
     test_funcs_near();
@@ -960,4 +1032,5 @@ void test_funcs() {
     test_funcs_lane_writes();
     test_funcs_index_and_matrix_args();
     test_funcs_half();
+    test_funcs_reference_values();
 }

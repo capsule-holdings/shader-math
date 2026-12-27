@@ -87,7 +87,7 @@ For this, each namespace has `hlsl::lang_tag` / `glsl::lang_tag`, which represen
   `asint16` `asuint16` `asfloat16` and GLSL `float16BitsToInt16` `float16BitsToUint16` `int16BitsToFloat16`
   `uint16BitsToFloat16`, and GLSL's `packInt2x16` `packUint2x16` `packInt4x16` `packUint4x16` `packInt2x32` `packUint2x32`
   `packFloat2x16` and their `unpack*` (the first component in the low bits). With half, 16-bit integers
-  compute in half and, in HLSL, wider ones in float
+  compute in half; in HLSL wider ones do as well
 - Integer matrices (HLSL only; GLSL has none): `hlsl::int1x1`–`int4x4` and `uint1x1`–`uint4x4`. Component-wise operators
   (including `%`, bitwise operators and shifts), `mul` (wrapping), `transpose`, comparisons, `abs` `sign` `min` `max` `clamp`,
   and the implicit conversions and mixed operands of the integer vectors (`float3x3 f = im;`, `im + m` is a `float3x3`). The
@@ -261,7 +261,7 @@ Semantic notes:
 - `min` / `max` return the other operand when one is NaN (IEEE minNum / maxNum; the D3D rule). Therefore `saturate(NaN) = 0` and
   `clamp(NaN, lo, hi) = lo`. This is the same on every backend (GLSL leaves it undefined, so this behavior is within the spec)
 - `rcp` / `rsqrt` / `inversesqrt` are exact versions that do not use the approximation instructions (`rcpps` / `rsqrtps`)
-- Transcendental functions call libm per lane (no SIMD polynomial approximation). `pow(negative, non-integer)` is NaN
+- Transcendental functions call libm per lane (no SIMD polynomial approximation). `pow` of a negative base is NaN, as in shaders (they compute `exp2(y * log2(x))`), except for the exponent 2
 - `select(c, a, b)` gives a in the components where c is true; `mix(x, y, bvec)` gives y where true (the argument order is reversed)
 - `lerp` is `x + s*(y - x)` (the same as DXC's DXIL), and `mix` is `x*(1 - a) + y*a` (GLSL's defining formula; `mix(x, y, 1) = y` is
   exact regardless of the magnitudes of x and y). They differ only in rounding

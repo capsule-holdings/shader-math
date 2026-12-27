@@ -121,11 +121,11 @@ matrices is HLSL only (GLSL functions take only genType).
 | `lerp` (`a + t*(b - a)`) | `mix` (`x*(1 - a) + y*a`) | ○ / ○ | They differ only in rounding |
 | − | `mix(x, y, bvec)` | − / ○ | y for true components |
 | `select(c, a, b)` (HLSL 2021) | − | ○ / − | a for true components (the argument order is the reverse of `mix`). A scalar condition is also allowed |
-| `step` `smoothstep` | Same names | ○ / ○ | The argument order of `step(edge, x)` is the same in both languages |
+| `step` `smoothstep` | Same names | ○ / ○ | The argument order of `step(edge, x)` is the same in both languages. `step` is 1 when either argument is NaN |
 | `sqrt` | Same name | ○ / ○ | |
 | `rsqrt` | `inversesqrt` | ○ / ○ | Exact version that does not use approximation instructions |
 | `rcp` | − | ○ / − | Exact 1/x |
-| `exp` `exp2` `log` `log2` `pow` | Same names | ○ / ○ | Calls libm per lane. `pow(negative, non-integer)` is NaN |
+| `exp` `exp2` `log` `log2` `pow` | Same names | ○ / ○ | Calls libm per lane. `pow` of a negative base or a NaN is NaN (the compilers emit `exp2(y * log2(x))`), except for the exponent 2, which DXC compiles to `x * x` |
 | `log10` | − | ○ / − | |
 | `sin` `cos` `tan` `asin` `acos` `atan` `sinh` `cosh` `tanh` | Same names | ○ / ○ | |
 | − | `asinh` `acosh` `atanh` | − / ○ | |
@@ -137,7 +137,7 @@ matrices is HLSL only (GLSL functions take only genType).
 | `frexp(x, out e)` (exponent is float) | `frexp(x, out ivec e)` | ○ / ○ | GLSL uses int exponents; works for float, double and half |
 | `ldexp(x, e)` (exponent is float) | `ldexp(x, ivec e)` | ○ / ○ | Same as above |
 | `isnan` `isinf` | Same names | ○ / ○ | Scalars are also allowed. Under `-ffast-math`, NaN checks may be removed |
-| `isfinite` | − | ○ / − | |
+| `isfinite` | − | ○ / − | HLSL classifies a `double` after converting it to float, as DXC does (`isfinite(1e200)` is false) |
 | `sincos(x, out s, out c)` | − | ○ / − | |
 | `dot` `cross` `length` `distance` `normalize` `reflect` `refract` `faceforward` | Same names | ○ / ○ | Scalar versions are also allowed. `refract` returns zero on total internal reflection |
 | `transpose` `determinant` | Same names | ○ / ○ | |
@@ -165,7 +165,7 @@ Differences caused by C++ syntax:
 | int → float, int ↔ uint | implicit either way | implicit int → uint, int / uint → float only | ○ / ○ | |
 | bool ↔ int | implicit | constructor only | ○ / ○ | As for bool ↔ float |
 | `+ - * /` | ○ | ○ | ○ / ○ | Wrap around. `x / 0` gives all bits set, `INT_MIN / -1` wraps (undefined in the languages) |
-| `%` | truncating | truncating | ○ / ○ | Sign of the dividend; `x % 0` gives all bits set |
+| `%` | truncating | truncating (undefined for a negative operand; glslang 15.1 floors) | ○ / ○ | Sign of the dividend; `x % 0` gives all bits set |
 | `& \| ^ ~` | ○ | ○ | ○ / ○ | |
 | `<< >>` | count masked to 5 bits | undefined for counts ≥ 32 | ○ / ○ | Count modulo 32 in both. The count may have the other signedness (`i >> u`). `k << v` is HLSL only |
 | Mixed operands | `i * 2.5` → float3, `i + u` → uint3 | `i * 2.5` → vec3, `i + u` → uvec3 | ○ / ○ | Compound assignment keeps the left type: HLSL `i += a` truncates, GLSL `i += a` is an error |
@@ -186,7 +186,7 @@ Differences caused by C++ syntax:
 | Integer and float16 packing | − | `packInt2x16` `packUint2x16` `packInt4x16` `packUint4x16` `packInt2x32` `packUint2x32` `packFloat2x16`, `unpack*` | − / ○ | The first component in the low bits |
 | 16- / 64-bit integers | `int16_t3` `uint64_t3` (`-enable-16bit-types` for 16 bits) | `i16vec3` `u64vec3` | ○ / ○ | Operators, int functions and bit functions at their width |
 | Mixed widths | the wider, unsigned when either is | one side converts implicitly | ○ / ○ | |
-| 16-bit integer with half | `int16_t3 + half3` → half3 | `i16vec3 + f16vec3` → f16vec3 | ○ / ○ | In HLSL, 32- and 64-bit integers with half compute in float (an error in GLSL) |
+| 16-bit integer with half | `int16_t3 + half3` → half3 | `i16vec3 + f16vec3` → f16vec3 | ○ / ○ | In HLSL, 32- and 64-bit integers convert to half as well (an error in GLSL) |
 | Integer matrices | `int3x3` `uint3x3` | − | ○ / − | `mul` wraps; `%`, bitwise operators, comparisons and the int functions row by row; float functions and `determinant` compute in float |
 | Matrix compared with a scalar | `m > 1.0` → bool3x3 | − (`==` only, whole matrix) | ○ / − | Every element type |
 | Carry, borrow, 64-bit product | − | `uaddCarry` `usubBorrow` `umulExtended` (uint), `imulExtended` (int) | ○ / ○ | |
@@ -257,6 +257,9 @@ Values:
   `smoothstep`, and matrix products
 - Contraction of the user's own scalar expressions (`-ffp-contract`) depends on the compiler (clang contracts by
   default; gcc does not in ISO mode)
+- An unqualified scalar `pow(s, t)` under `using namespace` calls the C library's global `::pow` with libc++ and MSVC,
+  which computes `pow(-2, 3)` as -8 instead of NaN. Calls with a vector argument or a component (`pow(v.x, t)`), and
+  qualified ones, do not
 - Transcendental functions use each platform's libm (glibc / Apple / UCRT), so results differ by some ulps. They also
   differ from GPUs
 - With ARMv8.2 FEAT_FP16, half is rounded to fp16 after every operation. Otherwise it is widened to f32, computed, and
@@ -282,10 +285,12 @@ GPU ABI. Shader compilers also differ from each other (Slang's CPU `round`, DXC'
 
 ## Conformance rate (2026-12-27)
 
-The fraction of the 1571 cases in `tests/conformance/` (HLSL 889, GLSL 682) for which shader-math accepts and rejects
+The fraction of the 1597 cases in `tests/conformance/` (HLSL 901, GLSL 696) for which shader-math accepts and rejects
 the same code as the language. The values exclude the out-of-scope categories. The int / uint and double cases were
-added with those features; the earlier columns cover the float / half cases only. The last group, 616 systematic cases of operands and arguments of mixed types,
-widths and kinds, was added after the others and is where most of the remaining mismatches were found.
+added with those features; the earlier columns cover the float / half cases only. The group of 616 systematic cases of operands and arguments of mixed types,
+widths and kinds was added after the others and is where most of the remaining mismatches were found. The last group,
+26 cases of functions on integers and on components, came out of comparing the values
+([conformance.md](conformance.md#comparing-the-values)).
 
 | | v0.5.0 | before int / uint | main |
 | --- | --- | --- | --- |
@@ -301,8 +306,10 @@ widths and kinds, was added after the others and is where most of the remaining 
 | GLSL double (42) | − | − | 100.0% |
 | HLSL mixed operands (369) | − | − | 97.8% |
 | GLSL mixed operands (247) | − | − | 99.2% |
-| HLSL total (888) | − | − | 98.2% |
-| GLSL total (681) | − | − | 99.0% |
+| HLSL integers in functions (12) | − | − | 100.0% |
+| GLSL integers in functions (14) | − | − | 100.0% |
+| HLSL total (900) | − | − | 98.3% |
+| GLSL total (695) | − | − | 99.1% |
 
 With the opt-in swizzle macros (`SHADER_MATH_NESTED_SWIZZLE`, `SHADER_MATH_MATRIX_SWIZZLE`) the totals are 98.4% (HLSL)
 and 99.1% (GLSL). They stay opt-in because nested swizzles alone raise the front-end time about 2.4x. What remains then

@@ -13,8 +13,8 @@ mode on `linux-x64-gcc` against `tests/conformance/known_mismatches.txt`.
   (`#version 450` + `GL_EXT_shader_explicit_arithmetic_types`) accepted each case. Regenerate it when you add cases.
 - Known mismatches: `known_mismatches.txt`. Records the case IDs expected to mismatch under Linux GCC (`g++`,
   libstdc++) for the CI regression check.
-- Agreement: the language accepts and shader-math also accepts, or both reject. Values are not compared (that is
-  done by the comparison harness in `tests/interop/`).
+- Agreement: the language accepts and shader-math also accepts, or both reject. Values are compared
+  separately ([Comparing the values](#comparing-the-values)).
 - The rate changes with how the cases are chosen. What should be compared is the difference between versions on the
   same case set, and the contents of the mismatches.
 - The item-by-item mapping (which forms mismatch, and why) is in [compat_mapping.md](compat_mapping.md).
@@ -63,6 +63,29 @@ python3 tests/conformance/run.py --cxx g++ --check tests/conformance/known_misma
 - The baseline is pinned to Linux GCC (`g++`, libstdc++), where scalar `round(s)` does not collide with
   `::round(float)` (unlike libc++ / Apple Clang), so `h_s_round` and `g_s_round` are guarded against regression.
   `h_vector_bare` is listed for the gcc 13 of the CI runner; gcc 14 accepts it, and reports it as resolved.
+
+## Comparing the values
+
+The corpus above asks whether a statement compiles. `tests/values/run.py` asks whether it computes the same: every
+accepted case, and about 2,500 systematic ones (`tests/values/value_cases.py`: each function and operator × element type
+× width), is compiled by DXC or glslang to SPIR-V and run on Vulkan (lavapipe), and compiled as C++ against shader-math.
+Both read the same 44 input sets (20 of ordinary values, 24 with zeros, infinities, NaN, ties and the limits of each
+type), and every variable a case declares is compared.
+
+```bash
+# In a build with -DSHADER_MATH_INTEROP_DXC=ON / -DSHADER_MATH_INTEROP_GLSL=ON (part of those CI jobs)
+ctest --test-dir build -R interop_values --output-on-failure
+
+# Save the reference values once, then compare other compilers, flags or platforms without a GPU stack
+python3 tests/values/run.py --lang hlsl --dxc <path to dxc> --runner build/dxc_interop_values_check_runner --save-ref hlsl.txt
+python3 tests/values/run.py --lang hlsl --ref hlsl.txt --cxx clang++ -- -DSHADER_MATH_FORCE_SCALAR
+```
+
+`tests/values/rules.py` holds the tolerances and the inputs that are not compared, each with its reason: the languages
+leave the result undefined (`smoothstep` with `lo >= hi`, bit fields outside the 32 bits), or the reference is wrong
+(lavapipe's 64-bit integer conversions). Everything not listed there must agree to the bit. The run prints how many
+values each reason left out. Not covered: DXC's DXIL output, which the `dxil_interop` checks run on their own cases, and
+the constructs DXC compiles to DXIL only (`tests/values/not_run.txt`).
 
 ## Reading the results
 

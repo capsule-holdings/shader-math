@@ -888,6 +888,18 @@ h_mix_add_mat_bool	ok
 h_mix_dot_bools	ok	
 h_mix_mat_mul_bool_scalar	ok	
 h_mix_bool_mat_int_eq	ok	
+h_iscalar_minmax_int	ok	
+h_iscalar_mad_int	ok	
+h_iscalar_minmax_uint	ok	
+h_iscalar_mad_uint	ok	
+h_iscalar_minmax_int16_t	ok	
+h_iscalar_mad_int16_t	ok	
+h_iscalar_minmax_int64_t	ok	
+h_iscalar_mad_int64_t	ok	
+h_iscalar_sign	ok	
+h_ivec_mad	ok	
+h_mat_ldexp	ok	
+h_modf_comp	ok	
 g_ctor_scalars	ok	
 g_ctor_int_args	ok	
 g_ctor_vec_scalar	ok	
@@ -1571,3 +1583,17 @@ g_mix_outer_int	ok
 g_mix_modf_half	err	g_mix_modf_half.comp:4: 'modf' : ambiguous best function under implicit type conversion
 g_mix_scalar_from_swz	ok	
 g_mix_int_from_bswz	ok	
+g_iscalar_minmax_int	ok	
+g_iscalar_minmax_uint	ok	
+g_iscalar_minmax_int16_t	ok	
+g_iscalar_minmax_int64_t	ok	
+g_iscalar_sign	ok	
+g_ivec_sin	ok	
+g_ivec_atan	ok	
+g_ivec_tanh	ok	
+g_ivec_asinh	ok	
+g_ivec_exp	ok	
+g_ivec_log2	ok	
+g_ivec_radians	ok	
+g_ivec_floor	err	g_ivec_floor.comp:4: 'floor' : ambiguous best function under implicit type conversion
+g_modf_comp	ok	

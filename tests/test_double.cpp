@@ -189,22 +189,25 @@ void test_hlsl_double() {
 
     // Full 53-bit mantissa precision in native double ops
     const double eps = 1e-12;
-    const double3 a(1.0 + eps, 2.0 - eps, 1e200);
-    const double3 b(1.0, 2.0, 1e200);
+    // volatile: MSVC warns (C4756) when it folds the conversion to float below
+    const volatile double big = 1e200;
+    const double3 a(1.0 + eps, 2.0 - eps, double(big));
+    const double3 b(1.0, 2.0, double(big));
     const double3 diff = a - b;
     CHECK_NEARD(diff[0], eps);
     CHECK_NEARD(diff[1], -eps);
     CHECK_EQD(diff[2], 0.0);
-    CHECK(all(isfinite(a)));
-    CHECK(!any(isinf(a)));
+    // DXC classifies a double after converting it to float: 1e200 is infinite
+    CHECK(all(isfinite(a.xy)) && !isfinite(a)[2]);
+    CHECK(!any(isinf(a.xy)) && isinf(a)[2]);
     CHECK(!any(isnan(a)));
 
     const double qn = std::numeric_limits<double>::quiet_NaN();
     const double inf = std::numeric_limits<double>::infinity();
-    const double3 special(qn, inf, -1e200);
+    const double3 special(qn, inf, -double(big));
     CHECK(isnan(special)[0] && !isnan(special)[1] && !isnan(special)[2]);
-    CHECK(!isinf(special)[0] && isinf(special)[1] && !isinf(special)[2]);
-    CHECK(!isfinite(special)[0] && !isfinite(special)[1] && isfinite(special)[2]);
+    CHECK(!isinf(special)[0] && isinf(special)[1] && isinf(special)[2]);
+    CHECK(!isfinite(special)[0] && !isfinite(special)[1] && !isfinite(special)[2]);
 
     // min / max IEEE minNum / maxNum with NaN
     CHECK_EQD(min(double2(qn, 2.0), double2(3.0, qn))[0], 3.0);

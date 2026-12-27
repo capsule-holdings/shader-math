@@ -85,7 +85,7 @@ void glsl_side() {
   `bitfieldReverse` は 16 ビットのレーンを int として受け取る。16 ビットのキャストとして HLSL の `asint16` `asuint16` `asfloat16`
   と GLSL の `float16BitsToInt16` `float16BitsToUint16` `int16BitsToFloat16` `uint16BitsToFloat16`、GLSL のパックとして
   `packInt2x16` `packUint2x16` `packInt4x16` `packUint4x16` `packInt2x32` `packUint2x32` `packFloat2x16` とそれぞれの
-  `unpack*`（最初の成分が下位ビット）。half と混ぜると、16 ビットの整数は half で、HLSL ではそれより広い整数も float で計算する
+  `unpack*`（最初の成分が下位ビット）。half と混ぜると、16 ビットの整数は half で計算する。HLSL ではそれより広い整数も half で計算する
 - 整数行列（HLSL のみ。GLSL には無い）: `hlsl::int1x1`〜`int4x4` と `uint1x1`〜`uint4x4`。成分ごとの演算子（`%`、ビット演算、
   シフトを含む）、`mul`（折り返し）、`transpose`、比較、`abs` `sign` `min` `max` `clamp`、整数ベクトルと同じ暗黙変換と混在演算
   （`float3x3 f = im;`、`im + m` は `float3x3`）。浮動小数点の関数は float の行列を返し（`sqrt(int3x3)` は `float3x3`）、
@@ -258,7 +258,7 @@ genType = スカラー / ベクトルだけなので `glsl` で `abs(mat3)` は�
 - `min` / `max` は片方が NaN ならもう片方を返す（IEEE の minNum / maxNum。D3D の規則）。そのため `saturate(NaN) = 0`、
   `clamp(NaN, lo, hi) = lo`。全 backend で同じ（GLSL は未定義なので、この挙動でも仕様の範囲内）
 - `rcp` / `rsqrt` / `inversesqrt` は近似命令（`rcpps` / `rsqrtps`）を使わない正確版
-- 超越関数は per-lane で libm を呼ぶ（SIMD 多項式近似はしない）。`pow(負, 非整数)` は NaN
+- 超越関数は per-lane で libm を呼ぶ（SIMD 多項式近似はしない）。底が負の `pow` はシェーダーと同じく NaN（シェーダーは `exp2(y * log2(x))` で計算する）。指数が 2 のときだけは例外
 - `select(c, a, b)` は c が真の成分で a、`mix(x, y, bvec)` は真の成分で y（引数の順が逆）
 - `lerp` は `x + s*(y - x)`（DXC の DXIL と同じ）、`mix` は `x*(1 - a) + y*a`（GLSL の定義式。`mix(x, y, 1) = y` が
   x と y の大きさに関係なく正確）。違いは丸めだけ
