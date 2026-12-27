@@ -161,7 +161,7 @@ void test_syntax() {
         CHECK(not(bvec2(true, false)) == bvec2(false, true));
     }
 #endif
-    const int outer_macro = 1;
-    const int in = loop, precise = 2, highp = 3, unroll = 4;
-    CHECK(in + precise + highp + unroll == 10);
+    constexpr int outer_macro = 1;
+    constexpr int in = loop, precise = 2, highp = 3, unroll = 4;
+    static_assert(in + precise + highp + unroll == 10);
 }
