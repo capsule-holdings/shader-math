@@ -126,6 +126,11 @@ Differences found with DXC:
 - **`msad4`**: DXC's SPIR-V output shifts the source left (`src.x << 8`) for the second to fourth sums; its DXIL output
   shifts right, as Microsoft's reference code does. shader-math matches the DXIL output, and `tests/values` compares
   only the first sum.
+- **`lit` with half arguments**: DXC's SPIR-V output mixes 16- and 32-bit operands and does not validate, so `tests/values`
+  leaves these calls out.
+- **Outputs larger than the input**: DXC's front end accepts `int4 e; modf(a2, e);` (also `frexp` and `sincos`) when the
+  output has another element type than the function computes in, and rejects it when the types are the same. The code it generates
+  is invalid SPIR-V, or DXIL that stores undefined values, and some calls crash DXC. shader-math rejects both.
 - **Sign of the `frexp` mantissa (DXIL)**: DXC's lowering to DXIL builds the mantissa as
   `(bits & 0x007fffff) | 0x3f000000`, so the mantissa is positive even for negative inputs (the mantissa of
   `frexp(-7.5)` is 0.9375). The SPIR-V output (GLSL's `Frexp`), Slang, and shader-math return a signed mantissa

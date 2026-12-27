@@ -304,6 +304,7 @@ GLSL:
 - `ivec3 *= 2u` は、積が `uvec3` になるのでコンパイルできない
 - `float16_t` とリテラルの `pow` は `float` になる（以前は `double`）
 - `abs(uvec3)` はコンパイルできない。GLSL には符号なしのオーバーロードが無く、呼び出しが曖昧になるため
+- `mix(v, 1.0, bvec)` は GLSL と同じくコンパイルできない。`mix(v, vec3(1.0), b)` と書く
 
 `using namespace hlsl` / `using namespace glsl` の下では、新しい名前が自前の宣言とぶつかることがある: double の型（`double3`、`dvec3`、
 `dmat3` など）、`int2x2`〜`uint4x4`（HLSL）、`float1`、`int1`、`float1x3` など（HLSL）、`int16_t2`〜`uint64_t4`（HLSL）、

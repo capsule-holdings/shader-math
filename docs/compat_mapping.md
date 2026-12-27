@@ -119,7 +119,7 @@ matrices is HLSL only (GLSL functions take only genType).
 | `min` `max` `clamp` | Same names | ○ / ○ | NaN follows IEEE minNum / maxNum (the D3D rule). Same on all backends |
 | `saturate` | − | ○ / − | In GLSL, use `clamp(x, 0.0, 1.0)` |
 | `lerp` (`a + t*(b - a)`) | `mix` (`x*(1 - a) + y*a`) | ○ / ○ | They differ only in rounding |
-| − | `mix(x, y, bvec)` | − / ○ | y for true components |
+| − | `mix(x, y, bvec)` | − / ○ | y for true components. x and y are vectors of any type, bvecs included; a scalar is an error, as in GLSL |
 | `select(c, a, b)` (HLSL 2021) | − | ○ / − | a for true components (the argument order is the reverse of `mix`). A scalar condition is also allowed |
 | `step` `smoothstep` | Same names | ○ / ○ | The argument order of `step(edge, x)` is the same in both languages. `step` is 1 when either argument is NaN |
 | `sqrt` | Same name | ○ / ○ | |
@@ -183,7 +183,7 @@ Differences caused by C++ syntax:
 | `frexp` / `ldexp` | float exponent | int exponent | ○ / ○ | |
 | Bit counts and positions | `countbits` `firstbithigh` `firstbitlow` (uint) | `bitCount` `findMSB` `findLSB` (int of the argument's width) | ○ / ○ | 16, 32 and 64 bits, counted at the lane's width. On signed integers, the highest bit that differs from the sign bit; -1 where none. HLSL also takes float and half (converted to int) |
 | Bit reversal | `reversebits` (same integer type) | `bitfieldReverse` (int or uint) | ○ / ○ | HLSL: 16, 32 and 64 bits; float and half give int. GLSL: a 16-bit argument converts to int |
-| Bit fields | − | `bitfieldExtract` `bitfieldInsert` (int offset / bits) | ○ / ○ | Sign-extended on int. A field outside the 32 bits (undefined in GLSL) ends at bit 31; negative values count as 0. 16-bit arguments compute as int (glslang takes int for `u16vec` too), 64-bit ones do not compile |
+| Bit fields | − | `bitfieldExtract` `bitfieldInsert` (int offset / bits) | ○ / ○ | Sign-extended on int. A field outside the 32 bits (undefined in GLSL) ends at bit 31; negative values count as 0. 16-bit arguments compute as int (glslang takes int for `u16vec` too), and in their own type when offset and bits are `int16_t` as well; 64-bit ones do not compile |
 | Half bits | `f32tof16` / `f16tof32` (uint low 16 bits) | `packHalf2x16` / `unpackHalf2x16` | ○ / ○ | Round to nearest even |
 | unorm / snorm packing | − | `packUnorm2x16` `packSnorm2x16` `packUnorm4x8` `packSnorm4x8`, `unpack*` | ○ / ○ | Ties to even (implementation-defined in GLSL); NaN packs as 0 |
 | Integer and float16 packing | − | `packInt2x16` `packUint2x16` `packInt4x16` `packUint4x16` `packInt2x32` `packUint2x32` `packFloat2x16`, `unpack*` | − / ○ | The first component in the low bits |
@@ -287,7 +287,7 @@ GPU ABI. Shader compilers also differ from each other (Slang's CPU `round`, DXC'
 
 ## Conformance rate (2026-12-27)
 
-The fraction of the 1739 cases in `tests/conformance/` (HLSL 978, GLSL 761) for which shader-math accepts and rejects
+The fraction of the 1774 cases in `tests/conformance/` (HLSL 992, GLSL 782) for which shader-math accepts and rejects
 the same code as the language. The values exclude the out-of-scope categories. The int / uint and double cases were
 added with those features; the earlier columns cover the float / half cases only. The group of 616 systematic cases of operands and arguments of mixed types,
 widths and kinds was added after the others and is where most of the remaining mismatches were found. The 26 cases of functions on
@@ -310,10 +310,10 @@ the last group represents the mismatches found by [generated combinations](#gene
 | GLSL mixed operands (247) | − | − | 99.2% |
 | HLSL integers in functions (12) | − | − | 100.0% |
 | GLSL integers in functions (14) | − | − | 100.0% |
-| HLSL combinations (77) | − | − | 100.0% |
-| GLSL combinations (65) | − | − | 100.0% |
-| HLSL total (977) | − | − | 98.5% |
-| GLSL total (760) | − | − | 99.1% |
+| HLSL combinations (91) | − | − | 100.0% |
+| GLSL combinations (86) | − | − | 100.0% |
+| HLSL total (991) | − | − | 98.5% |
+| GLSL total (781) | − | − | 99.1% |
 
 With the opt-in swizzle macros (`SHADER_MATH_NESTED_SWIZZLE`, `SHADER_MATH_MATRIX_SWIZZLE`) the totals are 98.7% (HLSL)
 and 99.2% (GLSL). They stay opt-in because nested swizzles alone raise the front-end time about 2.4x. What remains then
@@ -330,22 +330,26 @@ the tables above. To measure again, run `python3 tests/conformance/run.py --cxx 
 The cases above are chosen by hand. To look for what they miss, about 104,000 expressions and statements were generated
 at random: every function and operator of both languages on scalars, components, swizzles, vectors, matrices and
 literals of every element type. DXC and glslang gave the verdict and the type of the result, and shader-math had to
-give both. Apart from four small fixes that this set led to (from 642 to 608 and 227 to 224), the rules were worked out
-on other sets.
+give both. The rules were first worked out on other sets, which
+left 642 and 227; the rest was fixed from what this set showed.
 
 | | Generated | Differ before | Differ now |
 | --- | --- | --- | --- |
-| HLSL | 52,216 | 6,039 (11.6%) | 608 (1.2%) |
-| GLSL | 51,739 | 1,693 (3.3%) | 224 (0.4%) |
+| HLSL | 52,216 | 6,039 (11.6%) | 471 (0.9%) |
+| GLSL | 51,739 | 1,693 (3.3%) | 198 (0.4%) |
 
 Not counted are the differences C++ leaves no choice about: operations on plain scalars and literals alone (`s * i` on
-two C++ variables), C-style casts, `and` / `or`, and the implicit vector → scalar conversion. What is left:
+two C++ variables), C-style casts, `and` / `or`, and the implicit vector → scalar conversion. Nor are 124 calls
+of HLSL `modf`, `frexp` and `sincos` whose output is larger than the input and of another element type
+(`int4 e; modf(a2, e)`): DXC's front end lets them pass, but using the result gives invalid or undefined code or crashes
+DXC, so shader-math rejects them. What is left:
 
 - `?:` whose branches have different types, or whose condition is a vector (most of the HLSL ones). The operator
   cannot be overloaded; use `select`
-- HLSL `modf`, `frexp` and `sincos` with an output of another type or width than the input. DXC converts both ways
-  and accepts some combinations and not others
 - A plain `double` variable next to vectors counts as an unsuffixed literal, which has the same type in C++
-  (`max(half3, d)`, GLSL `vec3 + d`, HLSL `v % d`)
+  (`max(half3, d)`, GLSL `vec3 + d`, HLSL `v % d`). On the left of a compound assignment it can only be a variable, and
+  stays a double (HLSL `d += a`)
+- GLSL float vectors with a 64-bit integer scalar (`v * n` with a `size_t`), and 64-bit integer vectors with a float
+  literal, which shader-math accepts
 - GLSL functions whose arguments are all plain scalars, one of them half and one an integer or a double, and the 8-bit
   `unpack8`

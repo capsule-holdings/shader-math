@@ -50,6 +50,8 @@ h_gen_addu64_4
 h_gen_bool_mat_elem
 h_gen_bool_mat_write
 h_gen_select_mat_scalar
+h_gen_lit_half
+h_gen_lit_mixed
 hv_cmp_float2x2
 hv_scalar_cmp_float2x2
 hv_cmp_float3x3

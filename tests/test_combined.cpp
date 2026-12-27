@@ -124,6 +124,44 @@ static void test_packed_bytes() {
 #endif
 }
 
+// a variable on the left keeps its type: C++ cannot tell a double variable from
+// a literal elsewhere, but a literal cannot be assigned to
+template <class A, class B>
+concept CanRem = requires(A& a, const B& b) { a %= b; };
+template <class A, class B>
+concept CanAdd = requires(A& a, const B& b) { a += b; };
+static void test_compound_hlsl() {
+    using namespace shader_math::hlsl;
+    const double fine = 1.0 + 1e-12;
+    double d = fine;
+    d += int3(1, 2, 3);
+    CHECK(d == fine + 1.0);
+    d = fine;
+    d *= float3(2.0f, 1.0f, 1.0f);
+    CHECK(d == fine * 2.0);
+    double3 v(fine, fine, fine);
+    v[1] -= float2x2(1.0f, 2.0f, 3.0f, 4.0f);
+    CHECK(v[1] == fine - 1.0);
+    static_assert(!CanRem<double, float3> && !CanRem<double, int3> && CanRem<float, float3>);
+    static_assert(!CanAdd<bool, float1> && !CanRem<bool, int1>);
+
+    bool3 b(false, true, false);
+    b[0] |= int3(2, 0, 0);
+    b[1] &= int2x2(2, 1, 1, 1);
+    b[2] ^= bool3(true, false, false);
+    CHECK(b[0] && !b[1] && b[2]);
+#if defined(SHADER_MATH_HAS_HALF)
+    const half3 h(0.5f, 0.25f, 2.0f);
+    d = fine;
+    d += h.x;
+    CHECK(d == fine + 0.5);
+    CHECK(is<half4>(lit(h.x, h.y, h.z)) && is<float4>(lit(h.x, 0.25f, h.z)));
+    CHECK(all(lit(h.x, h.y, h.z) == half4(1.0f, 0.5f, 0.0625f, 1.0f)));
+#endif
+}
+
+template <class X, class Y, class C>
+concept CanMix = requires(const X& x, const Y& y, const C& c) { mix(x, y, c); };
 static void test_glsl_common_type() {
     using namespace shader_math::glsl;
     const vec3 a(1.5f, -2.0f, 3.0f);
@@ -155,6 +193,43 @@ static void test_glsl_common_type() {
     CHECK_EQF(modf(a.x, q.w), 0.5f);
     CHECK_EQF(float(q.w), 1.0f);
 
+    // a component on the right of every kind of left operand
+    u64vec4 q64(1u);
+    q64 += l.x;
+    q64.x *= q64.x;
+    dvec3 dv(1.0);
+    dv *= u16vec3(uint16_t(3)).x;
+    dv.x /= uvec3(2u).x;
+    mat3 fm(1.0f);
+    fm -= i.x;
+    CHECK(q64 == u64vec4(9u, 3u, 3u, 3u) && dv == dvec3(1.5, 3.0, 3.0) && fm[0] == vec3(-1.0f, -2.0f, -2.0f));
+
+    uint ue = 0u;
+    CHECK_EQF(frexp(6.0f, ue), 0.75f);
+    CHECK(ue == 3u);
+    float whole = 0.0f;
+    CHECK_EQF(modf(i.x, whole), 0.0f);
+    CHECK_EQF(whole, 2.0f);
+
+    // mix by a bool: bools, and scalars of different types
+    const bvec3 b(true, false, true);
+    CHECK(mix(b, bvec3(false), bvec3(true, true, false)) == bvec3(false, false, true));
+    CHECK(is<bool>(mix(b.x, b.y, b.z)) && !mix(b.x, b.y, b.z));
+    CHECK(is<float>(mix(i.x, a.x, true)) && is<double>(mix(l.x, a.x, true)) && is<int>(mix(s.x, i.x, b.y)));
+    CHECK_EQF(mix(i.x, a.x, b.x), 1.5f);
+    static_assert(CanMix<vec3, vec3, bvec3> && !CanMix<vec3, float, bvec3>);
+
+    // 16-bit integers for int parameters; 16-bit fields where all are int16_t
+    const int16_t off(4), cnt(4);
+    CHECK(is<ivec3>(bitfieldExtract(ivec3(0x80, 0x70, 0x1F0), off, uint16_t(4))));
+    CHECK(bitfieldExtract(ivec3(0x80, 0x70, 0x1F0), off, uint16_t(4)) == ivec3(-8, 7, -1));
+    const u16vec3 u(uint16_t(0x80), uint16_t(0x70), uint16_t(0x1F0));
+    CHECK(is<u16vec3>(bitfieldExtract(u, off, cnt)) && is<ivec3>(bitfieldExtract(u, off, 4)));
+    CHECK(bitfieldExtract(u, off, cnt) == u16vec3(uint16_t(8), uint16_t(7), uint16_t(15)));
+    CHECK(is<int16_t>(bitfieldInsert(s.x, s.y, off, cnt)) && bitfieldInsert(s.x, s.y, off, cnt) == 0x21);
+    CHECK(is<int>(sign(uint16_t(7))) && sign(uint16_t(7)) == 1);
+    CHECK_EQF(radians(180), radians(180.0f));
+
     CHECK(pack32(i16vec2(int16_t(1), int16_t(-1))) == static_cast<int>(0xFFFF0001u));
     CHECK(pack64(ivec2(1, -1)) == static_cast<int64_t>(0xFFFFFFFF00000001ull));
     CHECK(unpack32(static_cast<int64_t>(0xFFFFFFFF00000001ull)) == ivec2(1, -1));
@@ -164,6 +239,10 @@ static void test_glsl_common_type() {
     CHECK(is<f16vec3>(max(h, s)) && max(h, s) == f16vec3(1.0f, 2.0f, 3.0f));
     CHECK(halfBitsToInt16(h.xy) == i16vec2(int16_t(0x3800), int16_t(0x3E00)));
     CHECK(int16BitsToHalf(halfBitsToInt16(h.xy)) == h.xy);
+    static_assert(!CanAdd<shader_math::glsl::float16_t, decltype(l.x)>);
+    f16vec3 g = h;
+    g[1] -= s.y;
+    CHECK(g == f16vec3(0.5f, -0.5f, 2.5f));
 #endif
 }
 
@@ -172,5 +251,6 @@ void test_combined() {
     test_bool_matrix();
     test_components_hlsl();
     test_packed_bytes();
+    test_compound_hlsl();
     test_glsl_common_type();
 }

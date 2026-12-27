@@ -307,6 +307,7 @@ GLSL:
 - `ivec3 *= 2u` does not compile, because the product is a `uvec3`
 - `pow` of a `float16_t` and a literal is a `float`; it was a `double`
 - `abs(uvec3)` does not compile, because GLSL has no unsigned overload and finds the call ambiguous
+- `mix(v, 1.0, bvec)` does not compile, as in GLSL; write `mix(v, vec3(1.0), b)`
 
 New names can collide with your own declarations under `using namespace hlsl` / `using namespace glsl`: the double types
 (`double3`, `dvec3`, `dmat3`, …), `int2x2`–`uint4x4` (HLSL), `float1`, `int1`, `float1x3`, … (HLSL), `int16_t2`–`uint64_t4` (HLSL),

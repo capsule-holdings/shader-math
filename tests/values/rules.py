@@ -99,7 +99,7 @@ class Rule:
     # ---- operands
     def value(self, text, t, i, inp):
         """Value of an operand at component i of a result of type t: a parameter, one of its components, a literal."""
-        text = text.strip()
+        text = re.sub(r"^u?int16_t\((\d+)\)$", r"\1", text.strip())
         try:
             return float(text.rstrip("fFhHuUlL")) if "." in text else int(text.rstrip("uUlL"))
         except ValueError:
@@ -163,7 +163,7 @@ class Rule:
                 if a[-2] < 0 or a[-1] < 0 or a[-2] + a[-1] > 32:
                     return "bitfields out of the 32 bits are undefined"
         for a, *_ in self.args("frexp", self.c.body, t, i, inp):
-            if re.search(rf"\b{name}(\.\w+)?\s*\)", self.c.body) and a is not None and not finite(a):
+            if re.search(rf"\b{name}(\.\w+|\[\d\])?\s*\)", self.c.body) and a is not None and not finite(a):
                 return "frexp's exponent of infinity and NaN is undefined"
         for a, *_ in [*self.args("sin cos tan sincos", e, t, i, inp)]:
             if a is not None and finite(a) and abs(a) > 1e5:
