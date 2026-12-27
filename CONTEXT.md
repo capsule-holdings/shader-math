@@ -76,7 +76,19 @@ Incompatibilities found in audits that cross-checked against the official specif
   `operator*` and the ctor order differ, so they cannot be the same type. Conversion between them is explicit.
 - The glsl side uses column-register storage (internally transposed) so that `m[col]` reads a register directly.
   Sharing row storage + gather is slow, so it was rejected.
-- `bool2/3/4` / `boolRxC` are types used only for comparison results (mask registers). No arithmetic and no implicit conversion to bool.
+- `bool2/3/4` / `boolRxC` are types used only for comparison results (mask registers). No implicit conversion to a scalar bool, and
+  the explicit one is left out too, because `if (a == b)` would use it. HLSL operators and functions count a bool as 0 or 1.
+  HLSL bool vectors convert implicitly to and from the numeric vectors; GLSL ones only through constructors.
+- **Implicit conversions follow each language**: HLSL converts between all element types and truncates vectors and matrices;
+  GLSL only widens (including half → float). They used to be rejected on purpose in HLSL (truncation, bool ↔ numbers,
+  half ↔ float); they were added because the aim is that everything C++ can express agrees with the languages.
+- **HLSL arguments that need converting go through one place** (the "arguments of other widths" section of `hlsl.hpp`):
+  overloads that apply only when no other one does convert every argument to one element type and shape, then call the
+  ordinary function. A new HLSL function gets widths, splats and bools by adding it to that list.
+- HLSL's implicit vector -> scalar conversion (`float s = v;`) is left out on purpose: `fabs(v)` and other C functions would
+  then compile and silently use one component. `float(v)` works.
+- GLSL half with float is an error in the functions that have a `double` overload (`detail::FnArgs`), because glslang finds
+  the call ambiguous.
 
 ### Component access through unions (an implementation-dependent assumption)
 
@@ -134,7 +146,7 @@ A three-layer approach: concepts + not declaring the overloads + the equivalent 
 
 - `float3x4 * float4x3` in `hlsl` → error (same shape only; matrix multiplication is `mul`)
 - Inner-dimension mismatch in `glsl` (`mat3 * mat4x2`) → no matching signature
-- `float3 + float4` → error (only scalars are broadcast)
+- `vec3 + vec4` (glsl) → error (only scalars are broadcast). In `hlsl` the longer operand is truncated, as in DXC
 - `if (a == b)` (hlsl) → error, because bvec does not convert to bool (as in the language specification)
 - Duplicate swizzle write `v.xx = ...` → fails the requires clause
 - No implicit conversion between hlsl and glsl matrices

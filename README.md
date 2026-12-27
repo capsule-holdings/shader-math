@@ -62,7 +62,7 @@ For this, each namespace has `hlsl::lang_tag` / `glsl::lang_tag`, which represen
     literal takes the vector's type (`int16_t3 * 2` stays `int16_t3`; an `int` variable, which HLSL types, counts as such a
     literal here). The functions taking a scalar (`min`, `max`, `clamp`, HLSL `select` and `mul`) and HLSL's integer
     matrices follow the same rule (`clamp(ivec3, 0, 5u)` is a `uvec3`, `int3x3 * 2u` a `uint3x3`). In HLSL the floating-point functions
-    take int vectors as float (`sqrt(int3)` is a `float3`). bool ↔ int, half ↔ int and the other language stay explicit.
+    take int vectors as float (`sqrt(int3)` is a `float3`). HLSL also converts bool ↔ int implicitly; the other language stays explicit.
     Constructors convert (`int3(a)`, `int4(i.xy, 2.9f, k)`)
   - Functions: `abs` `sign` (int only) `min` `max` `clamp`; HLSL `dot` `mul(v, v)` `all` `any` `select` `asint` `asuint`
     `asfloat`; GLSL `equal` / `lessThan` / … `mix(x, y, bvec)` `floatBitsToInt` `floatBitsToUint` `intBitsToFloat`
@@ -86,7 +86,8 @@ For this, each namespace has `hlsl::lang_tag` / `glsl::lang_tag`, which represen
   width); GLSL's `bitfieldExtract` / `bitfieldInsert` / `bitfieldReverse` take 16-bit lanes as int. The 16-bit casts HLSL
   `asint16` `asuint16` `asfloat16` and GLSL `float16BitsToInt16` `float16BitsToUint16` `int16BitsToFloat16`
   `uint16BitsToFloat16`, and GLSL's `packInt2x16` `packUint2x16` `packInt4x16` `packUint4x16` `packInt2x32` `packUint2x32`
-  `packFloat2x16` and their `unpack*` (the first component in the low bits). Not covered yet: mixing with half
+  `packFloat2x16` and their `unpack*` (the first component in the low bits). With half, 16-bit integers
+  compute in half and, in HLSL, wider ones in float
 - Integer matrices (HLSL only; GLSL has none): `hlsl::int1x1`–`int4x4` and `uint1x1`–`uint4x4`. Component-wise operators
   (including `%`, bitwise operators and shifts), `mul` (wrapping), `transpose`, comparisons, `abs` `sign` `min` `max` `clamp`,
   and the implicit conversions and mixed operands of the integer vectors (`float3x3 f = im;`, `im + m` is a `float3x3`). The
@@ -95,20 +96,20 @@ For this, each namespace has `hlsl::lang_tag` / `glsl::lang_tag`, which represen
 - Half matrices: `hlsl::halfRxC` and `glsl::f16matCxR` (as with float, **distinct types** with explicit conversion; the correspondence of non-square shapes is also the same as for float).
   `determinant` / `inverse` are also computed in half. Real fp16 underflows / overflows early, so do not pass ill-conditioned matrices
   - `sizeof(half3) == 8` (four packed binary16 values). As with `sizeof(float3) == 16`, this is **language compatibility, not GPU ABI compatibility**
-  - **Implicit mixed half / float arithmetic is not allowed** (`half3 * float3` / `half3 * 2.0f` are compile errors; conversion is explicit). Constructor arguments are converted (`half3(1.0f, 2.0f, 3.0f)` and `float4(v2, h2)` are allowed)
+  - **Mixed half / float arithmetic computes in float** (`half3 * float3` and `half3 * 2.0f` are `float3`). HLSL converts back implicitly (`half3 r = h * a;`); GLSL only widens (`vec3 r = h;`). An unsuffixed literal follows the language: HLSL `h * 2.0` stays `half3` (a `double` variable cannot be told from such a literal), GLSL `h * 2.0` is a `vec3`
   - Minimum compilers: gcc/clang need a `_Float16` that works in C++ (gcc 12+ / clang 15+ on x86, gcc 13+ on AArch64). MSVC is supported with a software type that stores the bits. On unsupported compilers the half types are not defined (the float surface is unaffected)
   - On ARM targets, `arm_neon.h` defines a global `float16_t`, so an unqualified `float16_t` under `using namespace glsl` is ambiguous. Qualify it as `glsl::float16_t` or use `hlsl::half`
 - Matrices: HLSL has all 16 shapes with R, C ∈ {1,2,3,4} (`float1x1`–`float4x4`, `double1x1`–`double4x4`, `half1x1`–`half4x4`, `int1x1`–`uint4x4`, `bool1x1`–`bool4x4`, `matrix<T, R, C>`); GLSL has all 9 shapes with C, R ∈ {2,3,4}. `hlsl::floatRxC` (stored by rows, row-major ctor) and `glsl::matCxR` (stored by columns, column-major ctor) are **distinct types**; conversion between them is explicit (for shapes with R, C ≥ 2)
 - The correspondence swaps for non-square shapes: `float3x4` (3 rows, 4 columns) ≡ `mat4x3` (4 columns, 3 rows)
-- Comparison results: `hlsl::bool1/2/3/4` and `glsl::bvec2/3/4` (distinct types), and `hlsl::boolRxC` (`matrix<bool, R, C>`). No arithmetic and no implicit conversion to bool (except 1-component `bool1` / `bool1x1`).
-  They can be converted explicitly to and from float vectors (`float3(b)` gives 1 where true; `bool3(v)` / `bvec3(v)` are true where nonzero). There is no implicit conversion
-  (GLSL has none; HLSL's implicit conversion is intentionally not included)
+- Comparison results: `hlsl::bool1/2/3/4` and `glsl::bvec2/3/4` (distinct types), and `hlsl::boolRxC` (`matrix<bool, R, C>`). No implicit conversion to a scalar bool (except 1-component `bool1` / `bool1x1`). As an HLSL operand a bool counts as 0 or 1 (`a * b`, `b + b` is an int vector, `max(b, 0.5)`); GLSL has no arithmetic on them.
+  They convert to and from numeric vectors (`float3(b)` gives 1 where true; `bool3(v)` / `bvec3(v)` are true where nonzero): implicitly in HLSL
+  (`float3 f = b;`, `bool3 t = v;`), only through constructors in GLSL
 - `hlsl::vector<T, N>` (`vector<float, 3>` = `float3`). Using `using namespace std` and `using namespace hlsl` in the same scope
   makes `vector` ambiguous, so qualify it as `std::vector`
-  Bool vectors can be created with `bool3(true, false, true)` / `bool3(true)` (the arguments must be bool; they cannot be created from int or float.
-  HLSL also allows `bool3 b = true;`).
-  Components are read with `b[i]` and the single-component `.x` to `.w` / `.r` to `.a`. A bool or another component can be assigned to `.x` and the like
-  (`b.x = true`, `b.x = c.y`, `b[i] = true`; not an int). Writing to multi-component swizzles is not available
+  Bool vectors can be created with `bool3(true, false, true)` / `bool3(true)`, from numbers (`bool3(1, 0, 1)`) and from
+  shorter vectors (`bool4(b, true)`); HLSL also allows `bool3 b = true;`.
+  Components are read with `b[i]` and with swizzles (`b.x`, `b.zy`). A bool or another component can be assigned to `.x` and the like
+  (`b.x = true`, `b.x = c.y`, `b[i] = true`; in HLSL also a number), and a bool vector to `.xy` and the like
 - For the subset of types and operations that can be shared with Slang / HLSL, see [docs/slang_compat.md](docs/slang_compat.md)
   (checked in CI with the Slang cross-compilation harness)
 
@@ -144,7 +145,8 @@ when called qualified). The `hlsl::` / `glsl::` functions take only arguments of
 
 - `float3x4 * float4x3` under `hlsl` → error (use `mul`)
 - Mismatched inner dimensions `mat3 * mat4x2` under `glsl` → error
-- `float3 + float4` → error (size conversion only through an explicit ctor)
+- `vec3 + vec4` under `glsl` → error (size conversion only through a ctor). HLSL truncates, as DXC does with a warning: `float3 + float4` is a `float3`, and
+  `float3 v = f4;` and `mul(f4, m33)` compile. Widening is an error in both
 - `if (a == b)` (hlsl) → error (reduce with `all()` / `any()`)
 - `v.xx = ...` (writing to a swizzle with repeated components) → error
 - Implicit conversion between `hlsl::matrix` ⇔ `glsl::matrix` or `hlsl::float3` ⇔ `glsl::vec3`, and operations mixing them → error (explicit only)
@@ -209,7 +211,11 @@ shader_math::store(m, ptr);                // matrices in constructor order (row
 ## Component-wise functions (intrinsics)
 
 Component-wise functions on vectors (float / half). Scalar second / third arguments follow the same rules as operators
-(float vectors accept arithmetic scalars, half vectors accept half only).
+(a half vector with a `float` argument computes in float; in GLSL that call is an error, as below).
+In HLSL the arguments may differ in width, element type and kind, as in the language: vectors are cut to the shortest,
+scalars are splatted and bools count as 0 or 1 (`dot(v3, v4)`, `step(v, 0.5)`, `clamp(v, lo, 1.0)`, `max(v, b)`).
+In GLSL, half next to `float` is ambiguous in the functions that have a `double` overload (`max(f16vec3, vec3)`),
+and so an error as with glslang; `pow` and `atan` take it. Convert explicitly there.
 
 They also work on scalars (`max(dot(n, l), 0.0)`, `saturate(v.x)`, `lerp(a, b, 0.5f)`). A call with no vector argument and
 at least one float / double / half / one-component swizzle (`v.x`) / matrix element (`m._11`) argument becomes the scalar version,
@@ -229,7 +235,8 @@ genType = scalar / vector, so `abs(mat3)` under `glsl` is a compile error). The 
 `log` `log2` `sin` `cos` `tan` `asin` `acos` `atan` `sinh` `cosh` `tanh` `radians` `degrees`,
 `min` `max` `pow` `fmod` (matrix / scalar), `atan2`, `step` (`step(scalar, matrix)` is also allowed),
 `lerp` (`t` is a matrix / scalar), `clamp`, `smoothstep`, `mad`, and `isnan` `isinf` `isfinite`
-(which return `boolRxC`). Only matrices of the same shape can be combined (`float2x3` and `float3x2` cannot be mixed).
+(which return `boolRxC`). Matrices of different shapes are cut to the part they share; the operators need one shape to contain the other
+(`float2x3 + float3x2` is an error, as in HLSL).
 
 - Both languages: `abs` `sign` `min` `max` `clamp` `step` `smoothstep` `floor` `ceil` `trunc`
   `round` `sqrt` `exp` `exp2` `log` `log2` `pow` `sin` `cos` `tan` `asin` `acos` `atan`

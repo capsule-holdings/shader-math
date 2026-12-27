@@ -152,12 +152,12 @@ void test_hlsl_double() {
     static_assert(std::is_convertible_v<double3, int64_t3>);
     static_assert(std::is_convertible_v<float3x3, double3x3>);
     static_assert(std::is_convertible_v<double3x3, float3x3>);
-    static_assert(!std::is_convertible_v<bool3, double3>);
-    static_assert(!std::is_convertible_v<double3, bool3>);
+    static_assert(std::is_convertible_v<bool3, double3>);
+    static_assert(std::is_convertible_v<double3, bool3>);
 #if defined(SHADER_MATH_HAS_HALF)
-    static_assert(!std::is_convertible_v<half3, double3>);
-    static_assert(!std::is_convertible_v<double3, half3>);
-    static_assert(!std::is_convertible_v<half3x3, double3x3>);
+    static_assert(std::is_convertible_v<half3, double3>);
+    static_assert(std::is_convertible_v<double3, half3>);
+    static_assert(std::is_convertible_v<half3x3, double3x3>);
 #endif
 
     // % and %= must be rejected for double vectors, matrices and double1
@@ -362,8 +362,8 @@ void test_glsl_double() {
     static_assert(CanAddAssign<dmat3, mat3>);
     static_assert(!CanAddAssign<mat3, dmat3>);
 #if defined(SHADER_MATH_HAS_HALF)
-    static_assert(!std::is_convertible_v<f16vec3, dvec3>);
-    static_assert(!std::is_convertible_v<f16mat3, dmat3>);
+    static_assert(std::is_convertible_v<f16vec3, dvec3> && !std::is_convertible_v<dvec3, f16vec3>);
+    static_assert(std::is_convertible_v<f16mat3, dmat3>);
 #endif
 
     // Transcendentals must be rejected for double in GLSL

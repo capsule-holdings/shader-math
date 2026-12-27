@@ -1,7 +1,7 @@
 # Design: 32-bit integer vectors (int / uint)
 
 Status: implemented (all five steps of "Phasing"); the decisions are listed at the end. HLSL's implicit
-bool <-> int conversion stays explicit, like bool <-> float.
+bool <-> int conversion, explicit at first, was added later together with bool <-> float.
 
 ## Goal and scope
 

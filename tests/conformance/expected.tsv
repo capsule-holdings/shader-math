@@ -1,4 +1,4 @@
-# verdicts of libdxcompiler.so: 1.9(5512-01b62ad4)(1.9.2609.5) (-HV 2021 -enable-16bit-types) and Glslang Version: 11:15.1.0
+# verdicts of libdxcompiler.so: 1.9(5512-01b62ad4)(1.9.2609.5) (-HV 2021 -enable-16bit-types) and Glslang Version: 11:15.2.0
 h_ctor_scalars	ok	
 h_ctor_int_args	ok	
 h_ctor_vec_scalar	ok	
@@ -519,6 +519,375 @@ h_m_isnan_31	ok
 h_int_mat31_uint_scalar	ok	
 h_int_mat31_bit_and	ok	
 h_int_mat31_abs	ok	
+h_mix_add_bool_float	ok	
+h_mix_add_bool_bool	ok	
+h_mix_add_bool_lit	ok	
+h_mix_add_mat_shape	ok	
+h_mix_add_mat_shape_cross	err	cannot convert from 'float3x2' to 'float2x3'
+h_mix_add_mat_vec	err	cannot convert from 'float3' to 'float3x3'
+h_mix_add_i32_half	ok	
+h_mix_add_trunc_half	ok	
+h_mix_mul_bool_float	ok	
+h_mix_mul_bool_bool	ok	
+h_mix_mul_bool_lit	ok	
+h_mix_mul_mat_shape	ok	
+h_mix_mul_mat_shape_cross	err	cannot convert from 'float3x2' to 'float2x3'
+h_mix_mul_mat_vec	err	cannot convert from 'float3' to 'float3x3'
+h_mix_mul_i32_half	ok	
+h_mix_mul_trunc_half	ok	
+h_mix_mod_bool_float	ok	
+h_mix_mod_bool_bool	ok	
+h_mix_mod_bool_lit	ok	
+h_mix_mod_mat_shape	ok	
+h_mix_mod_mat_shape_cross	err	cannot convert from 'float3x2' to 'float2x3'
+h_mix_mod_mat_vec	err	cannot convert from 'float3' to 'float3x3'
+h_mix_mod_i32_half	ok	
+h_mix_mod_trunc_half	ok	
+h_mix_lt_bool_float	ok	
+h_mix_lt_bool_bool	ok	
+h_mix_lt_bool_lit	ok	
+h_mix_lt_mat_shape	ok	
+h_mix_lt_mat_shape_cross	err	cannot convert from 'float3x2' to 'float2x3'
+h_mix_lt_mat_vec	err	cannot convert from 'float3' to 'float3x3'
+h_mix_lt_i32_half	ok	
+h_mix_lt_trunc_half	ok	
+h_mix_eq_bool_float	ok	
+h_mix_eq_bool_lit	ok	
+h_mix_eq_mat_shape	ok	
+h_mix_eq_mat_shape_cross	err	cannot convert from 'float3x2' to 'float2x3'
+h_mix_eq_mat_vec	err	cannot convert from 'float3' to 'float3x3'
+h_mix_eq_i32_half	ok	
+h_mix_eq_trunc_half	ok	
+h_mix_add_assign_bool	ok	
+h_mix_add_assign_widen	err	cannot convert from 'float2' to 'float3'
+h_mix_add_assign_trunc	ok	
+h_mix_add_assign_mat_shape	ok	
+h_mix_mul_assign_bool	ok	
+h_mix_mul_assign_widen	err	cannot convert from 'float2' to 'float3'
+h_mix_mul_assign_trunc	ok	
+h_mix_mul_assign_mat_shape	ok	
+h_mix_dot_trunc	ok	
+h_mix_dot_trunc_first	ok	
+h_mix_dot_bool	ok	
+h_mix_dot_int	ok	
+h_mix_dot_half	ok	
+h_mix_dot_half_trunc	ok	
+h_mix_dot_scalar	ok	
+h_mix_dot_half_lit	ok	
+h_mix_max_trunc	ok	
+h_mix_max_trunc_first	ok	
+h_mix_max_bool	ok	
+h_mix_max_int	ok	
+h_mix_max_half	ok	
+h_mix_max_half_trunc	ok	
+h_mix_max_scalar	ok	
+h_mix_max_half_lit	ok	
+h_mix_pow_trunc	ok	
+h_mix_pow_trunc_first	ok	
+h_mix_pow_bool	ok	
+h_mix_pow_int	ok	
+h_mix_pow_half	ok	
+h_mix_pow_half_trunc	ok	
+h_mix_pow_scalar	ok	
+h_mix_pow_half_lit	ok	
+h_mix_fmod_trunc	ok	
+h_mix_fmod_trunc_first	ok	
+h_mix_fmod_bool	ok	
+h_mix_fmod_int	ok	
+h_mix_fmod_half	ok	
+h_mix_fmod_half_trunc	ok	
+h_mix_fmod_scalar	ok	
+h_mix_fmod_half_lit	ok	
+h_mix_step_trunc	ok	
+h_mix_step_trunc_first	ok	
+h_mix_step_bool	ok	
+h_mix_step_int	ok	
+h_mix_step_half	ok	
+h_mix_step_half_trunc	ok	
+h_mix_step_scalar	ok	
+h_mix_step_half_lit	ok	
+h_mix_atan2_trunc	ok	
+h_mix_atan2_trunc_first	ok	
+h_mix_atan2_bool	ok	
+h_mix_atan2_int	ok	
+h_mix_atan2_half	ok	
+h_mix_atan2_half_trunc	ok	
+h_mix_atan2_scalar	ok	
+h_mix_atan2_half_lit	ok	
+h_mix_distance_trunc	ok	
+h_mix_distance_trunc_first	ok	
+h_mix_distance_bool	ok	
+h_mix_distance_int	ok	
+h_mix_distance_half	ok	
+h_mix_distance_half_trunc	ok	
+h_mix_distance_scalar	ok	
+h_mix_distance_half_lit	ok	
+h_mix_reflect_trunc	ok	
+h_mix_reflect_trunc_first	ok	
+h_mix_reflect_bool	ok	
+h_mix_reflect_int	ok	
+h_mix_reflect_half	ok	
+h_mix_reflect_half_trunc	ok	
+h_mix_reflect_scalar	ok	
+h_mix_reflect_half_lit	ok	
+h_mix_cross_trunc	ok	
+h_mix_cross_trunc_first	ok	
+h_mix_cross_bool	ok	
+h_mix_cross_int	ok	
+h_mix_cross_half	ok	
+h_mix_cross_half_trunc	ok	
+h_mix_cross_scalar	ok	
+h_mix_cross_half_lit	ok	
+h_mix_lerp_trunc	ok	
+h_mix_lerp_trunc_first	ok	
+h_mix_lerp_bool	ok	
+h_mix_lerp_int	ok	
+h_mix_lerp_half	ok	
+h_mix_lerp_half_lit	ok	
+h_mix_lerp_scalar	ok	
+h_mix_clamp_trunc	ok	
+h_mix_clamp_trunc_first	ok	
+h_mix_clamp_bool	ok	
+h_mix_clamp_int	ok	
+h_mix_clamp_half	ok	
+h_mix_clamp_half_lit	ok	
+h_mix_clamp_scalar	ok	
+h_mix_smoothstep_trunc	ok	
+h_mix_smoothstep_trunc_first	ok	
+h_mix_smoothstep_bool	ok	
+h_mix_smoothstep_int	ok	
+h_mix_smoothstep_half	ok	
+h_mix_smoothstep_half_lit	ok	
+h_mix_smoothstep_scalar	ok	
+h_mix_mad_trunc	ok	
+h_mix_mad_trunc_first	ok	
+h_mix_mad_bool	ok	
+h_mix_mad_int	ok	
+h_mix_mad_half	ok	
+h_mix_mad_half_lit	ok	
+h_mix_mad_scalar	ok	
+h_mix_abs_bool	ok	
+h_mix_abs_trunc_result	ok	
+h_mix_sqrt_bool	ok	
+h_mix_sqrt_trunc_result	ok	
+h_mix_floor_bool	ok	
+h_mix_floor_trunc_result	ok	
+h_mix_sign_bool	ok	
+h_mix_sign_trunc_result	ok	
+h_mix_saturate_bool	ok	
+h_mix_saturate_trunc_result	ok	
+h_mix_s_max_half_lit	ok	
+h_mix_s_max_lit_half	ok	
+h_mix_s_max_half_int	ok	
+h_mix_s_max_half_float	ok	
+h_mix_s_max_half_comp_lit	ok	
+h_mix_s_max_comp_half	ok	
+h_mix_s_max_int_var	ok	
+h_mix_s_max_half_int_var	ok	
+h_mix_s_pow_half_lit	ok	
+h_mix_s_pow_lit_half	ok	
+h_mix_s_pow_half_int	ok	
+h_mix_s_pow_half_float	ok	
+h_mix_s_pow_half_comp_lit	ok	
+h_mix_s_pow_comp_half	ok	
+h_mix_s_pow_int_var	ok	
+h_mix_s_pow_half_int_var	ok	
+h_mix_s_atan2_half_lit	ok	
+h_mix_s_atan2_lit_half	ok	
+h_mix_s_atan2_half_int	ok	
+h_mix_s_atan2_half_float	ok	
+h_mix_s_atan2_half_comp_lit	ok	
+h_mix_s_atan2_comp_half	ok	
+h_mix_s_atan2_int_var	ok	
+h_mix_s_atan2_half_int_var	ok	
+h_mix_s_step_half_lit	ok	
+h_mix_s_step_lit_half	ok	
+h_mix_s_step_half_int	ok	
+h_mix_s_step_half_float	ok	
+h_mix_s_step_half_comp_lit	ok	
+h_mix_s_step_comp_half	ok	
+h_mix_s_step_int_var	ok	
+h_mix_s_step_half_int_var	ok	
+h_mix_s_clamp_half_lits	ok	
+h_mix_s_clamp_half_comp_lits	ok	
+h_mix_s_clamp_half_float	ok	
+h_mix_s_lerp_half_lits	ok	
+h_mix_s_lerp_half_comp_lits	ok	
+h_mix_s_lerp_half_float	ok	
+h_mix_s_smoothstep_half_lits	ok	
+h_mix_s_smoothstep_half_comp_lits	ok	
+h_mix_s_smoothstep_half_float	ok	
+h_mix_max_mat_shape	ok	
+h_mix_lerp_mat_scalar	ok	
+h_mix_max_mat_scalar	ok	
+h_mix_transpose_trunc	ok	
+h_mix_determinant_nonsquare	ok	
+h_mix_mul_bool_vec	ok	
+h_mix_mul_int_vec	ok	
+h_mix_mul_half_vec	ok	
+h_mix_mul_mat4_mat3	ok	
+h_mix_bool_swz_read	ok	
+h_mix_bool_swz_yx	ok	
+h_mix_bool_swz_splat	ok	
+h_mix_bool_swz_write	ok	
+h_mix_bool_swz_write_num	ok	
+h_mix_bool_swz_dup_write	err	vector is not assignable (contains duplicate components)
+h_mix_bool_swz_out	err	vector swizzle 'xw' is out of bounds
+h_mix_swz_trunc_init	ok	
+h_mix_swz_widen_init	err	cannot initialize a variable of type 'vector<float, 3>' with an lvalue of type 'vector<float, 2>'
+h_mix_swz_write_trunc	ok	
+h_mix_swz_write_scalar	ok	
+h_mix_swz_write_bool	ok	
+h_mix_scalar_from_vec	ok	
+h_mix_scalar_from_swz	ok	
+h_mix_scalar_from_mat	ok	
+h_mix_scalar_from_bool_vec	ok	
+h_mix_scalar_assign_vec	ok	
+h_mix_int_from_vec	ok	
+h_mix_mat_widen	err	cannot initialize a variable of type 'matrix<float, 4, 4>' with an lvalue of type 'matrix<float, 3, 3>'
+h_mix_mat_cross_trunc	ok	
+h_mix_mat_cross_shape	err	cannot initialize a variable of type 'matrix<float, 3, 2>' with an lvalue of type 'matrix<float, 2, 3>'
+h_mix_mat_from_half_vec	ok	
+h_mix_mat_from_bool	ok	
+h_mix_mat_int_trunc	ok	
+h_mix_ctor_bool_mixed	ok	
+h_mix_bool_ctor_nums	ok	
+h_mix_bool_ctor_vec_num	ok	
+h_mix_bool_from_int	ok	
+h_mix_bool_from_half	ok	
+h_mix_half_from_bool	ok	
+h_mix_half_from_int	ok	
+h_mix_half_from_double	ok	
+h_mix_int_from_half	ok	
+h_mix_bool_splat_num	ok	
+h_mix_bool_widen	err	cannot initialize a variable of type 'vector<bool, 4>' with an lvalue of type 'vector<bool, 3>'
+h_mix_not_float	ok	
+h_mix_not_mat	ok	
+h_mix_neg_bool	ok	
+h_mix_and_bool	ok	
+h_mix_or_bool	ok	
+h_mix_xor_bool	ok	
+h_mix_and_int_bool	ok	
+h_mix_shift_bool	ok	
+h_mix_and_float	err	int or unsigned int type required
+h_mix_tilde_bool	ok	
+h_mix_select_num_cond	ok	
+h_mix_select_mixed	ok	
+h_mix_select_trunc	ok	
+h_mix_select_scalar	ok	
+h_mix_any_trunc	ok	
+h_mix_all_num	ok	
+h_mix_bmat_from_mat	ok	
+h_mix_mat_from_bmat	ok	
+h_mix_bmat_trunc	ok	
+h_mix_mat_from_bmat_trunc	ok	
+h_mix_bmat_add	ok	
+h_mix_bmat_bmat_add	ok	
+h_mix_bmat_scale	ok	
+h_mix_bmat_and	ok	
+h_mix_bmat_eq_num	ok	
+h_mix_bmat_max	ok	
+h_mix_bmat_mul_vec	ok	
+h_mix_bmat_mul_mat	ok	
+h_mix_bmat_transpose	ok	
+h_mix_bmat_neg	ok	
+h_mix_bmat_abs	ok	
+h_mix_bmat_sqrt	ok	
+h_mix_bmat_det	ok	
+h_mix_bmat_assign_add	ok	
+h_mix_bmat_add_assign_num	err	operator cannot be used with a bool lvalue
+h_mix_bmat_select	ok	
+h_mix_mat_select_num	ok	
+h_mix_int_vec_bool	ok	
+h_mix_vec_bool	ok	
+h_mix_bool_vec_bool	ok	
+h_mix_vec_bool_lt	ok	
+h_mix_vec_assign_bool	ok	
+h_mix_shift_float	err	int or unsigned int type required
+h_mix_or_float_lit	err	int or unsigned int type required
+h_mix_bool_assign_num	err	operator cannot be used with a bool lvalue
+h_mix_bool_assign_and	ok	
+h_mix_bool_assign_or	ok	
+h_mix_bool_inc	err	operator cannot be used with a bool lvalue
+h_mix_mat_mod_shape	ok	
+h_mix_tilde_float	err	int or unsigned int type required
+h_mix_not_half	ok	
+h_mix_not_swz	ok	
+h_mix_bool_swz_add	ok	
+h_mix_bool_swz_eq	ok	
+h_mix_bool_ternary_swz	ok	
+h_mix_bool_swz_index	ok	
+h_mix_select_trunc_cond	ok	
+h_mix_select_bools	ok	
+h_mix_select_half_lit	ok	
+h_mix_select_wide_cond	ok	
+h_mix_mul_mat_trunc	ok	
+h_mix_mul_vec_bool	ok	
+h_mix_lt_chain	ok	
+h_mix_bool_lt	ok	
+h_mix_length_bool	ok	
+h_mix_length_bool_swz	ok	
+h_mix_normalize_bool	ok	
+h_mix_normalize_bool_swz	ok	
+h_mix_exp_bool	ok	
+h_mix_exp_bool_swz	ok	
+h_mix_frac_bool	ok	
+h_mix_frac_bool_swz	ok	
+h_mix_rcp_bool	ok	
+h_mix_rcp_bool_swz	ok	
+h_mix_ceil_bool	ok	
+h_mix_ceil_bool_swz	ok	
+h_mix_round_bool	ok	
+h_mix_round_bool_swz	ok	
+h_mix_sin_bool	ok	
+h_mix_sin_bool_swz	ok	
+h_mix_isnan_bool	ok	
+h_mix_isnan_bool_swz	ok	
+h_mix_countbits_bool	ok	
+h_mix_countbits_bool_swz	ok	
+h_mix_any_bool	ok	
+h_mix_any_bool_swz	ok	
+h_mix_all_bool	ok	
+h_mix_all_bool_swz	ok	
+h_mix_degrees_bool	ok	
+h_mix_degrees_bool_swz	ok	
+h_mix_refract_trunc	ok	
+h_mix_refract_vec_eta	err	no matching function for call to 'refract'
+h_mix_refract_scalar	ok	
+h_mix_faceforward_trunc	ok	
+h_mix_ldexp_int	ok	
+h_mix_ldexp_scalar	ok	
+h_mix_sincos_trunc	ok	
+h_mix_modf_int	ok	
+h_mix_dst_trunc	ok	
+h_mix_fma_float	err	no matching function for call to 'fma'
+h_mix_cross_vec4	ok	
+h_mix_cross_vec2	err	no matching function for call to 'cross'
+h_mix_cross_vec2_vec3	err	no matching function for call to 'cross'
+h_mix_dot_mat	err	no matching function for call to 'dot'
+h_mix_dot_mat_vec	err	no matching function for call to 'dot'
+h_mix_length_mat	err	no matching function for call to 'length'
+h_mix_max_mat_vec	err	no matching function for call to 'max'
+h_mix_max_mat_scalar_first	ok	
+h_mix_clamp_mat_bool	ok	
+h_mix_step_mat_scalar	ok	
+h_mix_lerp_scalar_first	ok	
+h_mix_lerp_mat_cross	ok	
+h_mix_asfloat_bool	err	no matching function for call to 'asfloat'
+h_mix_firstbithigh_bool	ok	
+h_mix_max_bools	ok	
+h_mix_min_int_uint_half	ok	
+h_mix_isnan_int	ok	
+h_mix_isinf_int	ok	
+h_mix_isfinite_int	ok	
+h_mix_isnan_mat_bool	ok	
+h_mix_cross_int4	ok	
+h_mix_sincos_bool	ok	
+h_mix_max_mat_half	ok	
+h_mix_add_mat_bool	ok	
+h_mix_dot_bools	ok	
+h_mix_mat_mul_bool_scalar	ok	
+h_mix_bool_mat_int_eq	ok	
 g_ctor_scalars	ok	
 g_ctor_int_args	ok	
 g_ctor_vec_scalar	ok	
@@ -954,3 +1323,251 @@ g_vec_ctor_scalar_mat	ok
 g_vec_ctor_vec_mat	ok	
 g_vec_ctor_mat_scalar	err	g_vec_ctor_mat_scalar.comp:4: 'constructor' : too many arguments
 g_mat_ctor_mat_list	err	g_mat_ctor_mat_list.comp:4: 'constructor' : matrix constructed from matrix can only have one argument
+g_mix_add_bool_float	err	g_mix_add_bool_float.comp:4: '+' : wrong operand types: no operation '+' exists that takes a left-hand operand of type '
+g_mix_add_bool_bool	err	g_mix_add_bool_bool.comp:4: '+' : wrong operand types: no operation '+' exists that takes a left-hand operand of type ' 
+g_mix_add_trunc	err	g_mix_add_trunc.comp:4: '+' : wrong operand types: no operation '+' exists that takes a left-hand operand of type ' in h
+g_mix_add_i32_half	err	g_mix_add_i32_half.comp:4: '+' : wrong operand types: no operation '+' exists that takes a left-hand operand of type ' i
+g_mix_add_u32_half	err	g_mix_add_u32_half.comp:4: '+' : wrong operand types: no operation '+' exists that takes a left-hand operand of type ' i
+g_mix_add_u16_half	ok	
+g_mix_add_half_i16	ok	
+g_mix_add_half_lit	ok	
+g_mix_add_half_int	err	g_mix_add_half_int.comp:4: '+' : wrong operand types: no operation '+' exists that takes a left-hand operand of type ' i
+g_mix_add_half_scalar	ok	
+g_mix_add_half_double	ok	
+g_mix_add_i64_half	err	g_mix_add_i64_half.comp:4: '+' : wrong operand types: no operation '+' exists that takes a left-hand operand of type ' i
+g_mix_add_mat_shape	err	g_mix_add_mat_shape.comp:4: '+' : wrong operand types: no operation '+' exists that takes a left-hand operand of type ' 
+g_mix_add_assign_half	ok	
+g_mix_add_assign_to_half	err	g_mix_add_assign_to_half.comp:4: 'assign' : cannot convert from ' in highp 3-component vector of float' to ' temp 3-comp
+g_mix_add_assign_i16_to_half	ok	
+g_mix_mul_bool_float	err	g_mix_mul_bool_float.comp:4: '*' : wrong operand types: no operation '*' exists that takes a left-hand operand of type '
+g_mix_mul_bool_bool	err	g_mix_mul_bool_bool.comp:4: '*' : wrong operand types: no operation '*' exists that takes a left-hand operand of type ' 
+g_mix_mul_trunc	err	g_mix_mul_trunc.comp:4: '*' : wrong operand types: no operation '*' exists that takes a left-hand operand of type ' in h
+g_mix_mul_i32_half	err	g_mix_mul_i32_half.comp:4: '*' : wrong operand types: no operation '*' exists that takes a left-hand operand of type ' i
+g_mix_mul_u32_half	err	g_mix_mul_u32_half.comp:4: '*' : wrong operand types: no operation '*' exists that takes a left-hand operand of type ' i
+g_mix_mul_u16_half	ok	
+g_mix_mul_half_i16	ok	
+g_mix_mul_half_lit	ok	
+g_mix_mul_half_int	err	g_mix_mul_half_int.comp:4: '*' : wrong operand types: no operation '*' exists that takes a left-hand operand of type ' i
+g_mix_mul_half_scalar	ok	
+g_mix_mul_half_double	ok	
+g_mix_mul_i64_half	err	g_mix_mul_i64_half.comp:4: '*' : wrong operand types: no operation '*' exists that takes a left-hand operand of type ' i
+g_mix_mul_mat_shape	err	g_mix_mul_mat_shape.comp:4: '*' : wrong operand types: no operation '*' exists that takes a left-hand operand of type ' 
+g_mix_mul_assign_half	ok	
+g_mix_mul_assign_to_half	err	g_mix_mul_assign_to_half.comp:4: 'assign' : cannot convert from ' in highp 3-component vector of float' to ' temp 3-comp
+g_mix_mul_assign_i16_to_half	ok	
+g_mix_dot_trunc	err	g_mix_dot_trunc.comp:4: 'dot' : no matching overloaded function found
+g_mix_dot_bool	err	g_mix_dot_bool.comp:4: 'dot' : no matching overloaded function found
+g_mix_dot_int	ok	
+g_mix_dot_half	err	g_mix_dot_half.comp:4: 'dot' : ambiguous best function under implicit type conversion
+g_mix_dot_half_first	err	g_mix_dot_half_first.comp:4: 'dot' : ambiguous best function under implicit type conversion
+g_mix_dot_scalar	err	g_mix_dot_scalar.comp:4: 'dot' : no matching overloaded function found
+g_mix_dot_half_lit	err	g_mix_dot_half_lit.comp:4: 'dot' : no matching overloaded function found
+g_mix_dot_half_scalar	err	g_mix_dot_half_scalar.comp:4: 'dot' : no matching overloaded function found
+g_mix_dot_half_i16	ok	
+g_mix_max_trunc	err	g_mix_max_trunc.comp:4: 'max' : no matching overloaded function found
+g_mix_max_bool	err	g_mix_max_bool.comp:4: 'max' : no matching overloaded function found
+g_mix_max_int	ok	
+g_mix_max_half	err	g_mix_max_half.comp:4: 'max' : ambiguous best function under implicit type conversion
+g_mix_max_half_first	err	g_mix_max_half_first.comp:4: 'max' : ambiguous best function under implicit type conversion
+g_mix_max_scalar	ok	
+g_mix_max_half_lit	err	g_mix_max_half_lit.comp:4: 'max' : ambiguous best function under implicit type conversion
+g_mix_max_half_scalar	err	g_mix_max_half_scalar.comp:4: 'max' : ambiguous best function under implicit type conversion
+g_mix_max_half_i16	ok	
+g_mix_pow_trunc	err	g_mix_pow_trunc.comp:4: 'pow' : no matching overloaded function found
+g_mix_pow_bool	err	g_mix_pow_bool.comp:4: 'pow' : no matching overloaded function found
+g_mix_pow_int	ok	
+g_mix_pow_half	ok	
+g_mix_pow_half_first	ok	
+g_mix_pow_scalar	err	g_mix_pow_scalar.comp:4: 'pow' : no matching overloaded function found
+g_mix_pow_half_lit	err	g_mix_pow_half_lit.comp:4: 'pow' : no matching overloaded function found
+g_mix_pow_half_scalar	err	g_mix_pow_half_scalar.comp:4: 'pow' : no matching overloaded function found
+g_mix_pow_half_i16	ok	
+g_mix_mod_trunc	err	g_mix_mod_trunc.comp:4: 'mod' : no matching overloaded function found
+g_mix_mod_bool	err	g_mix_mod_bool.comp:4: 'mod' : no matching overloaded function found
+g_mix_mod_int	ok	
+g_mix_mod_half	err	g_mix_mod_half.comp:4: 'mod' : ambiguous best function under implicit type conversion
+g_mix_mod_half_first	err	g_mix_mod_half_first.comp:4: 'mod' : ambiguous best function under implicit type conversion
+g_mix_mod_scalar	ok	
+g_mix_mod_half_lit	err	g_mix_mod_half_lit.comp:4: 'mod' : ambiguous best function under implicit type conversion
+g_mix_mod_half_scalar	err	g_mix_mod_half_scalar.comp:4: 'mod' : ambiguous best function under implicit type conversion
+g_mix_mod_half_i16	ok	
+g_mix_step_trunc	err	g_mix_step_trunc.comp:4: 'step' : no matching overloaded function found
+g_mix_step_bool	err	g_mix_step_bool.comp:4: 'step' : no matching overloaded function found
+g_mix_step_int	ok	
+g_mix_step_half	err	g_mix_step_half.comp:4: 'step' : ambiguous best function under implicit type conversion
+g_mix_step_half_first	err	g_mix_step_half_first.comp:4: 'step' : ambiguous best function under implicit type conversion
+g_mix_step_scalar	err	g_mix_step_scalar.comp:4: 'step' : no matching overloaded function found
+g_mix_step_half_lit	err	g_mix_step_half_lit.comp:4: 'step' : no matching overloaded function found
+g_mix_step_half_scalar	err	g_mix_step_half_scalar.comp:4: 'step' : no matching overloaded function found
+g_mix_step_half_i16	ok	
+g_mix_atan_trunc	err	g_mix_atan_trunc.comp:4: 'atan' : no matching overloaded function found
+g_mix_atan_bool	err	g_mix_atan_bool.comp:4: 'atan' : no matching overloaded function found
+g_mix_atan_int	ok	
+g_mix_atan_half	ok	
+g_mix_atan_half_first	ok	
+g_mix_atan_scalar	err	g_mix_atan_scalar.comp:4: 'atan' : no matching overloaded function found
+g_mix_atan_half_lit	err	g_mix_atan_half_lit.comp:4: 'atan' : no matching overloaded function found
+g_mix_atan_half_scalar	err	g_mix_atan_half_scalar.comp:4: 'atan' : no matching overloaded function found
+g_mix_atan_half_i16	ok	
+g_mix_distance_trunc	err	g_mix_distance_trunc.comp:4: 'distance' : no matching overloaded function found
+g_mix_distance_bool	err	g_mix_distance_bool.comp:4: 'distance' : no matching overloaded function found
+g_mix_distance_int	ok	
+g_mix_distance_half	err	g_mix_distance_half.comp:4: 'distance' : ambiguous best function under implicit type conversion
+g_mix_distance_half_first	err	g_mix_distance_half_first.comp:4: 'distance' : ambiguous best function under implicit type conversion
+g_mix_distance_scalar	err	g_mix_distance_scalar.comp:4: 'distance' : no matching overloaded function found
+g_mix_distance_half_lit	err	g_mix_distance_half_lit.comp:4: 'distance' : no matching overloaded function found
+g_mix_distance_half_scalar	err	g_mix_distance_half_scalar.comp:4: 'distance' : no matching overloaded function found
+g_mix_distance_half_i16	ok	
+g_mix_reflect_trunc	err	g_mix_reflect_trunc.comp:4: 'reflect' : no matching overloaded function found
+g_mix_reflect_bool	err	g_mix_reflect_bool.comp:4: 'reflect' : no matching overloaded function found
+g_mix_reflect_int	ok	
+g_mix_reflect_half	err	g_mix_reflect_half.comp:4: 'reflect' : ambiguous best function under implicit type conversion
+g_mix_reflect_half_first	err	g_mix_reflect_half_first.comp:4: 'reflect' : ambiguous best function under implicit type conversion
+g_mix_reflect_scalar	err	g_mix_reflect_scalar.comp:4: 'reflect' : no matching overloaded function found
+g_mix_reflect_half_lit	err	g_mix_reflect_half_lit.comp:4: 'reflect' : no matching overloaded function found
+g_mix_reflect_half_scalar	err	g_mix_reflect_half_scalar.comp:4: 'reflect' : no matching overloaded function found
+g_mix_reflect_half_i16	ok	
+g_mix_cross_trunc	err	g_mix_cross_trunc.comp:4: 'cross' : no matching overloaded function found
+g_mix_cross_bool	err	g_mix_cross_bool.comp:4: 'cross' : no matching overloaded function found
+g_mix_cross_int	ok	
+g_mix_cross_half	err	g_mix_cross_half.comp:4: 'cross' : ambiguous best function under implicit type conversion
+g_mix_cross_half_first	err	g_mix_cross_half_first.comp:4: 'cross' : ambiguous best function under implicit type conversion
+g_mix_cross_scalar	err	g_mix_cross_scalar.comp:4: 'cross' : no matching overloaded function found
+g_mix_cross_half_lit	err	g_mix_cross_half_lit.comp:4: 'cross' : no matching overloaded function found
+g_mix_cross_half_scalar	err	g_mix_cross_half_scalar.comp:4: 'cross' : no matching overloaded function found
+g_mix_cross_half_i16	ok	
+g_mix_mix_trunc	err	g_mix_mix_trunc.comp:4: 'mix' : no matching overloaded function found
+g_mix_mix_int	ok	
+g_mix_mix_half	err	g_mix_mix_half.comp:4: 'mix' : ambiguous best function under implicit type conversion
+g_mix_mix_half_lit	err	g_mix_mix_half_lit.comp:4: 'mix' : ambiguous best function under implicit type conversion
+g_mix_mix_half_scalar	err	g_mix_mix_half_scalar.comp:4: 'mix' : ambiguous best function under implicit type conversion
+g_mix_mix_half_all	ok	
+g_mix_clamp_trunc	err	g_mix_clamp_trunc.comp:4: 'clamp' : no matching overloaded function found
+g_mix_clamp_int	ok	
+g_mix_clamp_half	err	g_mix_clamp_half.comp:4: 'clamp' : ambiguous best function under implicit type conversion
+g_mix_clamp_half_lit	err	g_mix_clamp_half_lit.comp:4: 'clamp' : no matching overloaded function found
+g_mix_clamp_half_scalar	err	g_mix_clamp_half_scalar.comp:4: 'clamp' : no matching overloaded function found
+g_mix_clamp_half_all	err	g_mix_clamp_half_all.comp:4: 'clamp' : no matching overloaded function found
+g_mix_smoothstep_trunc	err	g_mix_smoothstep_trunc.comp:4: 'smoothstep' : no matching overloaded function found
+g_mix_smoothstep_int	ok	
+g_mix_smoothstep_half	err	g_mix_smoothstep_half.comp:4: 'smoothstep' : ambiguous best function under implicit type conversion
+g_mix_smoothstep_half_lit	err	g_mix_smoothstep_half_lit.comp:4: 'smoothstep' : no matching overloaded function found
+g_mix_smoothstep_half_scalar	err	g_mix_smoothstep_half_scalar.comp:4: 'smoothstep' : no matching overloaded function found
+g_mix_smoothstep_half_all	err	g_mix_smoothstep_half_all.comp:4: 'smoothstep' : no matching overloaded function found
+g_mix_fma_trunc	err	g_mix_fma_trunc.comp:4: 'fma' : no matching overloaded function found
+g_mix_fma_int	ok	
+g_mix_fma_half	err	g_mix_fma_half.comp:4: 'fma' : ambiguous best function under implicit type conversion
+g_mix_fma_half_lit	err	g_mix_fma_half_lit.comp:4: 'fma' : no matching overloaded function found
+g_mix_fma_half_scalar	err	g_mix_fma_half_scalar.comp:4: 'fma' : no matching overloaded function found
+g_mix_fma_half_all	err	g_mix_fma_half_all.comp:4: 'fma' : no matching overloaded function found
+g_mix_s_max_half_lit	err	g_mix_s_max_half_lit.comp:4: 'max' : ambiguous best function under implicit type conversion
+g_mix_s_max_lit_half	err	g_mix_s_max_lit_half.comp:4: 'max' : ambiguous best function under implicit type conversion
+g_mix_s_max_half_int	err	g_mix_s_max_half_int.comp:4: '=' : cannot convert from ' global double' to ' temp highp float'
+g_mix_s_max_half_float	err	g_mix_s_max_half_float.comp:4: 'max' : ambiguous best function under implicit type conversion
+g_mix_s_max_half_comp_lit	err	g_mix_s_max_half_comp_lit.comp:4: 'max' : ambiguous best function under implicit type conversion
+g_mix_s_max_comp_half	err	g_mix_s_max_comp_half.comp:4: 'max' : ambiguous best function under implicit type conversion
+g_mix_s_max_int_var	ok	
+g_mix_s_max_half_int_var	err	g_mix_s_max_half_int_var.comp:4: '=' : cannot convert from ' global double' to ' temp highp float'
+g_mix_s_pow_half_lit	ok	
+g_mix_s_pow_lit_half	ok	
+g_mix_s_pow_half_int	ok	
+g_mix_s_pow_half_float	ok	
+g_mix_s_pow_half_comp_lit	ok	
+g_mix_s_pow_comp_half	ok	
+g_mix_s_pow_int_var	ok	
+g_mix_s_pow_half_int_var	ok	
+g_mix_s_atan_half_lit	ok	
+g_mix_s_atan_lit_half	ok	
+g_mix_s_atan_half_int	ok	
+g_mix_s_atan_half_float	ok	
+g_mix_s_atan_half_comp_lit	ok	
+g_mix_s_atan_comp_half	ok	
+g_mix_s_atan_int_var	ok	
+g_mix_s_atan_half_int_var	ok	
+g_mix_s_step_half_lit	err	g_mix_s_step_half_lit.comp:4: 'step' : ambiguous best function under implicit type conversion
+g_mix_s_step_lit_half	err	g_mix_s_step_lit_half.comp:4: 'step' : ambiguous best function under implicit type conversion
+g_mix_s_step_half_int	err	g_mix_s_step_half_int.comp:4: '=' : cannot convert from ' global double' to ' temp highp float'
+g_mix_s_step_half_float	err	g_mix_s_step_half_float.comp:4: 'step' : ambiguous best function under implicit type conversion
+g_mix_s_step_half_comp_lit	err	g_mix_s_step_half_comp_lit.comp:4: 'step' : ambiguous best function under implicit type conversion
+g_mix_s_step_comp_half	err	g_mix_s_step_comp_half.comp:4: 'step' : ambiguous best function under implicit type conversion
+g_mix_s_step_int_var	ok	
+g_mix_s_step_half_int_var	err	g_mix_s_step_half_int_var.comp:4: '=' : cannot convert from ' global double' to ' temp highp float'
+g_mix_mat_half_vec	ok	
+g_mix_half_mat_vec	ok	
+g_mix_mat_int_vec	ok	
+g_mix_mat_half_mat	ok	
+g_mix_mat_from_half	ok	
+g_mix_half_from_mat	err	g_mix_half_from_mat.comp:4: '=' : cannot convert from ' in highp 3X3 matrix of float' to ' temp 3X3 matrix of float16_t'
+g_mix_mat_half_scalar	ok	
+g_mix_mat_int_scalar	ok	
+g_mix_bool_swz_read	ok	
+g_mix_bool_swz_yx	ok	
+g_mix_bool_swz_splat	ok	
+g_mix_bool_swz_write	ok	
+g_mix_bool_swz_write_num	err	g_mix_bool_swz_write_num.comp:4: 'assign' : cannot convert from ' in highp 2-component vector of float' to ' temp 2-comp
+g_mix_bool_swz_dup_write	err	g_mix_bool_swz_dup_write.comp:4: 'assign' : l-value of swizzle cannot have duplicate components
+g_mix_bool_swz_stpq	ok	
+g_mix_bool_swz_out	err	g_mix_bool_swz_out.comp:4: 'xw' : vector swizzle selection out of range
+g_mix_swz_trunc_init	err	g_mix_swz_trunc_init.comp:4: '=' : cannot convert from ' temp highp 3-component vector of float' to ' temp highp 2-compo
+g_mix_swz_write_half	ok	
+g_mix_swz_write_int	ok	
+g_mix_scalar_from_vec	err	g_mix_scalar_from_vec.comp:4: '=' : cannot convert from ' in highp 3-component vector of float' to ' temp highp float'
+g_mix_scalar_ctor_vec	ok	
+g_mix_int_ctor_vec	ok	
+g_mix_bool_ctor_nums	ok	
+g_mix_bool_ctor_vec_num	ok	
+g_mix_bool_ctor_wider	ok	
+g_mix_ctor_bool_mixed	ok	
+g_mix_half_from_int	err	g_mix_half_from_int.comp:4: '=' : cannot convert from ' in highp 3-component vector of int' to ' temp 3-component vector
+g_mix_half_from_i16	ok	
+g_mix_half_from_u16	ok	
+g_mix_double_from_half	ok	
+g_mix_bool_from_int	err	g_mix_bool_from_int.comp:4: '=' : cannot convert from ' in highp 3-component vector of int' to ' temp 3-component vector
+g_mix_bvec_from_wider	ok	
+g_mix_bvec_list_cut	ok	
+g_mix_bvec_list_extra	err	g_mix_bvec_list_extra.comp:4: 'constructor' : too many arguments
+g_mix_ivec_from_bvec	ok	
+g_mix_vec_from_bswz	ok	
+g_mix_vec_from_bvec_cut	ok	
+g_mix_scalar_from_bvec	ok	
+g_mix_bool_from_vec	ok	
+g_mix_bool_from_bvec	ok	
+g_mix_scalar_from_mat	ok	
+g_mix_mat_from_bools	ok	
+g_mix_bvec_from_mat	ok	
+g_mix_bswz_eq	ok	
+g_mix_bswz_any	ok	
+g_mix_bswz_mix	ok	
+g_mix_bswz_index	ok	
+g_mix_bswz_assign_num	err	g_mix_bswz_assign_num.comp:4: 'assign' : cannot convert from ' temp highp 2-component vector of float' to ' temp 2-compo
+g_mix_bvec_not_op	err	g_mix_bvec_not_op.comp:4: '!' : wrong operand type no operation '!' exists that takes an operand of type in 3-component 
+g_mix_bvec_lt	err	g_mix_bvec_lt.comp:4: 'lessThan' : no matching overloaded function found
+g_mix_bvec_equal	ok	
+g_mix_bvec_notequal	ok	
+g_mix_abs_bvec	err	g_mix_abs_bvec.comp:4: 'abs' : no matching overloaded function found
+g_mix_bvec_and	err	g_mix_bvec_and.comp:4: '&' : wrong operand types: no operation '&' exists that takes a left-hand operand of type ' in 3-
+g_mix_lt_half	err	g_mix_lt_half.comp:4: 'lessThan' : ambiguous best function under implicit type conversion
+g_mix_equal_half_int	ok	
+g_mix_eq_half	ok	
+g_mix_refract_half	err	g_mix_refract_half.comp:4: 'refract' : ambiguous best function under implicit type conversion
+g_mix_refract_half_eta	err	g_mix_refract_half_eta.comp:4: 'refract' : ambiguous best function under implicit type conversion
+g_mix_faceforward_half	err	g_mix_faceforward_half.comp:4: 'faceforward' : ambiguous best function under implicit type conversion
+g_mix_min_half	err	g_mix_min_half.comp:4: 'min' : ambiguous best function under implicit type conversion
+g_mix_min_half_scalar	err	g_mix_min_half_scalar.comp:4: 'min' : ambiguous best function under implicit type conversion
+g_mix_mix_half_all_int	err	g_mix_mix_half_all_int.comp:4: '=' : cannot convert from ' global 3-component vector of double' to ' temp 3-component ve
+g_mix_ldexp_half	ok	
+g_mix_modf_int	ok	
+g_mix_outer_half	err	g_mix_outer_half.comp:4: 'outerProduct' : ambiguous best function under implicit type conversion
+g_mix_mat_half_vec	ok	
+g_mix_mix_bvec_half	err	g_mix_mix_bvec_half.comp:4: 'mix' : ambiguous best function under implicit type conversion
+g_mix_equal_half	err	g_mix_equal_half.comp:4: 'equal' : ambiguous best function under implicit type conversion
+g_mix_notequal_half	err	g_mix_notequal_half.comp:4: 'notEqual' : ambiguous best function under implicit type conversion
+g_mix_lt_half_int	ok	
+g_mix_lt_half_i16	ok	
+g_mix_lt_int	ok	
+g_mix_equal_half_uint	ok	
+g_mix_lt_int_half	ok	
+g_mix_outer_int	ok	
+g_mix_modf_half	err	g_mix_modf_half.comp:4: 'modf' : ambiguous best function under implicit type conversion
+g_mix_scalar_from_swz	ok	
+g_mix_int_from_bswz	ok	
