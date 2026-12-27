@@ -737,22 +737,23 @@ struct matrix
     }
 
     // Rows in braces of their own: float3x3 m = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
-    SHADER_MATH_INLINE matrix(const detail::hrow_list<C, T>& a, const detail::hrow_list<C, T>& b)
-        requires(C >= 2 && R == 2)
-    SM_HMAT_INIT {
+    // (templates, as clang 14 instantiates members whose constraint fails)
+    template <int K = R>
+        requires(C >= 2 && K == 2)
+    SHADER_MATH_INLINE matrix(const detail::hrow_list<C, T>& a, const detail::hrow_list<C, T>& b) SM_HMAT_INIT {
         row_[0] = a.row;
         row_[1] = b.row;
     }
-    SHADER_MATH_INLINE matrix(const detail::hrow_list<C, T>& a, const detail::hrow_list<C, T>& b, const detail::hrow_list<C, T>& c)
-        requires(C >= 2 && R == 3)
-    SM_HMAT_INIT {
+    template <int K = R>
+        requires(C >= 2 && K == 3)
+    SHADER_MATH_INLINE matrix(const detail::hrow_list<C, T>& a, const detail::hrow_list<C, T>& b, const detail::hrow_list<C, T>& c) SM_HMAT_INIT {
         row_[0] = a.row;
         row_[1] = b.row;
         row_[2] = c.row;
     }
-    SHADER_MATH_INLINE matrix(const detail::hrow_list<C, T>& a, const detail::hrow_list<C, T>& b, const detail::hrow_list<C, T>& c, const detail::hrow_list<C, T>& d)
-        requires(C >= 2 && R == 4)
-    SM_HMAT_INIT {
+    template <int K = R>
+        requires(C >= 2 && K == 4)
+    SHADER_MATH_INLINE matrix(const detail::hrow_list<C, T>& a, const detail::hrow_list<C, T>& b, const detail::hrow_list<C, T>& c, const detail::hrow_list<C, T>& d) SM_HMAT_INIT {
         row_[0] = a.row;
         row_[1] = b.row;
         row_[2] = c.row;
@@ -1043,6 +1044,9 @@ struct matrix {
 
     // GLSL m.length(): the number of columns
     static constexpr int length() { return Cn; }
+#if defined(SHADER_MATH_SYNTAX_LENGTH_MEMBER)
+    static constexpr int sm_syntax_length() { return Cn; }
+#endif
 
     // GLSL vecN(m): the first N components, column by column (explicit only),
     // of any element type (ivec3(m))

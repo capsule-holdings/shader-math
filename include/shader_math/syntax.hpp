@@ -457,6 +457,11 @@ template <class T = float, int N = 4>
 using sm_hlsl_vector = hlsl::vector<sm_elem<T>, N>;
 template <class T = float, int R = 4, int C = 4>
 using sm_hlsl_matrix = hlsl::matrix<sm_elem<T>, R, C>;
+// length(v) where `length` is a macro for this name (SHADER_MATH_SYNTAX_LENGTH_MEMBER)
+template <class V>
+SHADER_MATH_INLINE auto sm_syntax_length(const V& v) {
+    return shader_result<glsl::lang_tag>(glsl::length(v));
+}
 }  // namespace detail::syntax_names
 
 #define SM_IO(T) using T = SM_NS::T&;

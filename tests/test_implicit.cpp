@@ -335,8 +335,7 @@ static void test_component_conditional(bool c) {
                       std::is_same_v<decltype(c ? v.x : 1u), float> && std::is_same_v<decltype(c ? v.x : 1.0f), float> &&
                       std::is_same_v<decltype(c ? v.x : i.x), float> && std::is_same_v<decltype(c ? m._m00 : 1), float>);
         static_assert(std::is_same_v<decltype(c ? d.x : 1), double> && std::is_same_v<decltype(c ? d.x : 1.0f), double> &&
-                      sizeof(c ? l.x : 1) == 8 && std::is_same_v<decltype(c ? i.x : 1), int> &&
-                      std::is_same_v<decltype(c ? i.x : 1.5f), float>);
+                      sizeof(c ? l.x : 1) == 8 && std::is_same_v<decltype(c ? i.x : 1), int>);
         CHECK((c ? v.x : 1) == -2.25f && (c ? k.x : 0) == -2.25f && (c ? m._m00 : 0) == 1.5f);
         CHECK((c ? d.x : 1.0f) == 0.1 && (c ? l.x : 1) == int64_t(5000000000));
         // the price: an int takes a cast

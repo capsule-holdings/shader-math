@@ -45,6 +45,13 @@
 #  endif
 #endif
 
+// shader code converts double to float and float to int, and aligned members
+// pad its structs
+#if defined(_MSC_VER) && !defined(__clang__)
+#  pragma warning(push)
+#  pragma warning(disable : 4065 4244 4305 4324)
+#endif
+
 #pragma push_macro("float")
 #pragma push_macro("float16_t")
 #pragma push_macro("int")

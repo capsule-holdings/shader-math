@@ -44,6 +44,13 @@
 #  endif
 #endif
 
+// shader code converts double to float and float to int, and aligned members
+// pad its structs
+#if defined(_MSC_VER) && !defined(__clang__)
+#  pragma warning(push)
+#  pragma warning(disable : 4065 4244 4305 4324)
+#endif
+
 #pragma push_macro("float")
 #pragma push_macro("float16_t")
 #pragma push_macro("int")
@@ -142,6 +149,7 @@ using ::shader_math::detail::syntax_names::sm_bool;
 using ::shader_math::detail::syntax_names::sm_double;
 using ::shader_math::detail::syntax_names::sm_int;
 using ::shader_math::detail::syntax_names::operator==;
+using ::shader_math::detail::syntax_names::sm_syntax_length;
 namespace sm_glsl_inout {
 using namespace ::shader_math::detail::glsl_inout;
 }
@@ -166,8 +174,8 @@ using namespace ::shader_math::detail::glsl_inout;
     static_assert(true)
 #if !defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)
 #  define dot(...) ::shader_math::detail::shader_result<::shader_math::glsl::lang_tag>(dot(__VA_ARGS__))
-#  if defined(_MSC_VER) && !defined(__clang__)
-#    define length(...) ::shader_math::detail::shader_result<::shader_math::glsl::lang_tag>(length(__VA_ARGS__))
+#  if defined(SHADER_MATH_SYNTAX_LENGTH_MEMBER)
+#    define length sm_syntax_length
 #  else  // not v.length()
 #    define SM_SYNTAX_LENGTH() length()
 #    define SM_SYNTAX_LENGTH1(...) \

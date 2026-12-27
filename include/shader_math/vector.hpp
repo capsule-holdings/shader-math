@@ -324,7 +324,7 @@ template <class T>
 inline constexpr bool comp_converts_v = is_int_elem_v<T> && sizeof(T) <= 4;
 template <class S, class T>
 concept CompToScalar =
-    !comp_converts_v<T> && (std::is_same_v<S, T> || std::is_same_v<S, bool> || (VecToScalar<S> && !is_soft_half_v<T>));
+    !comp_converts_v<T> && (std::is_same_v<S, T> || std::is_same_v<S, bool> || (VecToScalar<S> && (!is_soft_half_v<T> || is_int_elem_v<S>)));
 // ... and implicitly. half to float and double as well: `c ? h.x : 1.0` needs one of
 // them, as the operator ?: of C++ does not know half.
 template <class S, class T>
@@ -1155,6 +1155,13 @@ struct fvec : fvec_store<N, T, Lg> {
     {
         return N;
     }
+#if defined(SHADER_MATH_SYNTAX_LENGTH_MEMBER)
+    static constexpr int sm_syntax_length()
+        requires is_glsl_v<Lg>
+    {
+        return N;
+    }
+#endif
 
     SHADER_MATH_INLINE T& operator[](int i) { return comp_[i]; }
     SHADER_MATH_INLINE T operator[](int i) const { return comp_[i]; }
@@ -3003,6 +3010,13 @@ struct bvec : bvec_store<N, Lg> {
     {
         return N;
     }
+#if defined(SHADER_MATH_SYNTAX_LENGTH_MEMBER)
+    static constexpr int sm_syntax_length()
+        requires is_glsl_v<Lg>
+    {
+        return N;
+    }
+#endif
 
 private:
     template <class A>

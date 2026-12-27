@@ -154,3 +154,7 @@
 #  pragma clang diagnostic pop
 #endif
 #undef SHADER_MATH_SYNTAX_ACTIVE
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#  pragma warning(pop)
+#endif

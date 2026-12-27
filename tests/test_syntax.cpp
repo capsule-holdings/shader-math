@@ -80,6 +80,10 @@ bool3 both(float3 a, float3 b) { return or(and(a > 1.0, b > 1.0), a == b); }
 bool one(float s, float t) { return and(s > 1.0, t); }
 #endif
 // ---- parameters
+#if !defined(SHADER_MATH_HAS_HALF)
+using half = float;
+SHADER_MATH_INOUT_TYPE(half);
+#endif
 struct Ray;
 SHADER_MATH_INOUT_TYPE(Ray);
 struct Ray {
@@ -106,7 +110,7 @@ float call_outputs(float s) {
     bool b;
     unsigned int u = 1;
     double d;
-    half h = 1.5h;
+    half h = half(1.5);
     float3x3 m = 0.0;
     uint2 k = uint2(4, 5);
     int2 v = 0;
