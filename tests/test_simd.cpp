@@ -181,9 +181,9 @@ void test_fmadd_rounding() {
 }
 
 // The AVX1 two-row 4x4 kernel must be bit-identical to the 128-bit template
-// path (same operation sequence, same rounding). The template is still
-// callable with explicit template arguments, which bypasses the non-template
-// overload.
+// path (same operation sequence, same rounding). In HLSL that path is
+// mul_row, one row at a time; the GLSL template is still callable with
+// explicit template arguments, which bypasses the non-template overload.
 void test_avx_2row() {
 #if defined(SHADER_MATH_HAS_AVX_2ROW)
     {
@@ -192,8 +192,9 @@ void test_avx_2row() {
                          1.0f, -3.0f, 0.125f, -4.5f, 2.75f, 1.75f);
         const float4x4 b(2.0f, 0.5f, -1.0f, 3.25f, -0.25f, 1.75f, 2.5f, -3.5f, 4.25f, -2.0f,
                          0.75f, 1.25f, -1.5f, 3.0f, -0.5f, 2.25f);
-        const float4x4 ymm = mul(a, b);                 // non-template AVX overload
-        const float4x4 xmm = mul<4, 4, 4, float>(a, b); // forced 128-bit template
+        const float4x4 ymm = mul(a, b);
+        float4x4 xmm;
+        for (int r = 0; r < 4; ++r) xmm[r] = shader_math::detail::mul_row<4, 4>(a.row_[r], b.row_);
         for (int r = 0; r < 4; ++r)
             for (int c = 0; c < 4; ++c) CHECK_EQF(ymm[r][c], xmm[r][c]);
     }

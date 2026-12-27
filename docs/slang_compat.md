@@ -123,6 +123,9 @@ Differences found with DXC:
   a power, but the SPIR-V output of DXC v1.9.2609 (`SpirvEmitter::processIntrinsicLit`) computes `(n·h) * m`. The
   DXIL output is `Exp(Log(n·h) * m)`, which is a power, and execution on WARP also matches shader-math. The `lit` case
   (`case_near_lit`) is excluded from the SPIR-V comparison only.
+- **`msad4`**: DXC's SPIR-V output shifts the source left (`src.x << 8`) for the second to fourth sums; its DXIL output
+  shifts right, as Microsoft's reference code does. shader-math matches the DXIL output, and `tests/values` compares
+  only the first sum.
 - **Sign of the `frexp` mantissa (DXIL)**: DXC's lowering to DXIL builds the mantissa as
   `(bits & 0x007fffff) | 0x3f000000`, so the mantissa is positive even for negative inputs (the mantissa of
   `frexp(-7.5)` is 0.9375). The SPIR-V output (GLSL's `Frexp`), Slang, and shader-math return a signed mantissa

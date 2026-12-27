@@ -187,1687 +187,208 @@ using uint4x2 = matrix<uint, 4, 2>;
 using uint4x3 = matrix<uint, 4, 3>;
 using uint4x4 = matrix<uint, 4, 4>;
 
-// shared functions under hlsl:: names, for hlsl arguments only
-SHADER_MATH_LANG_FORWARD(cross)
-SHADER_MATH_LANG_FORWARD(dot)
-SHADER_MATH_LANG_FORWARD(length)
-SHADER_MATH_LANG_FORWARD(normalize)
-SHADER_MATH_LANG_FORWARD(distance)
-SHADER_MATH_LANG_FORWARD(reflect)
-SHADER_MATH_LANG_FORWARD(refract)
-SHADER_MATH_LANG_FORWARD(faceforward)
-SHADER_MATH_LANG_FORWARD(abs)
-SHADER_MATH_LANG_FORWARD(acos)
-SHADER_MATH_LANG_FORWARD(asin)
-SHADER_MATH_LANG_FORWARD(atan)
-SHADER_MATH_LANG_FORWARD(cosh)
-SHADER_MATH_LANG_FORWARD(degrees)
-SHADER_MATH_LANG_FORWARD(radians)
-SHADER_MATH_LANG_FORWARD(sinh)
-SHADER_MATH_LANG_FORWARD(tanh)
-SHADER_MATH_LANG_FORWARD(ceil)
-SHADER_MATH_LANG_FORWARD(clamp)
-SHADER_MATH_LANG_FORWARD(cos)
-SHADER_MATH_LANG_FORWARD(exp)
-SHADER_MATH_LANG_FORWARD(exp2)
-SHADER_MATH_LANG_FORWARD(floor)
-SHADER_MATH_LANG_FORWARD(log)
-SHADER_MATH_LANG_FORWARD(log2)
-SHADER_MATH_LANG_FORWARD(max)
-SHADER_MATH_LANG_FORWARD(min)
-SHADER_MATH_LANG_FORWARD(pow)
-SHADER_MATH_LANG_FORWARD(sign)
-SHADER_MATH_LANG_FORWARD(sin)
-SHADER_MATH_LANG_FORWARD(smoothstep)
-SHADER_MATH_LANG_FORWARD(sqrt)
-SHADER_MATH_LANG_FORWARD(step)
-SHADER_MATH_LANG_FORWARD(tan)
-SHADER_MATH_LANG_FORWARD(trunc)
-
-// int / uint and double arguments of HLSL's float-only functions convert to
-// float (sqrt(int3), floor(double3), sin(double) are float), as DXC lowers
-// them; functions that natively take integer or double arguments (abs, min,
-// max, clamp, sign, dot, saturate, rcp, mad, fma) keep their type.
-#define SM_HLSL_FLOAT_PROMOTE(name, impl)                                                 \
-    template <class... As>                                                                \
-        requires(detail::ArgsOf<lang_tag, As...> && (detail::FloatPromoteArg<As> || ...) && \
-                 !requires(const As&... as) { ::shader_math::detail::impl(as...); } &&    \
-                 requires(const As&... as) {                                              \
-                     ::shader_math::detail::impl(::shader_math::detail::float_arg(as)...); \
-                 })                                                                       \
-    SHADER_MATH_INLINE auto name(const As&... as) {                                       \
-        return ::shader_math::detail::impl(::shader_math::detail::float_arg(as)...);      \
-    }
-SM_HLSL_FLOAT_PROMOTE(cross, cross)
-SM_HLSL_FLOAT_PROMOTE(length, length)
-SM_HLSL_FLOAT_PROMOTE(normalize, normalize)
-SM_HLSL_FLOAT_PROMOTE(distance, distance)
-SM_HLSL_FLOAT_PROMOTE(reflect, reflect)
-SM_HLSL_FLOAT_PROMOTE(refract, refract)
-SM_HLSL_FLOAT_PROMOTE(faceforward, faceforward)
-SM_HLSL_FLOAT_PROMOTE(acos, acos)
-SM_HLSL_FLOAT_PROMOTE(asin, asin)
-SM_HLSL_FLOAT_PROMOTE(atan, atan)
-SM_HLSL_FLOAT_PROMOTE(cosh, cosh)
-SM_HLSL_FLOAT_PROMOTE(degrees, degrees)
-SM_HLSL_FLOAT_PROMOTE(radians, radians)
-SM_HLSL_FLOAT_PROMOTE(sinh, sinh)
-SM_HLSL_FLOAT_PROMOTE(tanh, tanh)
-SM_HLSL_FLOAT_PROMOTE(ceil, ceil)
-SM_HLSL_FLOAT_PROMOTE(cos, cos)
-SM_HLSL_FLOAT_PROMOTE(exp, exp)
-SM_HLSL_FLOAT_PROMOTE(exp2, exp2)
-SM_HLSL_FLOAT_PROMOTE(floor, floor)
-SM_HLSL_FLOAT_PROMOTE(log, log)
-SM_HLSL_FLOAT_PROMOTE(log2, log2)
-SM_HLSL_FLOAT_PROMOTE(pow, pow)
-SM_HLSL_FLOAT_PROMOTE(sin, sin)
-SM_HLSL_FLOAT_PROMOTE(smoothstep, smoothstep)
-SM_HLSL_FLOAT_PROMOTE(sqrt, sqrt)
-SM_HLSL_FLOAT_PROMOTE(step, step)
-SM_HLSL_FLOAT_PROMOTE(tan, tan)
-SM_HLSL_FLOAT_PROMOTE(trunc, trunc)
-SM_HLSL_FLOAT_PROMOTE(round, round)
-SM_HLSL_FLOAT_PROMOTE(frac, fract_impl)
-SM_HLSL_FLOAT_PROMOTE(saturate, saturate_impl)
-SM_HLSL_FLOAT_PROMOTE(rcp, rcp_impl)
-SM_HLSL_FLOAT_PROMOTE(rsqrt, rsqrt_impl)
-SM_HLSL_FLOAT_PROMOTE(log10, log10_impl)
-SM_HLSL_FLOAT_PROMOTE(lerp, lerp_impl)
-SM_HLSL_FLOAT_PROMOTE(atan2, atan2_impl)
-SM_HLSL_FLOAT_PROMOTE(fmod, fmod_impl)
-SM_HLSL_FLOAT_PROMOTE(ldexp, ldexp_impl)
-#undef SM_HLSL_FLOAT_PROMOTE
-
 }  // namespace hlsl
-namespace detail {
-// DXC classifies doubles after converting them to float, so a finite double
-// that float cannot hold is infinite
-template <int N, class T>
-SHADER_MATH_INLINE auto classify_arg(const fvec<N, T, hlsl::lang_tag>& v) {
-    if constexpr (std::is_same_v<T, double>)
-        return fvec<N, float, hlsl::lang_tag>(v);
-    else
-        return v;
-}
-}  // namespace detail
-namespace hlsl {
 
-// isnan / isinf / round / all / any have explicit signatures. The vector
-// forms name the vector type because the MSVC UCRT declares unconstrained
-// isnan(_Ty) / isinf(_Ty) templates that only a more specialized parameter
-// beats (see detail::isnan). The scalar isnan / isinf take their argument by
-// value so that against those templates the constraint decides; where the C
-// library has a plain isnan(float) it wins, with the same result. Scalar
-// round is a plain function: libc++ and MSVC declare ::round(float) (halves
-// away from zero), which a template would quietly lose to; this way an
-// unqualified round(x) is ambiguous there and qualified calls always resolve.
-template <int N, class T>
-    requires(N >= 2 && !detail::is_int_elem_v<T>)
-SHADER_MATH_INLINE detail::bvec<N, lang_tag> isnan(const vector<T, N>& v) {
-    return detail::isnan(v);
-}
-template <class T, int N, int... Is>
-    requires(sizeof...(Is) >= 2)
-SHADER_MATH_INLINE auto isnan(const detail::swz<T, N, lang_tag, Is...>& s) {
-    return detail::isnan(s);
-}
-template <class A>
-    requires detail::FloatScalarCall<A>
-SHADER_MATH_INLINE bool isnan(A a) {
-    return detail::isnan(detail::lane1<detail::scalar_call_t<A>, lang_tag>(a))[0];
-}
-template <int N, class T>
-    requires(N >= 2 && !detail::is_int_elem_v<T>)
-SHADER_MATH_INLINE detail::bvec<N, lang_tag> isinf(const vector<T, N>& v) {
-    return detail::isinf(detail::classify_arg(v));
-}
-template <class T, int N, int... Is>
-    requires(sizeof...(Is) >= 2)
-SHADER_MATH_INLINE auto isinf(const detail::swz<T, N, lang_tag, Is...>& s) {
-    return detail::isinf(detail::classify_arg(detail::to_vec(s)));
-}
-template <class A>
-    requires detail::FloatScalarCall<A>
-SHADER_MATH_INLINE bool isinf(A a) {
-    return detail::isinf(detail::classify_arg(detail::lane1<detail::scalar_call_t<A>, lang_tag>(a)))[0];
-}
-SHADER_MATH_INLINE float round(float a) {
-    return detail::round_lane(a);
-}
-SHADER_MATH_INLINE float round(double a) {
-    return detail::round_lane(static_cast<float>(a));
-}
-#if defined(SHADER_MATH_HAS_HALF)
-SHADER_MATH_INLINE detail::half_t round(detail::half_t a) {
-    return detail::round_lane(a);
-}
-#endif
-template <class A>
-    requires(detail::VecOf<A, lang_tag> && detail::GlslDoubleOrFloatVec<A>)
-SHADER_MATH_INLINE auto round(const A& a) {
-    return detail::round(a);
-}
-template <int N>
-SHADER_MATH_INLINE bool all(const detail::bvec<N, lang_tag>& b) {
-    return detail::all(b);
-}
-SHADER_MATH_INLINE bool all(bool b) {
-    return b;
-}
-SHADER_MATH_INLINE bool any(bool b) {
-    return b;
-}
-template <int N>
-SHADER_MATH_INLINE bool any(const detail::bvec<N, lang_tag>& b) {
-    return detail::any(b);
-}
-template <int R, int C>
-SHADER_MATH_INLINE bool all(const matrix<bool, R, C>& b) {
-    for (int r = 0; r < R; ++r)
-        if (!all(b.row_[r])) return false;
-    return true;
-}
-template <int R, int C>
-SHADER_MATH_INLINE bool any(const matrix<bool, R, C>& b) {
-    for (int r = 0; r < R; ++r)
-        if (any(b.row_[r])) return true;
-    return false;
-}
-
-// HLSL-only spellings (defined here, not in detail, so they never leak into
-// glsl; the language tag makes ADL find them on hlsl vectors)
-template <class... As>
-    requires(detail::ArgsOf<lang_tag, As...> &&
-             requires(const As&... as) { detail::lerp_impl(as...); })
-SHADER_MATH_INLINE auto lerp(const As&... as) {
-    return detail::lerp_impl(as...);
-}
-template <class A>
-    requires(detail::VecOf<A, lang_tag> && detail::FloatVec<A>)
-SHADER_MATH_INLINE auto saturate(const A& a) {
-    return detail::saturate_impl(a);
-}
-template <class A>
-    requires(detail::VecOf<A, lang_tag> && detail::NonDoubleFloatVec<A>)
-SHADER_MATH_INLINE auto frac(const A& a) {
-    return detail::fract_impl(a);
-}
-template <class A>
-    requires(detail::VecOf<A, lang_tag> && detail::FloatVec<A>)
-SHADER_MATH_INLINE auto rcp(const A& a) {
-    return detail::rcp_impl(a);
-}
-template <class A>
-    requires(detail::VecOf<A, lang_tag> && detail::NonDoubleFloatVec<A>)
-SHADER_MATH_INLINE auto rsqrt(const A& a) {
-    return detail::rsqrt_impl(a);
-}
-template <class A>
-    requires(detail::VecOf<A, lang_tag> && detail::NonDoubleFloatVec<A>)
-SHADER_MATH_INLINE auto log10(const A& a) {
-    return detail::log10_impl(a);
-}
-template <class A, class B>
-    requires(detail::ArgsOf<lang_tag, A, B> &&
-             requires(const A& a, const B& b) { detail::ldexp_impl(a, b); })
-SHADER_MATH_INLINE auto ldexp(const A& a, const B& b) {
-    return detail::ldexp_impl(a, b);
-}
-template <class A, int N, class T>
-    requires requires(const A& a, vector<T, N>& e) { detail::frexp_impl(a, e); }
-SHADER_MATH_INLINE auto frexp(const A& a, vector<T, N>& e) {
-    return detail::frexp_impl(a, e);
-}
-template <class A, int N, class U>
-    requires(detail::VecOf<A, lang_tag> && (detail::DoubleVec<A> || detail::IntVec<A>) &&
-             detail::vec_size_v<A> == N &&
-             (std::is_same_v<U, float> || std::is_same_v<U, double>))
-SHADER_MATH_INLINE vector<float, N> frexp(const A& a, vector<U, N>& e) {
-    vector<float, N> fe;
-    const vector<float, N> m = detail::frexp_impl(vector<float, N>(detail::to_vec(a)), fe);
-    e = vector<U, N>(fe);
-    return m;
-}
-template <class A, int N, class T>
-    requires(detail::VecOf<A, lang_tag> && detail::NonDoubleFloatVec<A> &&
-             std::is_same_v<detail::vec_t<A>, vector<T, N>>)
-SHADER_MATH_INLINE vector<T, N> modf(const A& a, vector<T, N>& ip) {
-    return detail::modf(a, ip);
-}
-template <class A, int N, class U>
-    requires(detail::VecOf<A, lang_tag> && (detail::DoubleVec<A> || detail::IntVec<A>) &&
-             detail::vec_size_v<A> == N &&
-             (std::is_same_v<U, float> || std::is_same_v<U, double>))
-SHADER_MATH_INLINE vector<float, N> modf(const A& a, vector<U, N>& ip) {
-    vector<float, N> fip;
-    const vector<float, N> fr = detail::modf(vector<float, N>(detail::to_vec(a)), fip);
-    ip = vector<U, N>(fip);
-    return fr;
-}
-// select(cond, a, b) (HLSL 2021): a where cond, else b; scalar a / b broadcast
-template <int N, class A, class B>
-    requires requires(const detail::bvec<N, lang_tag>& c, const A& a, const B& b) {
-        detail::select_impl(c, a, b);
-    }
-SHADER_MATH_INLINE auto select(const detail::bvec<N, lang_tag>& c, const A& a, const B& b) {
-    return detail::select_impl(c, a, b);
-}
-// dst(a, b) = (1, a.y * b.y, a.z, b.w): the distance vector of the
-// fixed-function lighting model (float4 only, like HLSL)
-template <class A, class B>
-    requires(detail::SameVec<A, B> && detail::VecOf<A, lang_tag> && detail::vec_size_v<A> == 4)
-SHADER_MATH_INLINE auto dst(const A& a0, const B& b0) {
-    using T = detail::vec_elem_t<A>;
-    const detail::vec_t<A> a = detail::to_vec(a0);
-    const detail::vec_t<A> b = detail::to_vec(b0);
-    return detail::vec_t<A>(T(1.0f), a[1] * b[1], a[2], b[3]);
-}
-// lit(n_dot_l, n_dot_h, m) = (1, diffuse, specular, 1): scalar inputs, like
-// HLSL; specular is 0 when either dot product is negative
-template <class S0, class S1, class S2>
-    requires(std::is_arithmetic_v<S0> && std::is_arithmetic_v<S1> && std::is_arithmetic_v<S2>)
-SHADER_MATH_INLINE float4 lit(S0 n_dot_l, S1 n_dot_h, S2 m) {
-    const float l = static_cast<float>(n_dot_l);
-    const float h = static_cast<float>(n_dot_h);
-    const float diffuse = l < 0.0f ? 0.0f : l;
-    const float specular = (l < 0.0f || h < 0.0f) ? 0.0f : std::pow(h, static_cast<float>(m));
-    return float4(1.0f, diffuse, specular, 1.0f);
-}
-template <class A, class B>
-    requires(detail::ArgsOf<lang_tag, A, B> &&
-             requires(const A& y, const B& x) { detail::atan2_impl(y, x); })
-SHADER_MATH_INLINE auto atan2(const A& y, const B& x) {
-    return detail::atan2_impl(y, x);
-}
-template <class A, class B>
-    requires(detail::ArgsOf<lang_tag, A, B> &&
-             requires(const A& a, const B& b) { detail::fmod_impl(a, b); })
-SHADER_MATH_INLINE auto fmod(const A& a, const B& b) {
-    return detail::fmod_impl(a, b);
-}
-template <class A, class B, class C>
-    requires(detail::ArgsOf<lang_tag, A, B, C> &&
-             requires(const A& a, const B& b, const C& c) { detail::mad_impl(a, b, c); })
-SHADER_MATH_INLINE auto mad(const A& a, const B& b, const C& c) {
-    return detail::mad_impl(a, b, c);
-}
-// ... and on integers
-template <class A, class B, class C>
-    requires(detail::ArgsOf<lang_tag, A, B, C> && detail::IntVec<A> && detail::IntVec<B> &&
-             detail::IntVec<C> && detail::vec_size_v<A> == detail::vec_size_v<B> &&
-             detail::vec_size_v<A> == detail::vec_size_v<C>)
-SHADER_MATH_INLINE auto mad(const A& a, const B& b, const C& c) {
-    using M = detail::mixed3_t<A, B, C>;
-    return M(detail::to_vec(a)) * M(detail::to_vec(b)) + M(detail::to_vec(c));
-}
-// fma(a, b, c): HLSL defines fma for double only (exact single rounding).
-template <class A, class B, class C,
-          int N = (detail::vec_size_v<A> > 0
-                       ? detail::vec_size_v<A>
-                       : (detail::vec_size_v<B> > 0 ? detail::vec_size_v<B>
-                                                    : detail::vec_size_v<C>))>
-    requires(N >= 2 && detail::ArgsOf<lang_tag, A, B, C> &&
-             (detail::DoubleVec<A> || (!detail::VecLike<A> && detail::ScalarFor<A, double>)) &&
-             (detail::DoubleVec<B> || (!detail::VecLike<B> && detail::ScalarFor<B, double>)) &&
-             (detail::DoubleVec<C> || (!detail::VecLike<C> && detail::ScalarFor<C, double>)) &&
-             (detail::vec_size_v<A> == 0 || detail::vec_size_v<A> == N) &&
-             (detail::vec_size_v<B> == 0 || detail::vec_size_v<B> == N) &&
-             (detail::vec_size_v<C> == 0 || detail::vec_size_v<C> == N))
-SHADER_MATH_INLINE vector<double, N> fma(const A& a, const B& b, const C& c) {
-    auto reg = [](const auto& x) {
-        if constexpr (detail::VecLike<std::remove_cvref_t<decltype(x)>>)
-            return detail::to_vec(x).q_;
-        else
-            return detail::dops::splat(static_cast<double>(x));
-    };
-    return vector<double, N>(detail::dops::fmadd(reg(a), reg(b), reg(c)));
-}
-template <class A, class B, class C>
-    requires(detail::ScalarCall<A, B, C> &&
-             std::is_same_v<detail::scalar_call_t<A, B, C>, double>)
-SHADER_MATH_INLINE double fma(const A& a, const B& b, const C& c) {
-    return std::fma(static_cast<double>(a), static_cast<double>(b), static_cast<double>(c));
-}
-// fvec / swz parameters for the same reason as detail::isnan (MSVC UCRT)
-template <int N, class T>
-    requires(N >= 2 && !detail::is_int_elem_v<T>)
-SHADER_MATH_INLINE detail::bvec<N, lang_tag> isfinite(const vector<T, N>& v) {
-    return detail::isfinite_impl(detail::classify_arg(v));
-}
-template <class T, int N, int... Is>
-    requires(sizeof...(Is) >= 2 && !detail::is_int_elem_v<T>)
-SHADER_MATH_INLINE auto isfinite(const detail::swz<T, N, lang_tag, Is...>& s) {
-    return detail::isfinite_impl(detail::classify_arg(detail::to_vec(s)));
-}
-template <class A, int N, class T>
-    requires requires(const A& a, vector<T, N>& s, vector<T, N>& c) {
-        detail::sincos_impl(a, s, c);
-    }
-SHADER_MATH_INLINE void sincos(const A& a, vector<T, N>& s, vector<T, N>& c) {
-    detail::sincos_impl(a, s, c);
-}
-template <class A, int N, class U>
-    requires(detail::VecOf<A, lang_tag> && (detail::DoubleVec<A> || detail::IntVec<A>) &&
-             detail::vec_size_v<A> == N &&
-             (std::is_same_v<U, float> || std::is_same_v<U, double>))
-SHADER_MATH_INLINE void sincos(const A& a, vector<U, N>& s, vector<U, N>& c) {
-    vector<float, N> fs, fc;
-    detail::sincos_impl(vector<float, N>(detail::to_vec(a)), fs, fc);
-    s = vector<U, N>(fs);
-    c = vector<U, N>(fc);
-}
-
-// isfinite on scalars (by value, see detail::isnan)
-template <class A>
-    requires detail::FloatScalarCall<A>
-SHADER_MATH_INLINE bool isfinite(A a) {
-    return isfinite(detail::lane1<detail::scalar_call_t<A>, lang_tag>(a))[0];
-}
-
-// all / any on numeric vectors, matrices and scalars: HLSL tests the
-// components against zero (NaN counts as nonzero); GLSL takes bool vectors
-// only, so these live here and not in detail
-template <class A>
-    requires detail::VecOf<A, lang_tag>
-SHADER_MATH_INLINE bool all(const A& a) {
-    return all(detail::bvec<detail::vec_size_v<A>, lang_tag>(a));
-}
-template <class A>
-    requires detail::VecOf<A, lang_tag>
-SHADER_MATH_INLINE bool any(const A& a) {
-    return any(detail::bvec<detail::vec_size_v<A>, lang_tag>(a));
-}
-template <class A>
-    requires detail::ScalarCall<A>
-SHADER_MATH_INLINE bool all(A a) {
-    using T = detail::scalar_call_t<A>;
-    return static_cast<T>(a) != T(0.0f);
-}
-template <class A>
-    requires detail::ScalarCall<A>
-SHADER_MATH_INLINE bool any(A a) {
-    return all(a);
-}
-
-// select(bool, a, b) with a vector operand: the condition applies to every
-// component
-template <class A, class B,
-          int N = (detail::vec_size_v<A> > detail::vec_size_v<B> ? detail::vec_size_v<A>
-                                                                  : detail::vec_size_v<B>)>
-    requires(N >= 2 && requires(const detail::bvec<N, lang_tag>& c, const A& a, const B& b) {
-        detail::select_impl(c, a, b);
-    })
-SHADER_MATH_INLINE auto select(bool c, const A& a, const B& b) {
-    return detail::select_impl(detail::bvec<N, lang_tag>(c), a, b);
-}
-
-// scalar arguments (detail::ScalarCall): HLSL-only spellings
-SHADER_MATH_SCALAR_FN3(lerp)
-SHADER_MATH_SCALAR_FN1(saturate)
-SHADER_MATH_SCALAR_FN1(frac)
-SHADER_MATH_SCALAR_FN1(rcp)
-SHADER_MATH_SCALAR_FN1(rsqrt)
-SHADER_MATH_SCALAR_FN1(log10)
-SHADER_MATH_SCALAR_FN2(atan2)
-SHADER_MATH_SCALAR_FN2(fmod)
-SHADER_MATH_SCALAR_FN2(ldexp)
-SHADER_MATH_SCALAR_FN3(mad)
-SHADER_MATH_INT_SCALAR_FNS
-template <class A, class B, class C>
-    requires detail::PlainInts<lang_tag, A, B, C>
-SHADER_MATH_INLINE auto mad(const A& a, const B& b, const C& c) {
-    // the widest type's unsigned arithmetic, which wraps
-    using T = typename detail::common_elems<lang_tag, A, B, C>::type;
-    using U = std::common_type_t<std::make_unsigned_t<T>, unsigned>;
-    return static_cast<T>(static_cast<U>(static_cast<T>(a)) * static_cast<U>(static_cast<T>(b)) +
-                          static_cast<U>(static_cast<T>(c)));
-}
-template <class A, class T>
-    requires(detail::FloatScalarCall<A> && std::is_same_v<T, detail::scalar_call_t<A>> &&
-             !std::is_same_v<T, double>)
-SHADER_MATH_INLINE T modf(const A& a, T& ip) {
-    return detail::modf_scalar(a, ip);
-}
-template <class A, class U>
-    requires(!detail::VecLike<A> &&
-             std::is_same_v<typename detail::scalar_value<std::remove_cvref_t<A>>::type, double> &&
-             (std::is_same_v<U, float> || std::is_same_v<U, double>))
-SHADER_MATH_INLINE float modf(const A& a, U& ip) {
-    float fip = 0.0f;
-    const float fr = detail::modf_scalar(static_cast<float>(static_cast<double>(a)), fip);
-    ip = static_cast<U>(fip);
-    return fr;
-}
-template <class A, class T>
-    requires(detail::FloatScalarCall<A> && std::is_same_v<T, detail::scalar_call_t<A>> &&
-             !std::is_same_v<T, double>)
-SHADER_MATH_INLINE T frexp(const A& a, T& e) {
-    vector<T, 2> ev;
-    const T m = frexp(detail::lane1<T, lang_tag>(a), ev)[0];
-    e = ev[0];
-    return m;
-}
-template <class A, class U>
-    requires(!detail::VecLike<A> &&
-             std::is_same_v<typename detail::scalar_value<std::remove_cvref_t<A>>::type, double> &&
-             (std::is_same_v<U, float> || std::is_same_v<U, double>))
-SHADER_MATH_INLINE float frexp(const A& a, U& e) {
-    float fe = 0.0f;
-    const float m = frexp(static_cast<float>(static_cast<double>(a)), fe);
-    e = static_cast<U>(fe);
-    return m;
-}
-template <class A, class T>
-    requires(detail::FloatScalarCall<A> && std::is_same_v<T, detail::scalar_call_t<A>> &&
-             !std::is_same_v<T, double>)
-SHADER_MATH_INLINE void sincos(const A& a, T& s, T& c) {
-    vector<T, 2> sv, cv;
-    sincos(detail::lane1<T, lang_tag>(a), sv, cv);
-    s = sv[0];
-    c = cv[0];
-}
-template <class A, class U>
-    requires(!detail::VecLike<A> &&
-             std::is_same_v<typename detail::scalar_value<std::remove_cvref_t<A>>::type, double> &&
-             (std::is_same_v<U, float> || std::is_same_v<U, double>))
-SHADER_MATH_INLINE void sincos(const A& a, U& s, U& c) {
-    float fs = 0.0f, fc = 0.0f;
-    sincos(static_cast<float>(static_cast<double>(a)), fs, fc);
-    s = static_cast<U>(fs);
-    c = static_cast<U>(fc);
-}
-template <class A, class B>
-    requires detail::ScalarCall<A, B>
-SHADER_MATH_INLINE auto select(bool c, const A& a, const B& b) {
-    using T = detail::scalar_call_t<A, B>;
-    return c ? static_cast<T>(a) : static_cast<T>(b);
-}
-
-// ---- component-wise matrix operators ----------------------------------------
-// Same-shape matrices only; `float3x4 * float4x3` does not compile (use mul).
-// A vector of the same component count (e.g. float1x3 + float3, float3 + float3x1)
-// follows HLSL: the result takes the left operand's type.
-#define SM_HLSL_MAT_BINOP(sym, fn)                                                       \
-    template <int R, int C, class T>                                                     \
-        requires(!std::is_same_v<T, bool>)                                               \
-    SHADER_MATH_INLINE matrix<T, R, C> operator sym(const matrix<T, R, C>& a,            \
-                                                    const matrix<T, R, C>& b) {          \
-        matrix<T, R, C> o;                                                               \
-        if constexpr (C == 1) {                                                          \
-            for (int r = 0; r < R; ++r)                                                  \
-                detail::hmat_row_out(                                                    \
-                    o.row_[r], detail::hmat_row_in(a.row_[r]) sym detail::hmat_row_in(b.row_[r])); \
-        } else {                                                                         \
-            detail::regs_fill<R>(o.row_, [&](int r) {                                    \
-                return detail::vops<T>::fn(a.row_[r].q_, b.row_[r].q_);                  \
-            });                                                                          \
-        }                                                                                \
-        return o;                                                                        \
-    }                                                                                    \
-    template <int R, int C, class T, class S>                                            \
-        requires(!std::is_same_v<T, bool> &&                                             \
-                 detail::VecScalar<S, detail::hmat_row_op_t<C, T>>)                      \
-    SHADER_MATH_INLINE matrix<T, R, C> operator sym(const matrix<T, R, C>& a, const S& s) { \
-        matrix<T, R, C> o;                                                               \
-        if constexpr (C == 1) {                                                          \
-            for (int r = 0; r < R; ++r)                                                  \
-                detail::hmat_row_out(o.row_[r], detail::hmat_row_in(a.row_[r]) sym s);   \
-        } else {                                                                         \
-            const auto sp = detail::vops<T>::splat(static_cast<T>(s));                   \
-            detail::regs_fill<R>(o.row_,                                                 \
-                                 [&](int r) { return detail::vops<T>::fn(a.row_[r].q_, sp); }); \
-        }                                                                                \
-        return o;                                                                        \
-    }                                                                                    \
-    template <int R, int C, class T, class S>                                            \
-        requires(!std::is_same_v<T, bool> &&                                             \
-                 detail::VecScalar<S, detail::hmat_row_op_t<C, T>>)                      \
-    SHADER_MATH_INLINE matrix<T, R, C> operator sym(const S& s, const matrix<T, R, C>& b) { \
-        matrix<T, R, C> o;                                                               \
-        if constexpr (C == 1) {                                                          \
-            for (int r = 0; r < R; ++r)                                                  \
-                detail::hmat_row_out(o.row_[r], s sym detail::hmat_row_in(b.row_[r]));   \
-        } else {                                                                         \
-            const auto sp = detail::vops<T>::splat(static_cast<T>(s));                   \
-            detail::regs_fill<R>(o.row_,                                                 \
-                                 [&](int r) { return detail::vops<T>::fn(sp, b.row_[r].q_); }); \
-        }                                                                                \
-        return o;                                                                        \
-    }                                                                                    \
-    template <int R, int C, class T, class V>                                            \
-        requires(!std::is_same_v<T, bool> && R * C >= 2 && R * C <= 4 &&                 \
-                 detail::VecOf<V, lang_tag> && detail::vec_size_v<V> == R * C &&         \
-                 std::is_same_v<detail::vec_elem_t<V>, T>)                               \
-    SHADER_MATH_INLINE matrix<T, R, C> operator sym(const matrix<T, R, C>& a, const V& b) { \
-        return a sym matrix<T, R, C>(detail::to_vec(b));                                 \
-    }                                                                                    \
-    template <int R, int C, class T, class V>                                            \
-        requires(!std::is_same_v<T, bool> && R * C >= 2 && R * C <= 4 &&                 \
-                 detail::VecOf<V, lang_tag> && detail::vec_size_v<V> == R * C &&         \
-                 std::is_same_v<detail::vec_elem_t<V>, T>)                               \
-    SHADER_MATH_INLINE auto operator sym(const V& a, const matrix<T, R, C>& b) {         \
-        return detail::to_vec(a) sym vector<T, R * C>(b);                                 \
-    }
-
-SM_HLSL_MAT_BINOP(+, add)
-SM_HLSL_MAT_BINOP(-, sub)
-SM_HLSL_MAT_BINOP(*, mul)  // Hadamard, NOT the matrix product
-SM_HLSL_MAT_BINOP(/, div)
-#undef SM_HLSL_MAT_BINOP
-
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool>)
-SHADER_MATH_INLINE matrix<T, R, C> operator-(const matrix<T, R, C>& a) {
-    matrix<T, R, C> o;
-    if constexpr (C == 1) {
-        for (int r = 0; r < R; ++r)
-            detail::hmat_row_out(o.row_[r], -detail::hmat_row_in(a.row_[r]));
-    } else {
-        detail::regs_fill<R>(o.row_, [&](int r) { return detail::vops<T>::neg(a.row_[r].q_); });
-    }
-    return o;
-}
-template <int R, int C, class T>
-SHADER_MATH_INLINE matrix<T, R, C> operator+(const matrix<T, R, C>& a) {
-    return a;
-}
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool>)
-SHADER_MATH_INLINE matrix<T, R, C>& operator++(matrix<T, R, C>& a) {
-    a = a + T(1.0f);
-    return a;
-}
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool>)
-SHADER_MATH_INLINE matrix<T, R, C>& operator--(matrix<T, R, C>& a) {
-    a = a - T(1.0f);
-    return a;
-}
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool>)
-SHADER_MATH_INLINE matrix<T, R, C> operator++(matrix<T, R, C>& a, int) {
-    const matrix<T, R, C> old = a;
-    a = a + T(1.0f);
-    return old;
-}
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool>)
-SHADER_MATH_INLINE matrix<T, R, C> operator--(matrix<T, R, C>& a, int) {
-    const matrix<T, R, C> old = a;
-    a = a - T(1.0f);
-    return old;
-}
-
-#define SM_HLSL_MAT_COMPOUND(sym)                                                        \
-    template <int R, int C, class T>                                                     \
-        requires(!std::is_same_v<T, bool>)                                               \
-    SHADER_MATH_INLINE matrix<T, R, C>& operator sym##=(matrix<T, R, C>& a,              \
-                                                        const matrix<T, R, C>& b) {      \
-        a = a sym b;                                                                     \
-        return a;                                                                        \
-    }                                                                                    \
-    template <int R, int C, class T, class S>                                            \
-        requires(!std::is_same_v<T, bool> &&                                             \
-                 detail::VecScalar<S, detail::hmat_row_op_t<C, T>>)                      \
-    SHADER_MATH_INLINE matrix<T, R, C>& operator sym##=(matrix<T, R, C>& a, const S& s) { \
-        a = a sym s;                                                                     \
-        return a;                                                                        \
-    }                                                                                    \
-    template <int R, int C, class T, class V>                                            \
-        requires(!std::is_same_v<T, bool> && R * C >= 2 && R * C <= 4 &&                 \
-                 detail::VecOf<V, lang_tag> && detail::vec_size_v<V> == R * C &&         \
-                 std::is_same_v<detail::vec_elem_t<V>, T>)                               \
-    SHADER_MATH_INLINE matrix<T, R, C>& operator sym##=(matrix<T, R, C>& a, const V& b) { \
-        a = a sym b;                                                                     \
-        return a;                                                                        \
-    }                                                                                    \
-    template <int N, int R, int C, class T>                                              \
-        requires(!std::is_same_v<T, bool> && N >= 2 && R * C == N)                       \
-    SHADER_MATH_INLINE vector<T, N>& operator sym##=(vector<T, N>& a,                    \
-                                                     const matrix<T, R, C>& b) {         \
-        a = a sym b;                                                                     \
-        return a;                                                                        \
-    }
-
-SM_HLSL_MAT_COMPOUND(+)
-SM_HLSL_MAT_COMPOUND(-)
-SM_HLSL_MAT_COMPOUND(*)
-SM_HLSL_MAT_COMPOUND(/)
-#undef SM_HLSL_MAT_COMPOUND
-
-// ---- integer matrices: bitwise operators and shifts, row by row -------------
-#define SM_HLSL_IMAT_BINOP(sym)                                                          \
-    template <int R, int C, class T, class B>                                            \
-        requires(detail::is_int_elem_v<T> &&                                             \
-                 (std::is_same_v<B, matrix<T, R, C>> || detail::is_int_scalar_v<B>))      \
-    SHADER_MATH_INLINE auto operator sym(const matrix<T, R, C>& a, const B& b) {         \
-        if constexpr (std::is_same_v<B, matrix<T, R, C>>) {                              \
-            matrix<T, R, C> o;                                                           \
-            for (int r = 0; r < R; ++r)                                                  \
-                detail::hmat_row_out(                                                    \
-                    o.row_[r], detail::hmat_row_in(a.row_[r]) sym detail::hmat_row_in(b.row_[r])); \
-            return o;                                                                    \
-        } else {                                                                         \
-            detail::hmat_of_rows<R, C, decltype(detail::hmat_row_in(a.row_[0]) sym b)> o; \
-            for (int r = 0; r < R; ++r)                                                  \
-                detail::hmat_row_out(o.row_[r], detail::hmat_row_in(a.row_[r]) sym b);   \
-            return o;                                                                    \
-        }                                                                                \
-    }                                                                                    \
-    template <int R, int C, class T, class B>                                            \
-        requires(detail::is_int_elem_v<T> && requires(const matrix<T, R, C>& a, const B& b) { \
-            { a sym b } -> std::convertible_to<matrix<T, R, C>>;                         \
-        })                                                                               \
-    SHADER_MATH_INLINE matrix<T, R, C>& operator sym##=(matrix<T, R, C>& a, const B& b) { \
-        a = a sym b;                                                                     \
-        return a;                                                                        \
-    }
-SM_HLSL_IMAT_BINOP(&)
-SM_HLSL_IMAT_BINOP(|)
-SM_HLSL_IMAT_BINOP(^)
-SM_HLSL_IMAT_BINOP(<<)
-SM_HLSL_IMAT_BINOP(>>)
-#undef SM_HLSL_IMAT_BINOP
-template <int R, int C, class T>
-    requires detail::is_int_elem_v<T>
-SHADER_MATH_INLINE matrix<T, R, C> operator~(const matrix<T, R, C>& a) {
-    matrix<T, R, C> o;
-    for (int r = 0; r < R; ++r) detail::hmat_row_out(o.row_[r], ~detail::hmat_row_in(a.row_[r]));
-    return o;
-}
-
-// ---- mixed int / uint / float matrices: the common type, as for vectors -----
-// (int3x3 + float3x3 is a float3x3, an int matrix with a floating-point
-// scalar computes in float); compound assignment converts back implicitly
-#define SM_HLSL_MIXED_MAT_BINOP(sym)                                                     \
-    template <int R, int C, class T, class U>                                            \
-        requires(!std::is_same_v<T, bool> && !std::is_same_v<U, bool> &&                 \
-                 detail::MixedElems<T, U, lang_tag>)                                     \
-    SHADER_MATH_INLINE auto operator sym(const matrix<T, R, C>& a, const matrix<U, R, C>& b) { \
-        using E = detail::common_elem_t<T, U, lang_tag>;                                 \
-        return matrix<E, R, C>(a) sym matrix<E, R, C>(b);                                \
-    }                                                                                    \
-    template <int R, int C, class T, class S>                                            \
-        requires detail::FloatingScalar<detail::hmat_row_op_t<C, T>, S>                  \
-    SHADER_MATH_INLINE auto operator sym(const matrix<T, R, C>& a, const S& s) {         \
-        using E = detail::float_scalar_t<detail::hmat_row_op_t<C, T>, S>;                \
-        return matrix<E, R, C>(a) sym static_cast<E>(s);                                 \
-    }                                                                                    \
-    template <int R, int C, class T, class S>                                            \
-        requires detail::FloatingScalar<detail::hmat_row_op_t<C, T>, S>                  \
-    SHADER_MATH_INLINE auto operator sym(const S& s, const matrix<T, R, C>& b) {         \
-        using E = detail::float_scalar_t<detail::hmat_row_op_t<C, T>, S>;                \
-        return static_cast<E>(s) sym matrix<E, R, C>(b);                                 \
-    }                                                                                    \
-    template <int R, int C, class T, class S>                                            \
-        requires(!std::is_same_v<T, bool> &&                                             \
-                 detail::PromotingScalar<S, detail::hmat_row_op_t<C, T>>)                \
-    SHADER_MATH_INLINE auto operator sym(const matrix<T, R, C>& a, const S& s) {         \
-        using E = detail::int_scalar_op_t<detail::hmat_row_op_t<C, T>, S>;               \
-        return matrix<E, R, C>(a) sym static_cast<E>(s);                                 \
-    }                                                                                    \
-    template <int R, int C, class T, class S>                                            \
-        requires(!std::is_same_v<T, bool> &&                                             \
-                 detail::PromotingScalar<S, detail::hmat_row_op_t<C, T>>)                \
-    SHADER_MATH_INLINE auto operator sym(const S& s, const matrix<T, R, C>& b) {         \
-        using E = detail::int_scalar_op_t<detail::hmat_row_op_t<C, T>, S>;               \
-        return static_cast<E>(s) sym matrix<E, R, C>(b);                                 \
-    }                                                                                    \
-    template <int R, int C, class T, class B>                                            \
-        requires(!std::is_same_v<T, bool> &&                                             \
-                 (detail::FloatingScalar<detail::hmat_row_op_t<C, T>, B> ||              \
-                  detail::PromotingScalar<B, detail::hmat_row_op_t<C, T>> ||             \
-                  requires { requires detail::MixedElems<T, typename B::elem_t, lang_tag>; }) && \
-                 requires(const matrix<T, R, C>& a, const B& b) {                        \
-                     { a sym b } -> std::convertible_to<matrix<T, R, C>>;                \
-                 })                                                                      \
-    SHADER_MATH_INLINE matrix<T, R, C>& operator sym##=(matrix<T, R, C>& a, const B& b) { \
-        a = a sym b;                                                                     \
-        return a;                                                                        \
-    }
-SM_HLSL_MIXED_MAT_BINOP(+)
-SM_HLSL_MIXED_MAT_BINOP(-)
-SM_HLSL_MIXED_MAT_BINOP(*)
-SM_HLSL_MIXED_MAT_BINOP(/)
-#undef SM_HLSL_MIXED_MAT_BINOP
-
-// ---- % on float vectors / matrices: fmod (trunc-based, sign of x) ----------
-// HLSL defines % for floats; GLSL does not (its mod() is floor-based).
-template <class A, class B>
-    requires(detail::ArgsOf<lang_tag, A, B> &&
-             requires(const A& a, const B& b) { detail::fmod_impl(a, b); })
-SHADER_MATH_INLINE auto operator%(const A& a, const B& b) {
-    return detail::fmod_impl(a, b);
-}
-template <class A, class B>
-    requires(detail::MixedVec<A, B> && detail::VecOf<A, lang_tag> &&
-             detail::NonDoubleFloatVec<detail::mixed_t<A, B>> &&
-             !requires(const A& a, const B& b) { detail::fmod_impl(a, b); })
-SHADER_MATH_INLINE auto operator%(const A& a, const B& b) {
-    using M = detail::mixed_t<A, B>;
-    return detail::fmod_impl(M(detail::to_vec(a)), M(detail::to_vec(b)));
-}
-// matrices: row by row (fmod on float rows, the truncating % on int rows;
-// rejected for double, matching HLSL)
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool> && !std::is_same_v<T, double>)
-SHADER_MATH_INLINE matrix<T, R, C> operator%(const matrix<T, R, C>& a, const matrix<T, R, C>& b) {
-    matrix<T, R, C> o;
-    for (int r = 0; r < R; ++r)
-        detail::hmat_row_out(o.row_[r],
-                             detail::hmat_row_in(a.row_[r]) % detail::hmat_row_in(b.row_[r]));
-    return o;
-}
-template <int R, int C, class T, class S>
-    requires(!std::is_same_v<T, bool> && !std::is_same_v<T, double> && detail::AnyScalarOf<S, detail::hmat_row_op_t<C, T>>)
-SHADER_MATH_INLINE auto operator%(const matrix<T, R, C>& a, const S& s) {
-    detail::hmat_of_rows<R, C, decltype(detail::hmat_row_in(a.row_[0]) % s)> o;
-    for (int r = 0; r < R; ++r) detail::hmat_row_out(o.row_[r], detail::hmat_row_in(a.row_[r]) % s);
-    return o;
-}
-template <int N, class T, class B>
-    requires(!detail::is_int_elem_v<T> && requires(const vector<T, N>& a, const B& b) {
-        { a % b } -> std::same_as<vector<T, N>>;
-    })
-SHADER_MATH_INLINE vector<T, N>& operator%=(vector<T, N>& a, const B& b) {
-    a = a % b;
-    return a;
-}
-template <int R, int C, class T, class B>
-    requires(!std::is_same_v<T, bool> && !std::is_same_v<T, double> &&
-             requires(const matrix<T, R, C>& a, const B& b) {
-                 { a % b } -> std::convertible_to<matrix<T, R, C>>;
-             })
-SHADER_MATH_INLINE matrix<T, R, C>& operator%=(matrix<T, R, C>& a, const B& b) {
-    a = a % b;
-    return a;
-}
-
-// operands of different widths: the longer one is truncated, as for + - * /
-#define SM_HLSL_TRUNC_BINOP(sym)                                                         \
-    template <class A, class B>                                                          \
-        requires(detail::TruncVec<A, B> &&                                               \
-                 requires(const detail::vec_t<A, detail::min_size_v<A, B>>& x,           \
-                          const detail::vec_t<B, detail::min_size_v<A, B>>& y) { x sym y; }) \
-    SHADER_MATH_INLINE auto operator sym(const A& a, const B& b) {                       \
-        constexpr int M = detail::min_size_v<A, B>;                                      \
-        return detail::cut_vec<M>(a) sym detail::cut_vec<M>(b);                          \
-    }
-SM_HLSL_TRUNC_BINOP(%)
-
-// ---- comparisons: per-component results (HLSL semantics) --------------------
-// `if (a == b)` does not compile (bvec has no bool conversion); use all()/any().
-#define SM_HLSL_VEC_CMP(sym, fn)                                                         \
-    template <class A, class B>                                                          \
-        requires(detail::SameVec<A, B> && detail::VecOf<A, lang_tag>)                    \
-    SHADER_MATH_INLINE auto operator sym(const A& a, const B& b) {                       \
-        constexpr int n = detail::vec_size_v<A>;                                         \
-        using T = detail::vec_elem_t<A>;                                                 \
-        return detail::bvec<n, lang_tag>(                                                \
-            detail::vops<T>::fn(detail::to_vec(a).q_, detail::to_vec(b).q_));            \
-    }                                                                                    \
-    template <class A, class S>                                                          \
-        requires(detail::VecOf<A, lang_tag> && detail::VecScalar<S, A>)                  \
-    SHADER_MATH_INLINE auto operator sym(const A& a, const S& s) {                       \
-        constexpr int n = detail::vec_size_v<A>;                                         \
-        using T = detail::vec_elem_t<A>;                                                 \
-        return detail::bvec<n, lang_tag>(                                                \
-            detail::vops<T>::fn(detail::to_vec(a).q_, detail::vops<T>::splat(static_cast<T>(s)))); \
-    }                                                                                    \
-    template <class B, class S>                                                          \
-        requires(detail::VecOf<B, lang_tag> && detail::VecScalar<S, B>)                  \
-    SHADER_MATH_INLINE auto operator sym(const S& s, const B& b) {                       \
-        constexpr int n = detail::vec_size_v<B>;                                         \
-        using T = detail::vec_elem_t<B>;                                                 \
-        return detail::bvec<n, lang_tag>(                                                \
-            detail::vops<T>::fn(detail::vops<T>::splat(static_cast<T>(s)), detail::to_vec(b).q_)); \
-    }                                                                                    \
-    template <class A, class B>                                                          \
-        requires(detail::MixedVec<A, B> && detail::VecOf<A, lang_tag>)                   \
-    SHADER_MATH_INLINE auto operator sym(const A& a, const B& b) {                       \
-        using M = detail::mixed_t<A, B>;                                                 \
-        return M(detail::to_vec(a)) sym M(detail::to_vec(b));                            \
-    }                                                                                    \
-    template <class A, class S>                                                          \
-        requires(detail::VecOf<A, lang_tag> && detail::FloatingScalar<A, S>)             \
-    SHADER_MATH_INLINE auto operator sym(const A& a, const S& s) {                       \
-        return detail::float_scalar_vec_t<A, S>(detail::to_vec(a))                       \
-            sym static_cast<detail::float_scalar_t<A, S>>(s);                            \
-    }                                                                                    \
-    template <class B, class S>                                                          \
-        requires(detail::VecOf<B, lang_tag> && detail::FloatingScalar<B, S>)             \
-    SHADER_MATH_INLINE auto operator sym(const S& s, const B& b) {                       \
-        return static_cast<detail::float_scalar_t<B, S>>(s)                              \
-            sym detail::float_scalar_vec_t<B, S>(detail::to_vec(b));                     \
-    }                                                                                    \
-    template <class A, class S>                                                          \
-        requires(detail::VecOf<A, lang_tag> && detail::PromotingScalar<S, A>)            \
-    SHADER_MATH_INLINE auto operator sym(const A& a, const S& s) {                       \
-        using R = detail::int_scalar_op_t<A, S>;                                         \
-        return detail::hvec<detail::vec_size_v<A>, R>(detail::to_vec(a)) sym static_cast<R>(s); \
-    }                                                                                    \
-    template <class B, class S>                                                          \
-        requires(detail::VecOf<B, lang_tag> && detail::PromotingScalar<S, B>)            \
-    SHADER_MATH_INLINE auto operator sym(const S& s, const B& b) {                       \
-        using R = detail::int_scalar_op_t<B, S>;                                         \
-        return static_cast<R>(s) sym detail::hvec<detail::vec_size_v<B>, R>(detail::to_vec(b)); \
-    }                                                                                    \
-    template <int R, int C, class T, class S>                                            \
-        requires(!std::is_same_v<T, bool> && detail::AnyScalarOf<S, detail::hmat_row_op_t<C, T>>)                    \
-    SHADER_MATH_INLINE matrix<bool, R, C> operator sym(const matrix<T, R, C>& a, const S& s) { \
-        matrix<bool, R, C> o;                                                            \
-        for (int r = 0; r < R; ++r)                                                      \
-            detail::hmat_brow_out<C>(o.row_[r], detail::hmat_row_in(a.row_[r]) sym s);   \
-        return o;                                                                        \
-    }                                                                                    \
-    template <int R, int C, class T, class S>                                            \
-        requires(!std::is_same_v<T, bool> && detail::AnyScalarOf<S, detail::hmat_row_op_t<C, T>>)                    \
-    SHADER_MATH_INLINE matrix<bool, R, C> operator sym(const S& s, const matrix<T, R, C>& b) { \
-        matrix<bool, R, C> o;                                                            \
-        for (int r = 0; r < R; ++r)                                                      \
-            detail::hmat_brow_out<C>(o.row_[r], s sym detail::hmat_row_in(b.row_[r]));   \
-        return o;                                                                        \
-    }                                                                                    \
-    template <int R, int C, class T>                                                     \
-        requires(!std::is_same_v<T, bool>)                                               \
-    SHADER_MATH_INLINE matrix<bool, R, C> operator sym(const matrix<T, R, C>& a,         \
-                                                       const matrix<T, R, C>& b) {       \
-        matrix<bool, R, C> o;                                                            \
-        for (int r = 0; r < R; ++r)                                                      \
-            detail::hmat_brow_out<C>(                                                    \
-                o.row_[r], detail::hmat_row_in(a.row_[r]) sym detail::hmat_row_in(b.row_[r])); \
-        return o;                                                                        \
-    }                                                                                    \
-    template <int R, int C, class T, class U>                                            \
-        requires(!std::is_same_v<T, bool> && !std::is_same_v<U, bool> &&                 \
-                 detail::MixedElems<T, U, lang_tag>)                                     \
-    SHADER_MATH_INLINE matrix<bool, R, C> operator sym(const matrix<T, R, C>& a,         \
-                                                       const matrix<U, R, C>& b) {       \
-        using E = detail::common_elem_t<T, U, lang_tag>;                                 \
-        return matrix<E, R, C>(a) sym matrix<E, R, C>(b);                                \
-    }                                                                                    \
-    template <int R, int C, class T, class V>                                            \
-        requires(!std::is_same_v<T, bool> && R * C >= 2 && R * C <= 4 &&                 \
-                 detail::VecOf<V, lang_tag> && detail::vec_size_v<V> == R * C &&         \
-                 std::is_same_v<detail::vec_elem_t<V>, T>)                               \
-    SHADER_MATH_INLINE matrix<bool, R, C> operator sym(const matrix<T, R, C>& a,         \
-                                                       const V& b) {                     \
-        return a sym matrix<T, R, C>(detail::to_vec(b));                                 \
-    }                                                                                    \
-    template <int R, int C, class T, class V>                                            \
-        requires(!std::is_same_v<T, bool> && R * C >= 2 && R * C <= 4 &&                 \
-                 detail::VecOf<V, lang_tag> && detail::vec_size_v<V> == R * C &&         \
-                 std::is_same_v<detail::vec_elem_t<V>, T>)                               \
-    SHADER_MATH_INLINE auto operator sym(const V& a, const matrix<T, R, C>& b) {         \
-        return detail::to_vec(a) sym vector<T, R * C>(b);                                 \
-    }
-
-SM_HLSL_VEC_CMP(==, cmp_eq)
-SM_HLSL_VEC_CMP(!=, cmp_ne)
-SM_HLSL_VEC_CMP(<, cmp_lt)
-SM_HLSL_VEC_CMP(<=, cmp_le)
-SM_HLSL_VEC_CMP(>, cmp_gt)
-SM_HLSL_VEC_CMP(>=, cmp_ge)
-#undef SM_HLSL_VEC_CMP
-SM_HLSL_TRUNC_BINOP(==)
-SM_HLSL_TRUNC_BINOP(!=)
-SM_HLSL_TRUNC_BINOP(<)
-SM_HLSL_TRUNC_BINOP(<=)
-SM_HLSL_TRUNC_BINOP(>)
-SM_HLSL_TRUNC_BINOP(>=)
-#undef SM_HLSL_TRUNC_BINOP
-
-// bool-vector and bool-matrix logic (HLSL): !, ==, != are per-component
-template <int N>
-SHADER_MATH_INLINE detail::bvec<N, lang_tag> operator!(const detail::bvec<N, lang_tag>& a) {
-    return detail::bvec<N, lang_tag>(detail::ops::m_not(a.m_));
-}
-template <int N>
-SHADER_MATH_INLINE detail::bvec<N, lang_tag> operator==(const detail::bvec<N, lang_tag>& a,
-                                                        const detail::bvec<N, lang_tag>& b) {
-    return detail::bvec<N, lang_tag>(detail::ops::m_not(detail::ops::m_xor(a.m_, b.m_)));
-}
-template <int N>
-SHADER_MATH_INLINE detail::bvec<N, lang_tag> operator!=(const detail::bvec<N, lang_tag>& a,
-                                                        const detail::bvec<N, lang_tag>& b) {
-    return detail::bvec<N, lang_tag>(detail::ops::m_xor(a.m_, b.m_));
-}
-template <int R, int C>
-SHADER_MATH_INLINE matrix<bool, R, C> operator!(const matrix<bool, R, C>& a) {
-    matrix<bool, R, C> o;
-    for (int r = 0; r < R; ++r) {
-        if constexpr (C == 1)
-            o.row_[r] = vector<bool, 1>(!static_cast<bool>(a.row_[r]));
-        else
-            o.row_[r] = !a.row_[r];
-    }
-    return o;
-}
-template <int R, int C>
-SHADER_MATH_INLINE matrix<bool, R, C> operator==(const matrix<bool, R, C>& a,
-                                                 const matrix<bool, R, C>& b) {
-    matrix<bool, R, C> o;
-    for (int r = 0; r < R; ++r) {
-        if constexpr (C == 1)
-            o.row_[r] = vector<bool, 1>(static_cast<bool>(a.row_[r]) == static_cast<bool>(b.row_[r]));
-        else
-            o.row_[r] = (a.row_[r] == b.row_[r]);
-    }
-    return o;
-}
-template <int R, int C>
-SHADER_MATH_INLINE matrix<bool, R, C> operator!=(const matrix<bool, R, C>& a,
-                                                 const matrix<bool, R, C>& b) {
-    matrix<bool, R, C> o;
-    for (int r = 0; r < R; ++r) {
-        if constexpr (C == 1)
-            o.row_[r] = vector<bool, 1>(static_cast<bool>(a.row_[r]) != static_cast<bool>(b.row_[r]));
-        else
-            o.row_[r] = (a.row_[r] != b.row_[r]);
-    }
-    return o;
-}
-
-// ! on numeric vectors: true where the component is zero
-template <class A>
-    requires detail::VecOf<A, lang_tag>
-SHADER_MATH_INLINE auto operator!(const A& a) {
-    using T = detail::vec_elem_t<A>;
-    return detail::bvec<detail::vec_size_v<A>, lang_tag>(
-        detail::vops<T>::cmp_eq(detail::to_vec(a).q_, detail::vops<T>::zero()));
-}
-
-// scalar << vector / scalar >> vector (HLSL; GLSL needs a vector on the left)
-template <class S, class B>
-    requires(detail::VecOf<B, lang_tag> && detail::IntVec<B> && detail::is_int_scalar_v<S>)
-SHADER_MATH_INLINE auto operator<<(const S& s, const B& n) {
-    using T = detail::vec_elem_t<B>;
-    return detail::vec_t<B>(static_cast<T>(s)) << n;
-}
-template <class S, class B>
-    requires(detail::VecOf<B, lang_tag> && detail::IntVec<B> && detail::is_int_scalar_v<S>)
-SHADER_MATH_INLINE auto operator>>(const S& s, const B& n) {
-    using T = detail::vec_elem_t<B>;
-    return detail::vec_t<B>(static_cast<T>(s)) >> n;
-}
-
-// dot on int / uint vectors (the float dot is the shared one)
-template <class A, class B>
-    requires(detail::VecOf<A, lang_tag> && detail::SameVec<A, B> && detail::IntVec<A>)
-SHADER_MATH_INLINE auto dot(const A& a, const B& b) {
-    return detail::idot(a, b);
-}
-
-// asint / asuint / asfloat: the same bits as another 32-bit type (float,
-// int, uint vectors and scalars)
-#define SM_HLSL_BITCAST(name, U)                                                         \
-    template <class A>                                                                   \
-        requires(detail::VecOf<A, lang_tag> &&                                           \
-                 requires(const A& a) { detail::bitcast_vec<U>(a); })                    \
-    SHADER_MATH_INLINE auto name(const A& a) {                                           \
-        return detail::bitcast_vec<U>(a);                                                \
-    }                                                                                    \
-    template <class S>                                                                   \
-        requires(!detail::VecLike<S> && detail::is_bits32_scalar_v<S>)                   \
-    SHADER_MATH_INLINE U name(const S& s) {                                              \
-        return detail::bitcast_scalar<U>(s);                                             \
-    }
-SM_HLSL_BITCAST(asint, int)
-SM_HLSL_BITCAST(asuint, uint)
-SM_HLSL_BITCAST(asfloat, float)
-#undef SM_HLSL_BITCAST
-
-// asdouble(lo, hi) and 3-arg asuint(d, out lo, out hi): reinterpret a 64-bit
-// double as low and high 32-bit halves (uint or int, scalar or vector).
-template <class Lo, class Hi>
-    requires(detail::is_int32_scalar_v<Lo> && detail::is_int32_scalar_v<Hi>)
-SHADER_MATH_INLINE double asdouble(const Lo& lo, const Hi& hi) {
-    const std::uint64_t bits =
-        static_cast<std::uint64_t>(static_cast<uint>(lo)) |
-        (static_cast<std::uint64_t>(static_cast<uint>(hi)) << 32);
-    return detail::bitcast_lane<double>(bits);
-}
-template <class Lo, class Hi>
-    requires(detail::VecOf<Lo, lang_tag> && detail::VecOf<Hi, lang_tag> &&
-             detail::Int32Vec<Lo> && detail::Int32Vec<Hi> &&
-             detail::vec_size_v<Lo> == detail::vec_size_v<Hi>)
-SHADER_MATH_INLINE auto asdouble(const Lo& lo0, const Hi& hi0) {
-    constexpr int n = detail::vec_size_v<Lo>;
-    const auto lo = detail::to_vec(lo0);
-    const auto hi = detail::to_vec(hi0);
-    double out[4] = {0.0, 0.0, 0.0, 0.0};
-    for (int i = 0; i < n; ++i)
-        out[i] = asdouble(static_cast<uint>(lo[i]), static_cast<uint>(hi[i]));
-    return vector<double, n>(detail::dops::load4(out));
-}
-template <class D, class U>
-    requires(!detail::VecLike<D> &&
-             std::is_same_v<typename detail::scalar_value<std::remove_cvref_t<D>>::type, double> &&
-             detail::is_int32_elem_v<U>)
-SHADER_MATH_INLINE void asuint(const D& d0, U& lo, U& hi) {
-    const std::uint64_t bits = detail::bitcast_lane<std::uint64_t>(static_cast<double>(d0));
-    lo = static_cast<U>(static_cast<uint>(bits));
-    hi = static_cast<U>(static_cast<uint>(bits >> 32));
-}
-template <class D, class U>
-    requires(!detail::VecLike<D> &&
-             std::is_same_v<typename detail::scalar_value<std::remove_cvref_t<D>>::type, double> &&
-             detail::is_int32_elem_v<U>)
-SHADER_MATH_INLINE void asuint(const D& d0, vector<U, 1>& lo, vector<U, 1>& hi) {
-    U l = U(0), h = U(0);
-    asuint(d0, l, h);
-    lo = vector<U, 1>(l);
-    hi = vector<U, 1>(h);
-}
-template <class D, int N, class U>
-    requires(N >= 2 && detail::VecOf<D, lang_tag> &&
-             std::is_same_v<detail::vec_elem_t<D>, double> && detail::vec_size_v<D> == N &&
-             detail::is_int32_elem_v<U>)
-SHADER_MATH_INLINE void asuint(const D& d0, vector<U, N>& lo, vector<U, N>& hi) {
-    const auto d = detail::to_vec(d0);
-    U l[4] = {U(0), U(0), U(0), U(0)};
-    U h[4] = {U(0), U(0), U(0), U(0)};
-    for (int i = 0; i < N; ++i) {
-        const std::uint64_t bits = detail::bitcast_lane<std::uint64_t>(d[i]);
-        l[i] = static_cast<U>(static_cast<uint>(bits));
-        h[i] = static_cast<U>(static_cast<uint>(bits >> 32));
-    }
-    lo = vector<U, N>(detail::vops<U>::load4(l));
-    hi = vector<U, N>(detail::vops<U>::load4(h));
-}
-
-// asint16 / asuint16 / asfloat16: the same bits as another 16-bit type
-// (int16_t, uint16_t, half vectors and scalars)
-#define SM_HLSL_BITCAST16(name, U)                                                       \
-    template <class A>                                                                   \
-        requires(detail::VecOf<A, lang_tag> && detail::is_bits16_v<detail::vec_elem_t<A>>) \
-    SHADER_MATH_INLINE auto name(const A& a) {                                           \
-        return detail::map_int_lanes<U>(a, [](auto x) { return detail::bitcast_lane<U>(x); }); \
-    }                                                                                    \
-    template <class S>                                                                   \
-        requires(!detail::VecLike<S> &&                                                  \
-                 detail::is_bits16_v<typename detail::scalar_value<std::remove_cvref_t<S>>::type>) \
-    SHADER_MATH_INLINE U name(const S& s) {                                              \
-        return detail::bitcast_lane<U>(                                                  \
-            static_cast<typename detail::scalar_value<std::remove_cvref_t<S>>::type>(s)); \
-    }
-SM_HLSL_BITCAST16(asint16, int16_t)
-SM_HLSL_BITCAST16(asuint16, uint16_t)
-#if defined(SHADER_MATH_HAS_HALF)
-SM_HLSL_BITCAST16(asfloat16, detail::half_t)
-#endif
-#undef SM_HLSL_BITCAST16
-
-// countbits / firstbithigh / firstbitlow / reversebits on integer vectors and
-// scalars of 16, 32 and 64 bits (a float or half argument converts to int, as
-// in HLSL). countbits / firstbithigh / firstbitlow give uint; firstbithigh on
-// a signed integer is the highest bit that differs from the sign bit, and
-// both give 0xFFFFFFFF where there is no such bit. reversebits keeps the
-// integer type.
-#define SM_HLSL_BITFN(name, fn)                                                          \
-    template <class A>                                                                   \
-        requires detail::VecOf<A, lang_tag>                                              \
-    SHADER_MATH_INLINE auto name(const A& a) {                                           \
-        return detail::map_int_lanes<uint>(detail::bits_vec(a), detail::fn{});           \
-    }                                                                                    \
-    template <class S>                                                                   \
-        requires detail::is_bits_scalar_v<S>                                             \
-    SHADER_MATH_INLINE uint name(const S& s) {                                           \
-        return detail::fn{}(detail::bits_scalar(s));                                     \
-    }
-SM_HLSL_BITFN(countbits, popcount_fn)
-SM_HLSL_BITFN(firstbithigh, high_fn)
-SM_HLSL_BITFN(firstbitlow, low_fn)
-#undef SM_HLSL_BITFN
-template <class A>
-    requires detail::VecOf<A, lang_tag>
-SHADER_MATH_INLINE auto reversebits(const A& a) {
-    using T = detail::bits_elem_t<detail::vec_elem_t<A>>;
-    return detail::map_int_lanes<T>(detail::bits_vec(a), detail::reverse_fn{});
-}
-template <class S>
-    requires detail::is_bits_scalar_v<S>
-SHADER_MATH_INLINE auto reversebits(const S& s) {
-    return detail::reverse_fn{}(detail::bits_scalar(s));
-}
-
-// f32tof16 / f16tof32: the binary16 bits of a float in the low 16 bits of a
-// uint (rounded to nearest even), and back from the low 16 bits; vectors and
-// scalars
-template <class A>
-    requires(detail::VecOf<A, lang_tag> && std::is_same_v<detail::vec_elem_t<A>, float>)
-SHADER_MATH_INLINE auto f32tof16(const A& a) {
-    return detail::map_int_lanes<uint>(
-        a, [](float x) { return static_cast<uint>(detail::half_bits::from_f32(x)); });
-}
-template <class S>
-    requires(!detail::VecLike<S> && std::is_arithmetic_v<typename detail::scalar_value<std::remove_cvref_t<S>>::type> &&
-             !std::is_same_v<typename detail::scalar_value<std::remove_cvref_t<S>>::type, bool>)
-SHADER_MATH_INLINE uint f32tof16(const S& s) {
-    using V = typename detail::scalar_value<std::remove_cvref_t<S>>::type;
-    return detail::half_bits::from_f32(static_cast<float>(static_cast<V>(s)));
-}
-template <class A>
-    requires(detail::VecOf<A, lang_tag> && detail::Int32Vec<A>)
-SHADER_MATH_INLINE auto f16tof32(const A& a) {
-    return detail::map_int_lanes<float>(a, [](auto x) {
-        return detail::half_bits::to_f32(static_cast<unsigned short>(static_cast<uint>(x) & 0xFFFFu));
-    });
-}
-template <class S>
-    requires detail::is_int32_scalar_v<S>
-SHADER_MATH_INLINE float f16tof32(const S& s) {
-    return detail::half_bits::to_f32(static_cast<unsigned short>(static_cast<uint>(s) & 0xFFFFu));
-}
-
-// ---- mul: the 9 official overloads ------------------------------------------
-// Operands whose inner dimensions differ are truncated to the smaller one, as
-// DXC does (with a warning): mul(v4, m33) uses v4.xyz. See the end of the list.
-template <class A, class B>
-    requires detail::ScalarCall<A, B>
-SHADER_MATH_INLINE auto mul(const A& a, const B& b) {
-    using T = detail::scalar_call_t<A, B>;
-    return static_cast<T>(static_cast<T>(a) * static_cast<T>(b));
-}
-
-template <class V, class S>
-    requires(detail::VecOf<V, lang_tag> && detail::AnyScalarOf<S, V>)
-SHADER_MATH_INLINE auto mul(const S& s, const V& v) {
-    return s * detail::to_vec(v);
-}
-template <class V, class S>
-    requires(detail::VecOf<V, lang_tag> && detail::AnyScalarOf<S, V>)
-SHADER_MATH_INLINE auto mul(const V& v, const S& s) {
-    return detail::to_vec(v) * s;
-}
-template <int R, int C, class T, class S>
-    requires(!std::is_same_v<T, bool> && detail::AnyScalarOf<S, detail::hmat_row_op_t<C, T>> &&
-             !(R == 1 && std::is_same_v<std::remove_cvref_t<S>, vector<T, 1>>))
-SHADER_MATH_INLINE auto mul(const S& s, const matrix<T, R, C>& m) {
-    return s * m;
-}
-template <int R, int C, class T, class S>
-    requires(!std::is_same_v<T, bool> && detail::AnyScalarOf<S, detail::hmat_row_op_t<C, T>> &&
-             !(C == 1 && std::is_same_v<std::remove_cvref_t<S>, vector<T, 1>>))
-SHADER_MATH_INLINE auto mul(const matrix<T, R, C>& m, const S& s) {
-    return m * s;
-}
-
-// vector x vector: equivalent to dot()
-template <class A, class B>
-    requires(detail::SameVec<A, B> && detail::VecOf<A, lang_tag>)
-SHADER_MATH_INLINE detail::vec_elem_t<A> mul(const A& a, const B& b) {
-    if constexpr (detail::IntVec<A>)
-        return detail::idot(a, b);
-    else
-        return detail::dot(a, b);
-}
-template <class A, class B>
-    requires(detail::MixedVec<A, B> && detail::VecOf<A, lang_tag>)
-SHADER_MATH_INLINE auto mul(const A& a, const B& b) {
-    using M = detail::mixed_t<A, B>;
-    return mul(M(detail::to_vec(a)), M(detail::to_vec(b)));
-}
-
-// row vector x matrix
-template <class V, int M, int N2, class T>
-    requires(!std::is_same_v<T, bool> && std::is_same_v<detail::vec_t<V>, vector<T, M>>)
-SHADER_MATH_INLINE vector<T, N2> mul(const V& v0, const matrix<T, M, N2>& m) {
-    const vector<T, M> v = detail::to_vec(v0);
-    if constexpr (M == 1 && N2 == 1) {
-        return vector<T, 1>((detail::hvec<2, T>(v[0]) * detail::hvec<2, T>(m.row_[0][0]))[0]);
-    } else if constexpr (M == 1) {
-        return vector<T, N2>(detail::vops<T>::mul(detail::vops<T>::splat(v[0]), m.row_[0].q_));
-    } else if constexpr (N2 == 1) {
-        T t[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
-        for (int k = 0; k < M; ++k) t[k] = m.row_[k][0];
-        return vector<T, 1>(mul(v, vector<T, M>(detail::vops<T>::load4(t))));
-    } else {
-        return vector<T, N2>(detail::mad_accum<M>(v.q_, m.row_));
-    }
-}
-template <class V, int M, int N2, class T>
-    requires(!std::is_same_v<T, bool> && detail::VecOf<V, lang_tag> && detail::vec_size_v<V> == M &&
-             detail::MixedElems<detail::vec_elem_t<V>, T, lang_tag>)
-SHADER_MATH_INLINE auto mul(const V& v, const matrix<T, M, N2>& m) {
-    using E = detail::common_elem_t<detail::vec_elem_t<V>, T, lang_tag>;
-    return mul(vector<E, M>(detail::to_vec(v)), matrix<E, M, N2>(m));
-}
-
-// matrix x column vector
-template <int M, int K, class T, class V>
-    requires(!std::is_same_v<T, bool> && std::is_same_v<detail::vec_t<V>, vector<T, K>>)
-SHADER_MATH_INLINE vector<T, M> mul(const matrix<T, M, K>& m, const V& v0) {
-    const vector<T, K> v = detail::to_vec(v0);
-    T t[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
-    for (int r = 0; r < M; ++r) {
-        if constexpr (K == 1)
-            t[r] = (detail::hvec<2, T>(m.row_[r][0]) * detail::hvec<2, T>(v[0]))[0];
-        else
-            t[r] = mul(m.row_[r], v);
-    }
-    if constexpr (M == 1)
-        return vector<T, 1>(t[0]);
-    else
-        return vector<T, M>(detail::vops<T>::load4(t));
-}
-template <int M, int K, class T, class V>
-    requires(!std::is_same_v<T, bool> && detail::VecOf<V, lang_tag> && detail::vec_size_v<V> == K &&
-             detail::MixedElems<T, detail::vec_elem_t<V>, lang_tag>)
-SHADER_MATH_INLINE auto mul(const matrix<T, M, K>& m, const V& v) {
-    using E = detail::common_elem_t<T, detail::vec_elem_t<V>, lang_tag>;
-    return mul(matrix<E, M, K>(m), vector<E, K>(detail::to_vec(v)));
-}
-
-// matrix x matrix, with matching inner dimensions
-template <int M, int K, int N2, class T>
-    requires(!std::is_same_v<T, bool>)
-SHADER_MATH_INLINE matrix<T, M, N2> mul(const matrix<T, M, K>& a, const matrix<T, K, N2>& b) {
-    matrix<T, M, N2> o;
-    if constexpr (K == 1 && N2 == 1) {
-        for (int r = 0; r < M; ++r)
-            o.row_[r][0] = (detail::hvec<2, T>(a.row_[r][0]) * detail::hvec<2, T>(b.row_[0][0]))[0];
-    } else if constexpr (K == 1) {
-        for (int r = 0; r < M; ++r)
-            o.row_[r] = vector<T, N2>(
-                detail::vops<T>::mul(detail::vops<T>::splat(a.row_[r][0]), b.row_[0].q_));
-    } else if constexpr (N2 == 1) {
-        T t[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
-        for (int k = 0; k < K; ++k) t[k] = b.row_[k][0];
-        const vector<T, K> bcol(detail::vops<T>::load4(t));
-        for (int r = 0; r < M; ++r) o.row_[r][0] = mul(a.row_[r], bcol);
-    } else {
-        for (int r = 0; r < M; ++r)
-            o.row_[r] = vector<T, N2>(detail::mad_accum<K>(a.row_[r].q_, b.row_));
-    }
-    return o;
-}
-template <int M, int K, int N2, class T, class U>
-    requires(!std::is_same_v<T, bool> && !std::is_same_v<U, bool> &&
-             detail::MixedElems<T, U, lang_tag>)
-SHADER_MATH_INLINE auto mul(const matrix<T, M, K>& a, const matrix<U, K, N2>& b) {
-    using E = detail::common_elem_t<T, U, lang_tag>;
-    return mul(matrix<E, M, K>(a), matrix<E, K, N2>(b));
-}
-
-// Different inner dimensions: the longer side is truncated to the shorter
-template <class A, class B>
-    requires detail::TruncVec<A, B>
-SHADER_MATH_INLINE auto mul(const A& a, const B& b) {
-    constexpr int K = detail::min_size_v<A, B>;
-    return mul(detail::cut_vec<K>(a), detail::cut_vec<K>(b));
-}
-template <class V, int M, int N2, class T>
-    requires(!std::is_same_v<T, bool> && detail::VecOf<V, lang_tag> && M >= 2 &&
-             detail::vec_size_v<V> != M)
-SHADER_MATH_INLINE auto mul(const V& v, const matrix<T, M, N2>& m) {
-    constexpr int K = detail::vec_size_v<V> < M ? detail::vec_size_v<V> : M;
-    return mul(detail::cut_vec<K>(v), matrix<T, K, N2>(m));
-}
-template <int M, int K0, class T, class V>
-    requires(!std::is_same_v<T, bool> && detail::VecOf<V, lang_tag> && K0 >= 2 &&
-             detail::vec_size_v<V> != K0)
-SHADER_MATH_INLINE auto mul(const matrix<T, M, K0>& m, const V& v) {
-    constexpr int K = detail::vec_size_v<V> < K0 ? detail::vec_size_v<V> : K0;
-    return mul(matrix<T, M, K>(m), detail::cut_vec<K>(v));
-}
-template <int M, int K1, int K2, int N2, class T, class U>
-    requires(!std::is_same_v<T, bool> && !std::is_same_v<U, bool> && K1 != K2)
-SHADER_MATH_INLINE auto mul(const matrix<T, M, K1>& a, const matrix<U, K2, N2>& b) {
-    constexpr int K = K1 < K2 ? K1 : K2;
-    return mul(matrix<T, M, K>(a), matrix<U, K, N2>(b));
-}
-
-#if defined(SHADER_MATH_HAS_AVX_2ROW)
-// float 4x4 product on the shared YMM kernel (AVX1 + FMA3, bit-identical to
-// the 128-bit path); this non-template overload simply wins overload
-// resolution when available.
-SHADER_MATH_INLINE matrix<float, 4, 4> mul(const matrix<float, 4, 4>& a, const matrix<float, 4, 4>& b) {
-    matrix<float, 4, 4> o;
-    detail::avx2row::mul4x4(a.row_, b.row_, o.row_);
-    return o;
-}
-#endif
-
-// all / any on numeric matrices: every / some element is nonzero
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool>)
-SHADER_MATH_INLINE bool all(const matrix<T, R, C>& m) {
-    for (int r = 0; r < R; ++r)
-        if (!all(detail::hmat_row_in(m.row_[r]))) return false;
-    return true;
-}
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool>)
-SHADER_MATH_INLINE bool any(const matrix<T, R, C>& m) {
-    for (int r = 0; r < R; ++r)
-        if (any(detail::hmat_row_in(m.row_[r]))) return true;
-    return false;
-}
-
-// ---- transpose / determinant / inverse ---------------------------------------
-template <int R, int C, class T>
-SHADER_MATH_INLINE matrix<T, C, R> transpose(const matrix<T, R, C>& m) {
-    matrix<T, C, R> o;
-    if constexpr (std::is_same_v<T, bool>) {
-        for (int r = 0; r < R; ++r)
-            for (int c = 0; c < C; ++c) o.row_[c][r] = static_cast<bool>(m.row_[r][c]);
-    } else {
-        detail::transpose_regs<R, C>(m.row_, o.row_);
-    }
-    return o;
-}
-
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool>)
-SHADER_MATH_INLINE auto determinant(const matrix<T, R, C>& m) {
-    if constexpr (R != C)  // cut to a square one, as HLSL does
-        return determinant(matrix<T, (R < C ? R : C), (R < C ? R : C)>(m));
-    else if constexpr (detail::is_int_elem_v<T> || std::is_same_v<T, double>)  // converted to float, as HLSL does
-        return detail::det_regs<R>(matrix<float, R, C>(m).row_);
-    else
-        return detail::det_regs<R>(m.row_);
-}
-
-
-// ---- component-wise intrinsics on matrices ----------------------------------
-// HLSL applies its component-wise intrinsics to matrices too; GLSL's generic
-// functions take genType (scalars / vectors) only, so these exist in hlsl
-// alone. Each row goes through the vector intrinsic of the same name; an
-// overload exists only where the row function does, and the result element is
-// the row result's (sqrt(int3x3) is a float3x3, as in HLSL).
-#define SM_HLSL_MAT_UNARY(name)                                                       \
-    template <int R, int C, class T>                                                  \
-        requires(!std::is_same_v<T, bool> &&                                          \
-                 requires(const detail::hmat_row_op_t<C, T>& v) { name(v); })         \
-    SHADER_MATH_INLINE auto name(const matrix<T, R, C>& m) {                          \
-        detail::hmat_of_rows<R, C, decltype(name(detail::hmat_row_in(m.row_[0])))> o; \
-        for (int r = 0; r < R; ++r)                                                   \
-            detail::hmat_row_out(o.row_[r], name(detail::hmat_row_in(m.row_[r])));    \
-        return o;                                                                     \
-    }
-SM_HLSL_MAT_UNARY(abs)
-SM_HLSL_MAT_UNARY(sign)
-SM_HLSL_MAT_UNARY(floor)
-SM_HLSL_MAT_UNARY(ceil)
-SM_HLSL_MAT_UNARY(trunc)
-SM_HLSL_MAT_UNARY(round)
-SM_HLSL_MAT_UNARY(frac)
-SM_HLSL_MAT_UNARY(saturate)
-SM_HLSL_MAT_UNARY(sqrt)
-SM_HLSL_MAT_UNARY(rsqrt)
-SM_HLSL_MAT_UNARY(rcp)
-SM_HLSL_MAT_UNARY(exp)
-SM_HLSL_MAT_UNARY(exp2)
-SM_HLSL_MAT_UNARY(log)
-SM_HLSL_MAT_UNARY(log10)
-SM_HLSL_MAT_UNARY(log2)
-SM_HLSL_MAT_UNARY(sin)
-SM_HLSL_MAT_UNARY(cos)
-SM_HLSL_MAT_UNARY(tan)
-SM_HLSL_MAT_UNARY(asin)
-SM_HLSL_MAT_UNARY(acos)
-SM_HLSL_MAT_UNARY(atan)
-SM_HLSL_MAT_UNARY(sinh)
-SM_HLSL_MAT_UNARY(cosh)
-SM_HLSL_MAT_UNARY(tanh)
-SM_HLSL_MAT_UNARY(radians)
-SM_HLSL_MAT_UNARY(degrees)
-#undef SM_HLSL_MAT_UNARY
-
-// matrix (op) matrix of the same shape, and matrix (op) scalar
-#define SM_HLSL_MAT_BINARY(name)                                                      \
-    template <int R, int C, class T>                                                  \
-        requires(!std::is_same_v<T, bool> &&                                          \
-                 requires(const detail::hmat_row_op_t<C, T>& v) { name(v, v); })      \
-    SHADER_MATH_INLINE auto name(const matrix<T, R, C>& a, const matrix<T, R, C>& b) { \
-        detail::hmat_of_rows<R, C, decltype(name(detail::hmat_row_in(a.row_[0]),      \
-                                                 detail::hmat_row_in(b.row_[0])))>    \
-            o;                                                                        \
-        for (int r = 0; r < R; ++r)                                                   \
-            detail::hmat_row_out(                                                     \
-                o.row_[r], name(detail::hmat_row_in(a.row_[r]), detail::hmat_row_in(b.row_[r]))); \
-        return o;                                                                     \
-    }                                                                                 \
-    template <int R, int C, class T, class S>                                         \
-        requires(!std::is_same_v<T, bool> && detail::AnyScalarOf<S, detail::hmat_row_op_t<C, T>> &&               \
-                 requires(const detail::hmat_row_op_t<C, T>& v, const S& s) {         \
-                     name(v, s);                                                      \
-                 })                                                                   \
-    SHADER_MATH_INLINE auto name(const matrix<T, R, C>& a, const S& s) {              \
-        detail::hmat_of_rows<R, C, decltype(name(detail::hmat_row_in(a.row_[0]), s))> o; \
-        for (int r = 0; r < R; ++r)                                                   \
-            detail::hmat_row_out(o.row_[r], name(detail::hmat_row_in(a.row_[r]), s)); \
-        return o;                                                                     \
-    }
-SM_HLSL_MAT_BINARY(min)
-SM_HLSL_MAT_BINARY(max)
-SM_HLSL_MAT_BINARY(pow)
-SM_HLSL_MAT_BINARY(fmod)
-SM_HLSL_MAT_BINARY(ldexp)
-#undef SM_HLSL_MAT_BINARY
-
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool> &&
-             requires(const detail::hmat_row_op_t<C, T>& v) { atan2(v, v); })
-SHADER_MATH_INLINE auto atan2(const matrix<T, R, C>& y, const matrix<T, R, C>& x) {
-    detail::hmat_of_rows<R, C, decltype(atan2(detail::hmat_row_in(y.row_[0]),
-                                              detail::hmat_row_in(x.row_[0])))>
-        o;
-    for (int r = 0; r < R; ++r)
-        detail::hmat_row_out(
-            o.row_[r], atan2(detail::hmat_row_in(y.row_[r]), detail::hmat_row_in(x.row_[r])));
-    return o;
-}
-
-// step(edge, x): edge-first, so the scalar form is (scalar, matrix)
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool> &&
-             requires(const detail::hmat_row_op_t<C, T>& v) { step(v, v); })
-SHADER_MATH_INLINE auto step(const matrix<T, R, C>& edge, const matrix<T, R, C>& x) {
-    detail::hmat_of_rows<R, C, decltype(step(detail::hmat_row_in(edge.row_[0]),
-                                             detail::hmat_row_in(x.row_[0])))>
-        o;
-    for (int r = 0; r < R; ++r)
-        detail::hmat_row_out(
-            o.row_[r], step(detail::hmat_row_in(edge.row_[r]), detail::hmat_row_in(x.row_[r])));
-    return o;
-}
-template <int R, int C, class T, class S>
-    requires(!std::is_same_v<T, bool> && detail::AnyScalarOf<S, detail::hmat_row_op_t<C, T>> &&
-             requires(const detail::hmat_row_op_t<C, T>& v, const S& s) { step(s, v); })
-SHADER_MATH_INLINE auto step(const S& edge, const matrix<T, R, C>& x) {
-    detail::hmat_of_rows<R, C, decltype(step(edge, detail::hmat_row_in(x.row_[0])))> o;
-    for (int r = 0; r < R; ++r)
-        detail::hmat_row_out(o.row_[r], step(edge, detail::hmat_row_in(x.row_[r])));
-    return o;
-}
-
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool> &&
-             requires(const detail::hmat_row_op_t<C, T>& v) { lerp(v, v, v); })
-SHADER_MATH_INLINE auto lerp(const matrix<T, R, C>& a, const matrix<T, R, C>& b,
-                             const matrix<T, R, C>& t) {
-    detail::hmat_of_rows<R, C, decltype(lerp(detail::hmat_row_in(a.row_[0]),
-                                             detail::hmat_row_in(b.row_[0]),
-                                             detail::hmat_row_in(t.row_[0])))>
-        o;
-    for (int r = 0; r < R; ++r)
-        detail::hmat_row_out(o.row_[r],
-                             lerp(detail::hmat_row_in(a.row_[r]), detail::hmat_row_in(b.row_[r]),
-                                  detail::hmat_row_in(t.row_[r])));
-    return o;
-}
-template <int R, int C, class T, class S>
-    requires(!std::is_same_v<T, bool> && detail::AnyScalarOf<S, detail::hmat_row_op_t<C, T>> &&
-             requires(const detail::hmat_row_op_t<C, T>& v, const S& s) { lerp(v, v, s); })
-SHADER_MATH_INLINE auto lerp(const matrix<T, R, C>& a, const matrix<T, R, C>& b, const S& t) {
-    detail::hmat_of_rows<R, C, decltype(lerp(detail::hmat_row_in(a.row_[0]),
-                                             detail::hmat_row_in(b.row_[0]), t))>
-        o;
-    for (int r = 0; r < R; ++r)
-        detail::hmat_row_out(
-            o.row_[r], lerp(detail::hmat_row_in(a.row_[r]), detail::hmat_row_in(b.row_[r]), t));
-    return o;
-}
-
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool>)
-SHADER_MATH_INLINE matrix<T, R, C> clamp(const matrix<T, R, C>& x, const matrix<T, R, C>& lo,
-                                         const matrix<T, R, C>& hi) {
-    matrix<T, R, C> o;
-    for (int r = 0; r < R; ++r)
-        detail::hmat_row_out(o.row_[r],
-                             clamp(detail::hmat_row_in(x.row_[r]), detail::hmat_row_in(lo.row_[r]),
-                                   detail::hmat_row_in(hi.row_[r])));
-    return o;
-}
-template <int R, int C, class T, class SL, class SH>
-    requires(!std::is_same_v<T, bool> && detail::AnyScalarOf<SL, detail::hmat_row_op_t<C, T>> && detail::AnyScalarOf<SH, detail::hmat_row_op_t<C, T>>)
-SHADER_MATH_INLINE auto clamp(const matrix<T, R, C>& x, const SL& lo, const SH& hi) {
-    detail::hmat_of_rows<R, C, decltype(clamp(detail::hmat_row_in(x.row_[0]), lo, hi))> o;
-    for (int r = 0; r < R; ++r)
-        detail::hmat_row_out(o.row_[r], clamp(detail::hmat_row_in(x.row_[r]), lo, hi));
-    return o;
-}
-
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool> &&
-             requires(const detail::hmat_row_op_t<C, T>& v) { smoothstep(v, v, v); })
-SHADER_MATH_INLINE auto smoothstep(const matrix<T, R, C>& lo, const matrix<T, R, C>& hi,
-                                   const matrix<T, R, C>& x) {
-    detail::hmat_of_rows<R, C, decltype(smoothstep(detail::hmat_row_in(lo.row_[0]),
-                                                   detail::hmat_row_in(hi.row_[0]),
-                                                   detail::hmat_row_in(x.row_[0])))>
-        o;
-    for (int r = 0; r < R; ++r)
-        detail::hmat_row_out(o.row_[r],
-                             smoothstep(detail::hmat_row_in(lo.row_[r]),
-                                        detail::hmat_row_in(hi.row_[r]),
-                                        detail::hmat_row_in(x.row_[r])));
-    return o;
-}
-template <int R, int C, class T, class SL, class SH>
-    requires(!std::is_same_v<T, bool> && detail::AnyScalarOf<SL, detail::hmat_row_op_t<C, T>> && detail::AnyScalarOf<SH, detail::hmat_row_op_t<C, T>> &&
-             requires(const detail::hmat_row_op_t<C, T>& v, const SL& sl, const SH& sh) {
-                 smoothstep(sl, sh, v);
-             })
-SHADER_MATH_INLINE auto smoothstep(const SL& lo, const SH& hi, const matrix<T, R, C>& x) {
-    detail::hmat_of_rows<R, C, decltype(smoothstep(lo, hi, detail::hmat_row_in(x.row_[0])))> o;
-    for (int r = 0; r < R; ++r)
-        detail::hmat_row_out(o.row_[r], smoothstep(lo, hi, detail::hmat_row_in(x.row_[r])));
-    return o;
-}
-
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool> &&
-             requires(const detail::hmat_row_op_t<C, T>& v) { mad(v, v, v); })
-SHADER_MATH_INLINE matrix<T, R, C> mad(const matrix<T, R, C>& a, const matrix<T, R, C>& b,
-                                       const matrix<T, R, C>& c) {
-    matrix<T, R, C> o;
-    for (int r = 0; r < R; ++r)
-        detail::hmat_row_out(o.row_[r],
-                             mad(detail::hmat_row_in(a.row_[r]), detail::hmat_row_in(b.row_[r]),
-                                 detail::hmat_row_in(c.row_[r])));
-    return o;
-}
-template <int R, int C>
-SHADER_MATH_INLINE matrix<double, R, C> fma(const matrix<double, R, C>& a,
-                                            const matrix<double, R, C>& b,
-                                            const matrix<double, R, C>& c) {
-    matrix<double, R, C> o;
-    for (int r = 0; r < R; ++r)
-        detail::hmat_row_out(o.row_[r],
-                             fma(detail::hmat_row_in(a.row_[r]), detail::hmat_row_in(b.row_[r]),
-                                 detail::hmat_row_in(c.row_[r])));
-    return o;
-}
-
-// classification -> boolRxC
-#define SM_HLSL_MAT_CLASSIFY(name)                                                    \
-    template <int R, int C, class T>                                                  \
-        requires(!std::is_same_v<T, bool> &&                                          \
-                 requires(const detail::hmat_row_op_t<C, T>& v) { name(v); })         \
-    SHADER_MATH_INLINE matrix<bool, R, C> name(const matrix<T, R, C>& m) {            \
-        matrix<bool, R, C> o;                                                         \
-        for (int r = 0; r < R; ++r)                                                   \
-            detail::hmat_brow_out<C>(o.row_[r], name(detail::hmat_row_in(m.row_[r]))); \
-        return o;                                                                     \
-    }
-SM_HLSL_MAT_CLASSIFY(isnan)
-SM_HLSL_MAT_CLASSIFY(isinf)
-SM_HLSL_MAT_CLASSIFY(isfinite)
-#undef SM_HLSL_MAT_CLASSIFY
-
-
-// ---- arguments of other widths, element types and kinds ---------------------
-// HLSL converts every argument of an intrinsic to one type: vectors and
-// matrices are cut to the smallest shape, scalars are splatted, a bool counts
-// as an int. The overloads above take the calls that need none of this; the
-// ones here bring the rest into that form and call them.
-}  // namespace hlsl
+// ---- arguments of operators and functions -----------------------------------
+// HLSL converts the operands of an operator and the arguments of an intrinsic
+// to one element type and one shape: a scalar spreads over the others, longer
+// vectors and larger matrices are cut, and every numeric type and bool
+// converts to every other. The declarations below classify the arguments,
+// work out both (following DXC) and convert; every operator and function of
+// the language then runs on registers of that one type.
 namespace detail {
 
+// (ints: comparing enums makes MSVC try the operators below on them)
+struct hkind {
+    static constexpr int none = 0, scalar = 1, vec = 2, mat = 3;
+};
+
+// The element type of a scalar: bool, half, float, double or an integer of
+// 16, 32 or 64 bits; void for anything else
 template <class V>
-struct hmat_shape {
-    static constexpr int rows = 0, cols = 0;
-    using elem = void;
-};
-template <class T, int R, int C>
-struct hmat_shape<hlsl::matrix<T, R, C>> {
-    static constexpr int rows = R, cols = C;
-    using elem = T;
-};
-template <class A>
-using hshape = hmat_shape<std::remove_cvref_t<A>>;
-template <class A>
-inline constexpr bool is_hmat_v = hshape<A>::rows > 0;
-
-// The components of an argument as a vector: 0 for scalars and matrices
-template <class A>
-inline constexpr int width_v = vec_size_v<A> >= 2 ? vec_size_v<A> : bvec_size_v<A>;
-template <class A>
-concept HlslVecArg = VecOf<A, hlsl::lang_tag> || BoolVecOf<A, hlsl::lang_tag>;
-template <class A>
-concept HlslScalarArg = !HlslVecArg<A> && !is_hmat_v<A> &&
-                        (is_num_v<num_elem_t<A>> || std::is_same_v<num_elem_t<A>, bool>);
-
-// The type an argument contributes: void for the ones that adapt to the
-// others (bools, and int and double scalars, which are taken for literals)
-template <class A>
-struct strong_elem {
-    static constexpr auto pick() {
-        if constexpr (is_hmat_v<A>) {
-            using T = typename hshape<A>::elem;
-            return std::type_identity<std::conditional_t<std::is_same_v<T, bool>, void, T>>{};
-        } else if constexpr (vec_size_v<A> >= 2) {
-            return std::type_identity<vec_elem_t<A>>{};
-        } else if constexpr (bvec_size_v<A> >= 2) {
-            return std::type_identity<void>{};
-        } else {
-            using T = num_elem_t<A>;
-            return std::type_identity<
-                std::conditional_t<std::is_same_v<T, bool> || std::is_same_v<T, int> ||
-                                       std::is_same_v<T, double>,
-                                   void, T>>{};
-        }
+constexpr auto hlsl_num() {
+    if constexpr (std::is_same_v<V, bool> || is_num_v<V>) {
+        return std::type_identity<V>{};
+    } else if constexpr (std::is_integral_v<V>) {
+        using S = std::conditional_t<sizeof(V) == 2, std::int16_t,
+                                     std::conditional_t<sizeof(V) == 8, std::int64_t, std::int32_t>>;
+        return std::type_identity<
+            std::conditional_t<std::is_signed_v<V>, S, std::make_unsigned_t<S>>>{};
+    } else {
+        return std::type_identity<std::conditional_t<std::is_floating_point_v<V>, double, void>>{};
     }
-    using type = typename decltype(pick())::type;
+}
+template <class V>
+using hlsl_num_t = typename decltype(hlsl_num<V>())::type;
+
+// What an argument is: its kind, rows and columns (a vector is one row) and
+// element type
+template <class A>
+struct harg_traits {
+    using value = typename scalar_value<A>::type;
+    using elem = hlsl_num_t<value>;
+    static constexpr int kind =
+        std::is_void_v<elem> || std::is_same_v<typename scalar_lang<A>::type, glsl::lang_tag>
+            ? hkind::none
+            : hkind::scalar;
+    static constexpr int rows = 1, cols = 1;
+    // int and double are taken for literals (1, 0.5), which adapt to the
+    // others; a variable of the type cannot be told apart
+    static constexpr bool literal = std::is_same_v<A, int> || std::is_same_v<A, double>;
 };
 template <class A>
-inline constexpr bool is_double_scalar_v = false;
-template <HlslScalarArg A>
-inline constexpr bool is_double_scalar_v<A> = std::is_same_v<num_elem_t<A>, double>;
-template <class... Ts>
-struct strong_common {
+    requires(vec_size_v<A> >= 1)
+struct harg_traits<A> {
+    using elem = vec_elem_t<A>;
+    static constexpr int kind =
+        std::is_same_v<vec_lang_t<A>, hlsl::lang_tag> ? hkind::vec : hkind::none;
+    static constexpr int rows = 1, cols = vec_size_v<A>;
+    static constexpr bool literal = false;
+};
+template <class A>
+    requires(bvec_size_v<A> >= 2)
+struct harg_traits<A> {
+    using elem = bool;
+    static constexpr int kind =
+        std::is_same_v<bvec_lang_t<A>, hlsl::lang_tag> ? hkind::vec : hkind::none;
+    static constexpr int rows = 1, cols = bvec_size_v<A>;
+    static constexpr bool literal = false;
+};
+struct hbool_component {
+    using value = bool;
+    using elem = bool;
+    static constexpr int kind = hkind::scalar;
+    static constexpr int rows = 1, cols = 1;
+    static constexpr bool literal = false;
+};
+template <int N, int I>
+struct harg_traits<bswz<N, I, hlsl::lang_tag>> : hbool_component {};
+template <>
+struct harg_traits<bref<hlsl::lang_tag>> : hbool_component {};
+template <class T, int R, int C>
+struct harg_traits<hlsl::matrix<T, R, C>> {
+    using elem = T;
+    static constexpr int kind = hkind::mat;
+    static constexpr int rows = R, cols = C;
+    static constexpr bool literal = false;
+};
+template <class A>
+using harg = harg_traits<std::remove_cvref_t<A>>;
+template <class A>
+using helem_t = typename harg<A>::elem;
+template <class A>
+concept HlslArg = harg<A>::kind != hkind::none;
+template <class A>
+concept HlslScalar = harg<A>::kind == hkind::scalar;
+template <class A>
+concept HlslVec = harg<A>::kind == hkind::vec;
+template <class A>
+concept HlslMat = harg<A>::kind == hkind::mat;
+// one component, however it is spelled (float, float1, float1x1)
+template <class A>
+inline constexpr bool hsingle_v = harg<A>::rows * harg<A>::cols == 1;
+template <class A>
+inline constexpr bool hplain_v =
+    std::is_arithmetic_v<std::remove_cvref_t<A>> || is_half_elem_v<std::remove_cvref_t<A>>;
+
+// ---- shapes: a kind, rows and columns in one number (0: none)
+constexpr int hshape_vec(int n) { return 200 + n; }
+constexpr int hshape_mat(int r, int c) { return 300 + r * 10 + c; }
+inline constexpr int hshape_scalar = 100;
+// The kind, rows and columns of an argument as values. The functions below take
+// them as parameters: conditions on template arguments warn in MSVC (C4127)
+struct hdim {
+    int kind, rows, cols;
+};
+template <class A>
+inline constexpr hdim hdim_v{harg<A>::kind, harg<A>::rows, harg<A>::cols};
+template <class... As>
+constexpr bool hall_args(const As&... a) {
+    return ((a.kind != hkind::none) && ...);
+}
+constexpr int hshape_of(const hdim& d) {
+    return d.kind == hkind::scalar ? hshape_scalar
+           : d.kind == hkind::vec  ? hshape_vec(d.cols)
+                                   : hshape_mat(d.rows, d.cols);
+}
+template <class A>
+inline constexpr int hshape_v = hshape_of(hdim_v<A>);
+template <int S>
+inline constexpr int hrows_v = S / 100 == 3 ? S / 10 % 10 : 1;
+template <int S>
+inline constexpr int hcols_v = S / 100 == 1 ? 1 : S % 10;
+
+// The shape of a function call: the smallest width of its vectors, or rows
+// and columns of its matrices; vectors and matrices do not mix
+template <class... Ds>
+constexpr int hfn_shape_of(const Ds&... ds) {
+    int width = 9, rows = 9, cols = 9;
+    bool vec = false, mat = false;
+    auto put = [&](const hdim& d) {
+        if (d.kind == hkind::vec) {
+            vec = true;
+            width = d.cols < width ? d.cols : width;
+        } else if (d.kind == hkind::mat) {
+            mat = true;
+            rows = d.rows < rows ? d.rows : rows;
+            cols = d.cols < cols ? d.cols : cols;
+        }
+    };
+    if (!hall_args(ds...)) return 0;
+    (put(ds), ...);
+    if (vec && mat) return 0;
+    return vec ? hshape_vec(width) : mat ? hshape_mat(rows, cols) : hshape_scalar;
+}
+template <class... As>
+constexpr int hfn_shape() {
+    return hfn_shape_of(hdim_v<As>...);
+}
+// The shape of a binary operator: one component spreads; of two vectors the
+// shorter, of two matrices the one the other contains; a vector next to a
+// matrix of one row or column (or a float4 next to a 2x2) the shorter, the
+// left one when they are as long
+constexpr int hop_shape_of(const hdim& x, const hdim& y) {
+    if (!hall_args(x, y)) return 0;
+    const int a = hshape_of(x), b = hshape_of(y);
+    const int n = x.rows * x.cols, m = y.rows * y.cols;
+    if (m == 1) return a;
+    if (n == 1) return b;
+    if (x.kind == y.kind) {
+        if (x.rows <= y.rows && x.cols <= y.cols) return a;
+        return x.rows >= y.rows && x.cols >= y.cols ? b : 0;
+    }
+    if (n == m) return a;
+    const hdim& mat = x.kind == hkind::mat ? x : y;
+    if (mat.rows != 1 && mat.cols != 1) return 0;
+    return n < m ? a : b;
+}
+template <class A, class B>
+constexpr int hop_shape() {
+    return hop_shape_of(hdim_v<A>, hdim_v<B>);
+}
+// Whether a value of shape b converts to shape a
+constexpr bool hassignable(int a, int b) {
+    const int ka = a / 100, kb = b / 100;
+    const int ra = ka == 3 ? a / 10 % 10 : 1, ca = ka == 1 ? 1 : a % 10;
+    const int rb = kb == 3 ? b / 10 % 10 : 1, cb = kb == 1 ? 1 : b % 10;
+    if (a == 0 || b == 0) return false;
+    if (ra * ca == 1 || rb * cb == 1) return true;
+    if (ka == kb) return rb >= ra && cb >= ca;
+    if (ra * ca == rb * cb) return true;
+    return (ka == 3 ? ra == 1 || ca == 1 : rb == 1 || cb == 1) && rb * cb >= ra * ca;
+}
+
+// ---- element types
+template <class... As>
+struct hstrong {
     using type = void;
 };
-template <class T, class... Ts>
-struct strong_common<T, Ts...> {
-    using rest = typename strong_common<Ts...>::type;
+template <class A, class... As>
+struct hstrong<A, As...> {
+    using rest = typename hstrong<As...>::type;
     static constexpr auto pick() {
-        if constexpr (std::is_void_v<T>)
+        using T = helem_t<A>;
+        if constexpr (std::is_same_v<T, bool> || harg<A>::literal)
             return std::type_identity<rest>{};
         else if constexpr (std::is_void_v<rest>)
             return std::type_identity<T>{};
@@ -1876,461 +397,1203 @@ struct strong_common<T, Ts...> {
     }
     using type = typename decltype(pick())::type;
 };
-// The element type of the call: float for integers next to a double literal
-template <class... As>
-struct norm_elem {
-    using strong = typename strong_common<typename strong_elem<As>::type...>::type;
-    static constexpr bool literal = (is_double_scalar_v<As> || ...);
-    static constexpr auto pick() {
-        if constexpr (std::is_void_v<strong>)
-            return std::type_identity<std::conditional_t<literal, float, int>>{};
-        else if constexpr (is_int_elem_v<strong> && literal)
-            return std::type_identity<float>{};
+// The type arguments compute in: double, float, half, then the wider integer,
+// unsigned where either is; literals and bools adapt to the others. Bools
+// alone are BoolAs, float in functions and int in operators.
+template <class BoolAs, class... As>
+constexpr auto hcommon() {
+    using T = typename hstrong<As...>::type;
+    constexpr bool fraction =
+        ((harg<As>::literal && std::is_same_v<helem_t<As>, double>) || ...);
+    if constexpr (std::is_void_v<T>) {
+        if constexpr (fraction)
+            return std::type_identity<std::conditional_t<(hplain_v<As> && ...), double, float>>{};
         else
-            return std::type_identity<strong>{};
-    }
-    using type = typename decltype(pick())::type;
-};
-template <class... As>
-using norm_elem_t = typename norm_elem<As...>::type;
-
-template <class... As>
-constexpr int min_width() {
-    int n = 5;
-    ((n = (width_v<As> >= 2 && width_v<As> < n) ? width_v<As> : n), ...);
-    return n;
-}
-template <class... As>
-constexpr int min_rows() {
-    int n = 5;
-    ((n = (is_hmat_v<As> && hshape<As>::rows < n) ? hshape<As>::rows : n), ...);
-    return n;
-}
-template <class... As>
-constexpr int min_cols() {
-    int n = 5;
-    ((n = (is_hmat_v<As> && hshape<As>::cols < n) ? hshape<As>::cols : n), ...);
-    return n;
-}
-
-// Vectors (at least one) and scalars that are not already of one type
-template <class... As>
-concept NormVecArgs = (HlslVecArg<As> || ...) && ((HlslVecArg<As> || HlslScalarArg<As>) && ...) &&
-                      ((BoolVecOf<As, hlsl::lang_tag> || ...) || (HlslScalarArg<As> || ...) ||
-                       !((width_v<As> == min_width<As...>()) && ...));
-// Matrices (at least one) and scalars, likewise
-template <class... As>
-concept NormMatArgs = (is_hmat_v<As> || ...) && ((is_hmat_v<As> || HlslScalarArg<As>) && ...);
-template <class A>
-inline constexpr bool is_bool_hmat_v = std::is_same_v<typename hshape<A>::elem, bool>;
-// The operands of an operator: here one shape has to contain the other
-// (float2x3 + float3x2 is an error, though max(float2x3, float3x2) is not)
-template <class A, class B>
-concept NormMatOps =
-    NormMatArgs<A, B> && (is_bool_hmat_v<A> || is_bool_hmat_v<B> ||
-                          std::is_same_v<A, bool> || std::is_same_v<B, bool> ||
-                          (is_hmat_v<A> && is_hmat_v<B> &&
-                           !(hshape<A>::rows == hshape<B>::rows && hshape<A>::cols == hshape<B>::cols))) &&
-    (!is_hmat_v<A> || !is_hmat_v<B> ||
-     (hshape<A>::rows <= hshape<B>::rows && hshape<A>::cols <= hshape<B>::cols) ||
-     (hshape<A>::rows >= hshape<B>::rows && hshape<A>::cols >= hshape<B>::cols));
-template <class A, class B>
-using norm_mat_t = hlsl::matrix<norm_elem_t<A, B>, min_rows<A, B>(), min_cols<A, B>()>;
-// ... and for vectors; an int vector takes a bool scalar too
-template <class A, class B>
-concept NormVecOps =
-    NormVecArgs<A, B> && (BoolVecOf<A, hlsl::lang_tag> || BoolVecOf<B, hlsl::lang_tag> ||
-                          (IntVec<A> && std::is_same_v<std::remove_cvref_t<B>, bool>) ||
-                          (IntVec<B> && std::is_same_v<std::remove_cvref_t<A>, bool>));
-
-template <class E, int N, class A>
-SHADER_MATH_INLINE hvec<N, E> norm_vec(const A& a) {
-    if constexpr (VecOf<A, hlsl::lang_tag>)
-        return hvec<N, E>(cut_vec<N>(a));
-    else if constexpr (BoolVecOf<A, hlsl::lang_tag>)
-        return hvec<N, E>(bvec<N, hlsl::lang_tag>(to_bvec(a)));
-    else
-        return hvec<N, E>(static_cast<E>(static_cast<num_elem_t<A>>(a)));
-}
-template <class E, int R, int C, class A>
-SHADER_MATH_INLINE hlsl::matrix<E, R, C> norm_mat(const A& a) {
-    if constexpr (is_hmat_v<A>) {
-        hlsl::matrix<E, R, C> o;
-        for (int r = 0; r < R; ++r)
-            for (int c = 0; c < C; ++c) {
-                if constexpr (std::is_same_v<typename hshape<A>::elem, bool>)
-                    o.row_[r][c] = static_cast<bool>(a.row_[r][c]) ? E(1.0f) : E(0.0f);
-                else
-                    o.row_[r][c] = elem_cast<E>(a.row_[r][c]);
-            }
-        return o;
+            return std::type_identity<std::conditional_t<(harg<As>::literal || ...), int, BoolAs>>{};
     } else {
-        return hlsl::matrix<E, R, C>(static_cast<E>(static_cast<num_elem_t<A>>(a)));
+        return std::type_identity<std::conditional_t<fraction && is_int_elem_v<T>, float, T>>{};
     }
+}
+template <class... As>
+using hcommon_t = typename decltype(hcommon<float, As...>())::type;
+template <class... As>
+using hop_elem_t = typename decltype(hcommon<int, As...>())::type;
+// ... of the functions that compute in floating point: half or float
+template <class... As>
+using hfloat_t =
+    std::conditional_t<is_half_elem_v<hcommon_t<As...>>, hcommon_t<As...>, float>;
+// ... of the ones that take half, float and double as they are
+template <class A>
+using hreal_t = std::conditional_t<is_int_elem_v<hcommon_t<A>>, float, hcommon_t<A>>;
+// ... and of the bit functions
+template <class A>
+using hbits_t = std::conditional_t<is_int_elem_v<helem_t<A>>, helem_t<A>, int>;
+
+// ---- conversion
+template <int N, class E>
+struct hvec_of {
+    using type = hvec<N, E>;
+};
+template <int N>
+    requires(N >= 2)
+struct hvec_of<N, bool> {
+    using type = bvec<N, hlsl::lang_tag>;
+};
+template <int N, class E>
+using hvec_of_t = typename hvec_of<N, E>::type;
+template <class E, int S>
+constexpr auto htype() {
+    if constexpr (S / 100 == 1)
+        return std::type_identity<E>{};
+    else if constexpr (S / 100 == 2)
+        return std::type_identity<hvec_of_t<hcols_v<S>, E>>{};
+    else
+        return std::type_identity<hlsl::matrix<E, hrows_v<S>, hcols_v<S>>>{};
+}
+template <class E, int S>
+using htype_t = typename decltype(htype<E, S>())::type;
+
+template <class E, class V>
+SHADER_MATH_INLINE E hcast(V v) {
+    if constexpr (std::is_same_v<E, V>)
+        return v;
+    else if constexpr (std::is_same_v<E, bool>)
+        return v != V(0);
+    else if constexpr (std::is_same_v<V, bool>)
+        return v ? E(1.0f) : E(0.0f);
+    else
+        return elem_cast<E>(v);
+}
+// component i of an argument (row by row)
+template <class E, class A>
+SHADER_MATH_INLINE E hat(const A& a, int i) {
+    using X = harg<A>;
+    if constexpr (X::kind == hkind::scalar) {
+        return hcast<E>(static_cast<typename X::elem>(static_cast<typename X::value>(a)));
+    } else if constexpr (X::kind == hkind::mat) {
+        return hcast<E>(static_cast<typename X::elem>(a.row_[i / X::cols][i % X::cols]));
+    } else if constexpr (bvec_size_v<A> >= 2) {
+        return hcast<E>(static_cast<bool>(a[i]));
+    } else {
+        return hcast<E>(static_cast<typename X::elem>(to_vec(a)[i]));
+    }
+}
+// The argument as shape S of element E
+template <class E, int S, class A>
+SHADER_MATH_INLINE decltype(auto) hconv(const A& a) {
+    using R = htype_t<E, S>;
+    using X = harg<A>;
+    constexpr int rows = hrows_v<S>, cols = hcols_v<S>;
+    if constexpr (std::is_same_v<A, R>) {
+        return (a);
+    } else if constexpr (S == hshape_scalar) {
+        return hat<E>(a, 0);
+    } else if constexpr (hsingle_v<A>) {
+        return R(hat<E>(a, 0));
+    } else if constexpr (X::kind == hkind::vec && S / 100 == 2 && cols >= 2) {
+        if constexpr (bvec_size_v<A> >= 2)
+            return R(to_bvec(a));
+        else
+            return R(to_vec(a));
+    } else if constexpr (S / 100 == 2) {
+        if constexpr (cols == 1) {
+            return R(hat<E>(a, 0));
+        } else {
+            R o;
+            for (int i = 0; i < cols; ++i) o[i] = hat<E>(a, i);
+            return o;
+        }
+    } else {
+        R o;
+        for (int r = 0; r < rows; ++r) {
+            if constexpr (X::kind == hkind::mat && cols >= 2 && X::cols >= 2)
+                o.row_[r] = hconv<E, hshape_vec(cols)>(a.row_[r]);
+            else
+                for (int c = 0; c < cols; ++c)
+                    o.row_[r][c] = hat<E>(a, X::kind == hkind::mat ? r * X::cols + c : r * cols + c);
+        }
+        return o;
+    }
+}
+
+// A row as the glsl vector the shared functions run on (of two lanes for one
+// component), and a result of theirs as an hlsl value
+template <class E>
+SHADER_MATH_INLINE gvec<2, E> hlanes(const E& s) {
+    return gvec<2, E>(s);
+}
+template <int N, class E>
+SHADER_MATH_INLINE auto hlanes(const hvec<N, E>& v) {
+    if constexpr (N == 1)
+        return gvec<2, E>(v.comp_[0]);
+    else
+        return gvec<N, E>(v.q_);
+}
+template <int C, int N, class E>
+SHADER_MATH_INLINE hvec<C, E> hresult(const gvec<N, E>& v) {
+    if constexpr (C == 1)
+        return hvec<1, E>(v[0]);
+    else
+        return hvec<C, E>(v.q_);
+}
+template <int C, int N>
+SHADER_MATH_INLINE hvec_of_t<C, bool> hresult(const bvec<N, glsl::lang_tag>& v) {
+    if constexpr (C == 1)
+        return hvec<1, bool>(v[0]);
+    else
+        return bvec<C, hlsl::lang_tag>(v.m_);
+}
+template <class V>
+struct hresult_elem {
+    using type = bool;
+};
+template <int N, class E>
+struct hresult_elem<gvec<N, E>> {
+    using type = E;
+};
+// f on every row of the arguments, converted to shape S of element E
+template <class E, int S, class F, class... As>
+SHADER_MATH_INLINE auto hmap(F f, const As&... as) {
+    if constexpr (S == hshape_scalar) {
+        const auto r = f(hlanes(hat<E>(as, 0))...);
+        return static_cast<typename hresult_elem<std::remove_cvref_t<decltype(r)>>::type>(r[0]);
+    } else if constexpr (S / 100 == 2) {
+        return hresult<hcols_v<S>>(f(hlanes(hconv<E, S>(as))...));
+    } else {
+        return [&f](const auto&... ms) {
+            using V = std::remove_cvref_t<decltype(f(hlanes(ms.row_[0])...))>;
+            hlsl::matrix<typename hresult_elem<V>::type, hrows_v<S>, hcols_v<S>> o;
+            for (int r = 0; r < hrows_v<S>; ++r)
+                o.row_[r] = hresult<hcols_v<S>>(f(hlanes(ms.row_[r])...));
+            return o;
+        }(hconv<E, S>(as)...);
+    }
+}
+// a bool value as a mask register, for the selection of rows
+template <int N>
+SHADER_MATH_INLINE bvec<N, glsl::lang_tag> hmask(const bvec<N, hlsl::lang_tag>& b) {
+    return bvec<N, glsl::lang_tag>(b.m_);
+}
+SHADER_MATH_INLINE bvec<2, glsl::lang_tag> hmask(const hvec<1, bool>& b) {
+    return bvec<2, glsl::lang_tag>(b.comp_[0]);
+}
+SHADER_MATH_INLINE bvec<2, glsl::lang_tag> hmask(bool b) {
+    return bvec<2, glsl::lang_tag>(b);
+}
+
+// ---- calls
+template <class... As>
+concept HlslCall = hfn_shape<As...>() != 0;
+// scalars and vectors only
+template <class... As>
+concept HlslVecCall = HlslCall<As...> && !(HlslMat<As> || ...);
+template <int N, class... As>
+concept HlslCallOf = sizeof...(As) == N && HlslCall<As...>;
+template <int N, class... As>
+concept HlslVecCallOf = sizeof...(As) == N && HlslVecCall<As...>;
+
+// The operands of operators. C++ keeps its own operators for two scalars, and
+// the ones the languages share take vectors of one type.
+template <class A, class B>
+constexpr bool hshared_op() {
+    if constexpr (SameVec<A, B>)
+        return true;
+    else if constexpr (VecLike<A>)
+        return VecScalar<B, A>;
+    else if constexpr (VecLike<B>)
+        return VecScalar<A, B>;
+    else
+        return false;
+}
+template <class A>
+using hshift_t = std::conditional_t<std::is_same_v<helem_t<A>, bool>, int, helem_t<A>>;
+// Two scalars, one of them a component (v.x): C++ converts the component and
+// uses its own operator. Where that gives another type than HLSL (int for 16
+// bits, a signed result for int and uint16_t) or none at all (half), the
+// operators below take over. A plain double next to float stays with C++,
+// which computes in double.
+template <class E, class T>
+inline constexpr bool hsame_builtin_v =
+    std::is_same_v<E, hlsl_num_t<std::remove_cvref_t<T>>>;
+template <class A, class B, bool Shift>
+constexpr bool hcomponent_op() {
+    if constexpr (!HlslScalar<A> || !HlslScalar<B> || (hplain_v<A> && hplain_v<B>)) {
+        return false;
+    } else {
+        using X = helem_t<A>;
+        using Y = helem_t<B>;
+        if constexpr (is_half_elem_v<X> || is_half_elem_v<Y>)
+            return !Shift;
+        else if constexpr (Shift)
+            return !std::is_same_v<decltype(X() << 1), hshift_t<A>>;
+        else if constexpr (std::is_same_v<A, double> || std::is_same_v<B, double>)
+            return false;
+        else
+            return !hsame_builtin_v<hop_elem_t<A, B>, decltype(X() + Y())>;
+    }
+}
+template <class A, class B, bool Shift = false>
+concept HlslOp = hop_shape<A, B>() != 0 &&
+                 (!(HlslScalar<A> && HlslScalar<B>) || hcomponent_op<A, B, Shift>());
+template <class A, class B>
+concept HlslArith = HlslOp<A, B> && !hshared_op<A, B>();
+template <class A>
+inline constexpr bool hint_v = std::is_same_v<helem_t<A>, bool> || is_int_elem_v<helem_t<A>>;
+template <class A, class B>
+concept HlslRem = (HlslOp<A, B> || (HlslScalar<A> && HlslScalar<B> && !(hplain_v<A> && hplain_v<B>) &&
+                                    !is_int_elem_v<hop_elem_t<A, B>>)) &&
+                  !std::is_same_v<hop_elem_t<A, B>, double> &&
+                  !(hshared_op<A, B>() && is_int_elem_v<hop_elem_t<A, B>>);
+template <class A, class B>
+concept HlslBits = HlslArith<A, B> && hint_v<A> && hint_v<B>;
+template <class A, class B>
+concept HlslShift = HlslOp<A, B, true> && hint_v<A> && hint_v<B>;
+
+// the operand of a unary operator: also a component of 16 bits
+template <class A>
+concept HlslUnary =
+    ((HlslVec<A> || HlslMat<A>) && !VecLike<A>) ||
+    (HlslScalar<A> && !hplain_v<A> && (is_half_elem_v<helem_t<A>> ||
+                                       (is_int_elem_v<helem_t<A>> && sizeof(helem_t<A>) == 2)));
+
+// Assignment to an lvalue argument: the value cut to its shape and converted
+template <class A>
+concept HlslLvalue = HlslArg<A> && !std::is_const_v<A> && !hplain_v<A> &&
+                     requires(A& a, const htype_t<helem_t<A>, hshape_v<A>>& v) { a = v; };
+// an output argument of a function: plain scalars too
+template <class A>
+concept HlslOut = HlslArg<A> && !std::is_const_v<std::remove_reference_t<A>> &&
+                  (hplain_v<A> || HlslLvalue<std::remove_reference_t<A>>);
+template <class A, class V>
+SHADER_MATH_INLINE void hassign(A& a, const V& v) {
+    a = hconv<helem_t<A>, hshape_v<A>>(v);
+}
+template <class A, class B>
+concept HlslCompound = (HlslLvalue<A> || (hplain_v<A> && !std::is_const_v<A> && HlslArg<A> &&
+                                          (!HlslScalar<B> || (!hplain_v<B> && is_half_elem_v<A>)))) &&
+                       HlslArg<B> && hassignable(hshape_v<A>, hshape_v<B>);
+
+SHADER_MATH_INLINE std::uint32_t half_to_bits(float x) {
+    return half_bits::from_f32(x);
+}
+SHADER_MATH_INLINE float half_from_bits(std::uint32_t x) {
+    return half_bits::to_f32(static_cast<unsigned short>(x & 0xFFFFu));
 }
 
 }  // namespace detail
 namespace hlsl {
 
-#define SM_HLSL_NORM_FN(name)                                                             \
-    template <class... As>                                                                \
-        requires(detail::NormVecArgs<As...> &&                                            \
-                 !requires(const As&... as) { ::shader_math::hlsl::name(as...); } &&      \
-                 requires(const As&... as) {                                              \
-                     ::shader_math::hlsl::name(                                           \
-                         detail::norm_vec<detail::norm_elem_t<As...>, detail::min_width<As...>()>( \
-                             as)...);                                                     \
-                 })                                                                       \
-    SHADER_MATH_INLINE auto name(const As&... as) {                                       \
-        return ::shader_math::hlsl::name(                                                 \
-            detail::norm_vec<detail::norm_elem_t<As...>, detail::min_width<As...>()>(as)...); \
+// ---- operators ----------------------------------------------------------------
+// Component-wise on scalars, vectors and matrices (float3x4 * float4x3 does
+// not compile: use mul)
+#define SM_HLSL_BINOP(sym, Args, Elem, expr)                                             \
+    template <class A, class B>                                                          \
+        requires detail::Args<A, B>                                                      \
+    SHADER_MATH_INLINE auto operator sym(const A& a, const B& b) {                       \
+        using E = detail::Elem;                                                          \
+        return detail::hmap<E, detail::hop_shape<A, B>()>(                               \
+            [](const auto& x, const auto& y) { return expr; }, a, b);                    \
     }
-#define SM_HLSL_NORM_MAT_FN(name)                                                         \
-    template <class... As>                                                                \
-        requires(detail::NormMatArgs<As...> &&                                            \
-                 (sizeof...(As) >= 2 || (detail::is_bool_hmat_v<As> || ...)) &&           \
-                 !requires(const As&... as) { ::shader_math::hlsl::name(as...); } &&      \
-                 requires(const As&... as) {                                              \
-                     ::shader_math::hlsl::name(                                           \
-                         detail::norm_mat<detail::norm_elem_t<As...>, detail::min_rows<As...>(), \
-                                          detail::min_cols<As...>()>(as)...);             \
-                 })                                                                       \
-    SHADER_MATH_INLINE auto name(const As&... as) {                                       \
-        return ::shader_math::hlsl::name(                                                 \
-            detail::norm_mat<detail::norm_elem_t<As...>, detail::min_rows<As...>(),       \
-                             detail::min_cols<As...>()>(as)...);                          \
+#define SM_HLSL_CMP(fn) \
+    (detail::bvec<std::remove_cvref_t<decltype(x)>::size_v, glsl::lang_tag>(detail::vops<E>::fn(x.q_, y.q_)))
+#define SM_HLSL_COMMON hop_elem_t<A, B>
+SM_HLSL_BINOP(+, HlslArith, SM_HLSL_COMMON, x + y)
+SM_HLSL_BINOP(-, HlslArith, SM_HLSL_COMMON, x - y)
+SM_HLSL_BINOP(*, HlslArith, SM_HLSL_COMMON, x * y)
+SM_HLSL_BINOP(/, HlslArith, SM_HLSL_COMMON, x / y)
+SM_HLSL_BINOP(&, HlslBits, SM_HLSL_COMMON, x & y)
+SM_HLSL_BINOP(|, HlslBits, SM_HLSL_COMMON, x | y)
+SM_HLSL_BINOP(^, HlslBits, SM_HLSL_COMMON, x ^ y)
+SM_HLSL_BINOP(<<, HlslShift, hshift_t<A>, x << y)
+SM_HLSL_BINOP(>>, HlslShift, hshift_t<A>, x >> y)
+// comparisons give bools per component: `if (a == b)` does not compile, use
+// all() / any()
+SM_HLSL_BINOP(==, HlslOp, SM_HLSL_COMMON, SM_HLSL_CMP(cmp_eq))
+SM_HLSL_BINOP(!=, HlslOp, SM_HLSL_COMMON, SM_HLSL_CMP(cmp_ne))
+SM_HLSL_BINOP(<, HlslOp, SM_HLSL_COMMON, SM_HLSL_CMP(cmp_lt))
+SM_HLSL_BINOP(<=, HlslOp, SM_HLSL_COMMON, SM_HLSL_CMP(cmp_le))
+SM_HLSL_BINOP(>, HlslOp, SM_HLSL_COMMON, SM_HLSL_CMP(cmp_gt))
+SM_HLSL_BINOP(>=, HlslOp, SM_HLSL_COMMON, SM_HLSL_CMP(cmp_ge))
+#undef SM_HLSL_BINOP
+#undef SM_HLSL_CMP
+// % on floats is fmod (the sign of the left operand); double has none
+}  // namespace hlsl
+namespace detail {
+struct hrem_fn {
+    template <class V>
+    SHADER_MATH_INLINE auto operator()(const V& x, const V& y) const {
+        if constexpr (is_int_elem_v<typename V::elem_t>)
+            return x % y;
+        else
+            return core::fmod_impl(x, y);
     }
-SM_HLSL_NORM_FN(abs)
-SM_HLSL_NORM_FN(reversebits)
-SM_HLSL_NORM_FN(firstbitlow)
-SM_HLSL_NORM_FN(firstbithigh)
-SM_HLSL_NORM_FN(dst)
-SM_HLSL_NORM_FN(countbits)
-SM_HLSL_NORM_FN(acos)
-SM_HLSL_NORM_FN(asin)
-SM_HLSL_NORM_FN(atan)
-SM_HLSL_NORM_FN(atan2)
-SM_HLSL_NORM_FN(ceil)
-SM_HLSL_NORM_FN(clamp)
-SM_HLSL_NORM_FN(cos)
-SM_HLSL_NORM_FN(cosh)
-SM_HLSL_NORM_FN(cross)
-SM_HLSL_NORM_FN(degrees)
-SM_HLSL_NORM_FN(distance)
-SM_HLSL_NORM_FN(dot)
-SM_HLSL_NORM_FN(exp)
-SM_HLSL_NORM_FN(exp2)
-SM_HLSL_NORM_FN(faceforward)
-SM_HLSL_NORM_FN(floor)
-SM_HLSL_NORM_FN(fmod)
-SM_HLSL_NORM_FN(frac)
-SM_HLSL_NORM_FN(ldexp)
-SM_HLSL_NORM_FN(length)
-SM_HLSL_NORM_FN(lerp)
-SM_HLSL_NORM_FN(log)
-SM_HLSL_NORM_FN(log10)
-SM_HLSL_NORM_FN(log2)
-SM_HLSL_NORM_FN(mad)
-SM_HLSL_NORM_FN(max)
-SM_HLSL_NORM_FN(min)
-SM_HLSL_NORM_FN(normalize)
-SM_HLSL_NORM_FN(pow)
-SM_HLSL_NORM_FN(radians)
-SM_HLSL_NORM_FN(rcp)
-SM_HLSL_NORM_FN(reflect)
-SM_HLSL_NORM_FN(round)
-SM_HLSL_NORM_FN(rsqrt)
-SM_HLSL_NORM_FN(saturate)
-SM_HLSL_NORM_FN(sign)
-SM_HLSL_NORM_FN(sin)
-SM_HLSL_NORM_FN(sinh)
-SM_HLSL_NORM_FN(smoothstep)
-SM_HLSL_NORM_FN(sqrt)
-SM_HLSL_NORM_FN(step)
-SM_HLSL_NORM_FN(tan)
-SM_HLSL_NORM_FN(tanh)
-SM_HLSL_NORM_FN(trunc)
-SM_HLSL_NORM_MAT_FN(abs)
-SM_HLSL_NORM_MAT_FN(acos)
-SM_HLSL_NORM_MAT_FN(asin)
-SM_HLSL_NORM_MAT_FN(atan)
-SM_HLSL_NORM_MAT_FN(atan2)
-SM_HLSL_NORM_MAT_FN(ceil)
-SM_HLSL_NORM_MAT_FN(clamp)
-SM_HLSL_NORM_MAT_FN(cos)
-SM_HLSL_NORM_MAT_FN(cosh)
-SM_HLSL_NORM_MAT_FN(degrees)
-SM_HLSL_NORM_MAT_FN(exp)
-SM_HLSL_NORM_MAT_FN(exp2)
-SM_HLSL_NORM_MAT_FN(floor)
-SM_HLSL_NORM_MAT_FN(fmod)
-SM_HLSL_NORM_MAT_FN(frac)
-SM_HLSL_NORM_MAT_FN(lerp)
-SM_HLSL_NORM_MAT_FN(log)
-SM_HLSL_NORM_MAT_FN(log10)
-SM_HLSL_NORM_MAT_FN(log2)
-SM_HLSL_NORM_MAT_FN(mad)
-SM_HLSL_NORM_MAT_FN(max)
-SM_HLSL_NORM_MAT_FN(min)
-SM_HLSL_NORM_MAT_FN(pow)
-SM_HLSL_NORM_MAT_FN(radians)
-SM_HLSL_NORM_MAT_FN(rcp)
-SM_HLSL_NORM_MAT_FN(round)
-SM_HLSL_NORM_MAT_FN(rsqrt)
-SM_HLSL_NORM_MAT_FN(saturate)
-SM_HLSL_NORM_MAT_FN(sign)
-SM_HLSL_NORM_MAT_FN(sin)
-SM_HLSL_NORM_MAT_FN(sinh)
-SM_HLSL_NORM_MAT_FN(smoothstep)
-SM_HLSL_NORM_MAT_FN(sqrt)
-SM_HLSL_NORM_MAT_FN(step)
-SM_HLSL_NORM_MAT_FN(tan)
-SM_HLSL_NORM_MAT_FN(tanh)
-SM_HLSL_NORM_MAT_FN(trunc)
-#undef SM_HLSL_NORM_FN
-#undef SM_HLSL_NORM_MAT_FN
-
-// cross takes the first three components of longer vectors
+};
+}  // namespace detail
+namespace hlsl {
 template <class A, class B>
-    requires((detail::NormVecArgs<A, B> || (detail::HlslVecArg<A> && detail::HlslVecArg<B>)) &&
-             detail::min_width<A, B>() == 4)
-SHADER_MATH_INLINE auto cross(const A& a, const B& b) {
-    using E = detail::norm_elem_t<A, B>;
-    return ::shader_math::hlsl::cross(detail::norm_vec<E, 3>(a), detail::norm_vec<E, 3>(b));
+    requires detail::HlslRem<A, B>
+SHADER_MATH_INLINE auto operator%(const A& a, const B& b) {
+    return detail::hmap<detail::hop_elem_t<A, B>, detail::hop_shape<A, B>()>(detail::hrem_fn{}, a, b);
 }
-// the classification functions convert integers and bools to float (the
-// parameters name the types because of the MSVC UCRT, see detail::isnan)
-#define SM_HLSL_NORM_CLASSIFY(name)                                                       \
-    template <int N, class T>                                                             \
-        requires(N >= 2 && detail::is_int_elem_v<T>)                                      \
-    SHADER_MATH_INLINE detail::bvec<N, lang_tag> name(const vector<T, N>& v) {            \
-        return ::shader_math::hlsl::name(vector<float, N>(v));                            \
-    }                                                                                     \
-    template <class T, int N, int... Is>                                                  \
-        requires(sizeof...(Is) >= 2 && detail::is_int_elem_v<T>)                          \
-    SHADER_MATH_INLINE auto name(const detail::swz<T, N, lang_tag, Is...>& s) {           \
-        return ::shader_math::hlsl::name(detail::to_vec(s));                              \
-    }                                                                                     \
-    template <int N>                                                                      \
-    SHADER_MATH_INLINE detail::bvec<N, lang_tag> name(const detail::bvec<N, lang_tag>& b) { \
-        return ::shader_math::hlsl::name(vector<float, N>(b));                            \
-    }                                                                                     \
-    template <int N, int... Is>                                                           \
-    SHADER_MATH_INLINE auto name(const detail::bswzn<N, lang_tag, Is...>& b) {            \
-        return ::shader_math::hlsl::name(detail::to_bvec(b));                             \
-    }                                                                                     \
-    template <int R, int C>                                                               \
-    SHADER_MATH_INLINE matrix<bool, R, C> name(const matrix<bool, R, C>& m) {             \
-        return ::shader_math::hlsl::name(matrix<float, R, C>(m));                         \
+
+// + - ~ ! on what the shared operators do not take: matrices, one-component
+// vectors and bools (which count as ints)
+#define SM_HLSL_UNOP(sym, cond)                                                          \
+    template <class A>                                                                   \
+        requires(detail::HlslUnary<A> && cond)                                           \
+    SHADER_MATH_INLINE auto operator sym(const A& a) {                                   \
+        return detail::hmap<detail::hop_elem_t<A>, detail::hshape_v<A>>(                 \
+            [](const auto& x) { return sym x; }, a);                                     \
     }
-SM_HLSL_NORM_CLASSIFY(isnan)
-SM_HLSL_NORM_CLASSIFY(isinf)
-SM_HLSL_NORM_CLASSIFY(isfinite)
-#undef SM_HLSL_NORM_CLASSIFY
-template <class A, int N, class T>
-    requires((detail::BoolVecOf<A, lang_tag> ? detail::width_v<A> >= N
-                                             : detail::width_v<A> > N) &&
-             detail::HlslVecArg<A> && !detail::is_int_elem_v<T> && !std::is_same_v<T, double>)
-SHADER_MATH_INLINE void sincos(const A& a, vector<T, N>& s, vector<T, N>& c) {
-    detail::sincos_impl(detail::norm_vec<T, N>(a), s, c);
+SM_HLSL_UNOP(-, true)
+SM_HLSL_UNOP(+, true)
+SM_HLSL_UNOP(~, detail::hint_v<A>)
+#undef SM_HLSL_UNOP
+template <class A>
+    requires(detail::HlslVec<A> || detail::HlslMat<A>)
+SHADER_MATH_INLINE auto operator!(const A& a) {
+    using E = detail::hop_elem_t<A>;
+    return detail::hmap<E, detail::hshape_v<A>>(
+        [](const auto& x) {
+            return detail::bvec<std::remove_cvref_t<decltype(x)>::size_v, glsl::lang_tag>(
+                detail::vops<E>::cmp_eq(x.q_, detail::vops<E>::zero()));
+        },
+        a);
 }
-// refract keeps its scalar eta
+// && and || take scalars only: use and() / or() in HLSL, & and | here
+template <class A, class B>
+    requires((detail::HlslVec<A> || detail::HlslMat<A> || detail::HlslVec<B> || detail::HlslMat<B>) &&
+             detail::HlslArg<A> && detail::HlslArg<B>)
+void operator&&(const A&, const B&) = delete;
+template <class A, class B>
+    requires((detail::HlslVec<A> || detail::HlslMat<A> || detail::HlslVec<B> || detail::HlslMat<B>) &&
+             detail::HlslArg<A> && detail::HlslArg<B>)
+void operator||(const A&, const B&) = delete;
+
+// a += b: computed as a + b, then converted back to a's type (int3 += 0.5
+// computes in float); b may be longer than a, not shorter
+#define SM_HLSL_COMPOUND(sym, cond, Elem, fn)                                            \
+    template <class A, class B>                                                          \
+        requires(detail::HlslCompound<A, B> && cond)                                     \
+    SHADER_MATH_INLINE A& operator sym##=(A& a, const B& b) {                            \
+        using E = Elem;                                                                  \
+        detail::hassign(a, detail::hmap<E, detail::hshape_v<A>>(fn, a, b));              \
+        return a;                                                                        \
+    }
+#define SM_HLSL_BOTH(sym) [](const auto& x, const auto& y) { return x sym y; }
+#define SM_HLSL_NUM (!std::is_same_v<detail::helem_t<A>, bool>)
+#define SM_HLSL_INTS (detail::hint_v<A> && detail::hint_v<B>)
+SM_HLSL_COMPOUND(+, SM_HLSL_NUM, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(+))
+SM_HLSL_COMPOUND(-, SM_HLSL_NUM, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(-))
+SM_HLSL_COMPOUND(*, SM_HLSL_NUM, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(*))
+SM_HLSL_COMPOUND(/, SM_HLSL_NUM, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(/))
+SM_HLSL_COMPOUND(%, (SM_HLSL_NUM && !std::is_same_v<detail::hop_elem_t<A, B>, double>),
+                 detail::SM_HLSL_COMMON, detail::hrem_fn{})
+// s %= v.x, which is no C++ operation on floats
+template <class A, class B>
+    requires(detail::hplain_v<A> && !std::is_const_v<A> && detail::HlslScalar<A> && detail::HlslScalar<B> &&
+             !detail::HlslCompound<A, B> && detail::HlslRem<A, B>)
+SHADER_MATH_INLINE A& operator%=(A& a, const B& b) {
+    a = detail::hcast<A>(a % b);
+    return a;
+}
+SM_HLSL_COMPOUND(&, SM_HLSL_INTS, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(&))
+SM_HLSL_COMPOUND(|, SM_HLSL_INTS, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(|))
+SM_HLSL_COMPOUND(^, SM_HLSL_INTS, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(^))
+SM_HLSL_COMPOUND(<<, (SM_HLSL_NUM && SM_HLSL_INTS), detail::hshift_t<A>, SM_HLSL_BOTH(<<))
+SM_HLSL_COMPOUND(>>, (SM_HLSL_NUM && SM_HLSL_INTS), detail::hshift_t<A>, SM_HLSL_BOTH(>>))
+#undef SM_HLSL_COMPOUND
+#undef SM_HLSL_BOTH
+#undef SM_HLSL_NUM
+#undef SM_HLSL_INTS
+#undef SM_HLSL_COMMON
+
+#define SM_HLSL_STEP(sym)                                                                \
+    template <int R, int C, class T>                                                     \
+        requires(!std::is_same_v<T, bool>)                                               \
+    SHADER_MATH_INLINE matrix<T, R, C>& operator sym##sym(matrix<T, R, C>& a) {          \
+        a = a sym T(1.0f);                                                               \
+        return a;                                                                        \
+    }                                                                                    \
+    template <int R, int C, class T>                                                     \
+        requires(!std::is_same_v<T, bool>)                                               \
+    SHADER_MATH_INLINE matrix<T, R, C> operator sym##sym(matrix<T, R, C>& a, int) {      \
+        const matrix<T, R, C> old = a;                                                   \
+        a = a sym T(1.0f);                                                               \
+        return old;                                                                      \
+    }
+SM_HLSL_STEP(+)
+SM_HLSL_STEP(-)
+#undef SM_HLSL_STEP
+
+// ---- component-wise functions -------------------------------------------------
+// name(args...): N arguments of any mix of scalars and vectors, or scalars and
+// matrices, computed in element Elem by the expression on x, y, z
+#define SM_HLSL_FN1(name, Elem, expr)                                                    \
+    template <class A>                                                                   \
+        requires detail::HlslCall<A>                                                     \
+    SHADER_MATH_INLINE auto name(const A& a) {                                           \
+        using E = Elem;                                                                  \
+        return detail::hmap<E, detail::hshape_v<A>>([](const auto& x) { return expr; }, a); \
+    }
+#define SM_HLSL_FN2(name, Elem, expr)                                                    \
+    template <class... As>                                                               \
+        requires detail::HlslCallOf<2, As...>                                            \
+    SHADER_MATH_INLINE auto name(const As&... as) {                                      \
+        using E = Elem;                                                                  \
+        return detail::hmap<E, detail::hfn_shape<As...>()>(                              \
+            [](const auto& x, const auto& y) { return expr; }, as...);                   \
+    }
+#define SM_HLSL_FN3(name, Elem, expr)                                                    \
+    template <class... As>                                                               \
+        requires detail::HlslCallOf<3, As...>                                            \
+    SHADER_MATH_INLINE auto name(const As&... as) {                                      \
+        using E = Elem;                                                                  \
+        return detail::hmap<E, detail::hfn_shape<As...>()>(                              \
+            [](const auto& x, const auto& y, const auto& z) { return expr; }, as...);    \
+    }
+// abs, min, max, clamp and mad keep every type (bools count as float);
+// saturate and rcp keep half, float and double
+SM_HLSL_FN1(abs, detail::hcommon_t<A>, detail::core::abs(x))
+SM_HLSL_FN2(min, detail::hcommon_t<As...>, detail::core::min(x, y))
+SM_HLSL_FN2(max, detail::hcommon_t<As...>, detail::core::max(x, y))
+SM_HLSL_FN3(clamp, detail::hcommon_t<As...>, detail::core::clamp(x, y, z))
+SM_HLSL_FN1(saturate, detail::hreal_t<A>, detail::core::saturate_impl(x))
+SM_HLSL_FN1(rcp, detail::hreal_t<A>, detail::core::rcp_impl(x))
+}  // namespace hlsl
+namespace detail {
+template <class V>
+SHADER_MATH_INLINE auto hmad(const V& a, const V& b, const V& c) {
+    if constexpr (is_int_elem_v<typename V::elem_t>)
+        return a * b + c;
+    else
+        return core::mad_impl(a, b, c);
+}
+// -1, 0 or 1 as an int; 0 for NaN
+template <int N, class T>
+SHADER_MATH_INLINE auto hsign(const gvec<N, T>& v) {
+    using B = bvec<N, glsl::lang_tag>;
+    return gvec<N, int>(B(vops<T>::cmp_gt(v.q_, vops<T>::zero()))) -
+           gvec<N, int>(B(vops<T>::cmp_lt(v.q_, vops<T>::zero())));
+}
+}  // namespace detail
+namespace hlsl {
+SM_HLSL_FN3(mad, detail::hcommon_t<As...>, detail::hmad(x, y, z))
+SM_HLSL_FN1(sign, detail::hcommon_t<A>, detail::hsign(x))
+// The others compute in half where every argument is half (or an integer, a
+// bool or a literal next to one), in float otherwise, double included, as DXC
+// lowers them
+SM_HLSL_FN1(acos, detail::hfloat_t<A>, detail::core::acos(x))
+SM_HLSL_FN1(asin, detail::hfloat_t<A>, detail::core::asin(x))
+SM_HLSL_FN1(atan, detail::hfloat_t<A>, detail::core::atan(x))
+SM_HLSL_FN1(ceil, detail::hfloat_t<A>, detail::core::ceil(x))
+SM_HLSL_FN1(cos, detail::hfloat_t<A>, detail::core::cos(x))
+SM_HLSL_FN1(cosh, detail::hfloat_t<A>, detail::core::cosh(x))
+SM_HLSL_FN1(degrees, detail::hfloat_t<A>, detail::core::degrees(x))
+SM_HLSL_FN1(exp, detail::hfloat_t<A>, detail::core::exp(x))
+SM_HLSL_FN1(exp2, detail::hfloat_t<A>, detail::core::exp2(x))
+SM_HLSL_FN1(floor, detail::hfloat_t<A>, detail::core::floor(x))
+SM_HLSL_FN1(frac, detail::hfloat_t<A>, detail::core::fract_impl(x))
+SM_HLSL_FN1(log, detail::hfloat_t<A>, detail::core::log(x))
+SM_HLSL_FN1(log10, detail::hfloat_t<A>, detail::core::log10_impl(x))
+SM_HLSL_FN1(log2, detail::hfloat_t<A>, detail::core::log2(x))
+SM_HLSL_FN1(radians, detail::hfloat_t<A>, detail::core::radians(x))
+SM_HLSL_FN1(rsqrt, detail::hfloat_t<A>, detail::core::rsqrt_impl(x))
+SM_HLSL_FN1(sin, detail::hfloat_t<A>, detail::core::sin(x))
+SM_HLSL_FN1(sinh, detail::hfloat_t<A>, detail::core::sinh(x))
+SM_HLSL_FN1(sqrt, detail::hfloat_t<A>, detail::core::sqrt(x))
+SM_HLSL_FN1(tan, detail::hfloat_t<A>, detail::core::tan(x))
+SM_HLSL_FN1(tanh, detail::hfloat_t<A>, detail::core::tanh(x))
+SM_HLSL_FN1(trunc, detail::hfloat_t<A>, detail::core::trunc(x))
+SM_HLSL_FN2(atan2, detail::hfloat_t<As...>, detail::core::atan2_impl(x, y))
+SM_HLSL_FN2(fmod, detail::hfloat_t<As...>, detail::core::fmod_impl(x, y))
+SM_HLSL_FN2(ldexp, detail::hfloat_t<As...>, detail::core::ldexp_impl(x, y))
+SM_HLSL_FN2(pow, detail::hfloat_t<As...>, detail::core::pow(x, y))
+SM_HLSL_FN2(step, detail::hfloat_t<As...>, detail::core::step(x, y))
+SM_HLSL_FN3(lerp, detail::hfloat_t<As...>, detail::core::lerp_impl(x, y, z))
+SM_HLSL_FN3(smoothstep, detail::hfloat_t<As...>, detail::core::smoothstep(x, y, z))
+
+// round: scalars take plain functions, not the template. libc++ and MSVC
+// declare ::round(float) (halves away from zero), which a template would
+// quietly lose to; this way an unqualified round(x) is ambiguous there and
+// qualified calls always resolve.
+SHADER_MATH_INLINE float round(float a) {
+    return detail::core::round_lane(a);
+}
+SHADER_MATH_INLINE float round(double a) {
+    return detail::core::round_lane(static_cast<float>(a));
+}
+#if defined(SHADER_MATH_HAS_HALF)
+SHADER_MATH_INLINE detail::half_t round(detail::half_t a) {
+    return detail::core::round_lane(a);
+}
+#endif
+template <class A>
+    requires(detail::HlslCall<A> && !std::is_floating_point_v<A> && !detail::is_half_elem_v<A>)
+SHADER_MATH_INLINE auto round(const A& a) {
+    return detail::hmap<detail::hfloat_t<A>, detail::hshape_v<A>>(
+        [](const auto& x) { return detail::core::round(x); }, a);
+}
+
+// libc++ declares sin(x) ... for every integer type as a template, which
+// neither wins nor loses against the ones above; plain functions win
+#define SM_HLSL_INT_SCALAR(name, R, I) \
+    SHADER_MATH_INLINE R name(I a) { return ::shader_math::hlsl::name(static_cast<float>(a)); }
+#define SM_HLSL_INT_SCALARS(name, R)               \
+    SM_HLSL_INT_SCALAR(name, R, short)             \
+    SM_HLSL_INT_SCALAR(name, R, unsigned short)    \
+    SM_HLSL_INT_SCALAR(name, R, int)               \
+    SM_HLSL_INT_SCALAR(name, R, unsigned int)      \
+    SM_HLSL_INT_SCALAR(name, R, long)              \
+    SM_HLSL_INT_SCALAR(name, R, unsigned long)     \
+    SM_HLSL_INT_SCALAR(name, R, long long)         \
+    SM_HLSL_INT_SCALAR(name, R, unsigned long long)
+SM_HLSL_INT_SCALARS(acos, float)
+SM_HLSL_INT_SCALARS(asin, float)
+SM_HLSL_INT_SCALARS(atan, float)
+SM_HLSL_INT_SCALARS(ceil, float)
+SM_HLSL_INT_SCALARS(cos, float)
+SM_HLSL_INT_SCALARS(cosh, float)
+SM_HLSL_INT_SCALARS(exp, float)
+SM_HLSL_INT_SCALARS(exp2, float)
+SM_HLSL_INT_SCALARS(floor, float)
+SM_HLSL_INT_SCALARS(log, float)
+SM_HLSL_INT_SCALARS(log10, float)
+SM_HLSL_INT_SCALARS(log2, float)
+SM_HLSL_INT_SCALARS(round, float)
+SM_HLSL_INT_SCALARS(sin, float)
+SM_HLSL_INT_SCALARS(sinh, float)
+SM_HLSL_INT_SCALARS(sqrt, float)
+SM_HLSL_INT_SCALARS(tan, float)
+SM_HLSL_INT_SCALARS(tanh, float)
+SM_HLSL_INT_SCALARS(trunc, float)
+
+// fma: double arguments only (next to literals), exact single rounding
+template <class... As>
+    requires(detail::HlslCallOf<3, As...> &&
+             ((std::is_same_v<detail::helem_t<As>, double> || detail::harg<As>::literal) && ...) &&
+             (std::is_same_v<detail::helem_t<As>, double> || ...))
+SHADER_MATH_INLINE auto fma(const As&... as) {
+    return detail::hmap<double, detail::hfn_shape<As...>()>(
+        [](const auto& x, const auto& y, const auto& z) { return detail::core::mad_impl(x, y, z); },
+        as...);
+}
+
+// isnan / isinf / isfinite: true or false per component. A finite double that
+// float cannot hold is infinite, as DXC converts it first. The parameters
+// name the types because the MSVC UCRT declares unconstrained isnan(_Ty) ...
+// templates, which only a more specialized parameter beats; the scalar form
+// takes its argument by value so that against those the constraint decides.
+#define SM_HLSL_CLASSIFY(name, impl)                                                     \
+    template <int N, class T>                                                            \
+    SHADER_MATH_INLINE auto name(const vector<T, N>& v) {                                \
+        return detail::hmap<detail::hfloat_t<vector<T, N>>, detail::hshape_v<vector<T, N>>>( \
+            [](const auto& x) { return detail::core::impl(x); }, v);                     \
+    }                                                                                    \
+    template <class T, int N, int... Is>                                                 \
+        requires(sizeof...(Is) >= 2)                                                     \
+    SHADER_MATH_INLINE auto name(const detail::swz<T, N, lang_tag, Is...>& s) {          \
+        return ::shader_math::hlsl::name(detail::to_vec(s));                             \
+    }                                                                                    \
+    template <int N>                                                                     \
+    SHADER_MATH_INLINE auto name(const detail::bvec<N, lang_tag>& b) {                   \
+        return ::shader_math::hlsl::name(vector<float, N>(b));                           \
+    }                                                                                    \
+    template <int N, int... Is>                                                          \
+    SHADER_MATH_INLINE auto name(const detail::bswzn<N, lang_tag, Is...>& b) {           \
+        return ::shader_math::hlsl::name(detail::to_bvec(b));                            \
+    }                                                                                    \
+    template <class T, int R, int C>                                                     \
+    SHADER_MATH_INLINE matrix<bool, R, C> name(const matrix<T, R, C>& m) {               \
+        return detail::hmap<detail::hfloat_t<matrix<T, R, C>>, detail::hshape_mat(R, C)>( \
+            [](const auto& x) { return detail::core::impl(x); }, m);                     \
+    }                                                                                    \
+    template <class A>                                                                   \
+        requires detail::HlslScalar<A>                                                   \
+    SHADER_MATH_INLINE bool name(A a) {                                                  \
+        return detail::hmap<detail::hfloat_t<A>, detail::hshape_scalar>(                 \
+            [](const auto& x) { return detail::core::impl(x); }, a);                     \
+    }
+SM_HLSL_CLASSIFY(isnan, isnan)
+SM_HLSL_CLASSIFY(isinf, isinf)
+SM_HLSL_CLASSIFY(isfinite, isfinite_impl)
+SM_HLSL_INT_SCALARS(isnan, bool)
+SM_HLSL_INT_SCALARS(isinf, bool)
+SM_HLSL_INT_SCALARS(isfinite, bool)
+#undef SM_HLSL_INT_SCALARS
+#undef SM_HLSL_INT_SCALAR
+#undef SM_HLSL_CLASSIFY
+
+// all / any: every / some component is not zero (NaN is not)
+template <class A>
+    requires detail::HlslCall<A>
+SHADER_MATH_INLINE bool all(const A& a) {
+    if constexpr (detail::HlslMat<A>) {
+        for (int r = 0; r < detail::harg<A>::rows; ++r)
+            if (!::shader_math::hlsl::all(a.row_[r])) return false;
+        return true;
+    } else {
+        return detail::core::all(detail::hmask(detail::hconv<bool, detail::hshape_v<A>>(a)));
+    }
+}
+template <class A>
+    requires detail::HlslCall<A>
+SHADER_MATH_INLINE bool any(const A& a) {
+    if constexpr (detail::HlslMat<A>) {
+        for (int r = 0; r < detail::harg<A>::rows; ++r)
+            if (::shader_math::hlsl::any(a.row_[r])) return true;
+        return false;
+    } else {
+        return detail::core::any(detail::hmask(detail::hconv<bool, detail::hshape_v<A>>(a)));
+    }
+}
+
+// ---- output arguments -----------------------------------------------------------
+// An output takes the shape of the call (or is a scalar, which gets the first
+// component) and any element type: the result is converted on the way out
+}  // namespace hlsl
+namespace detail {
+template <class A, class... Outs>
+concept HlslOutCall = HlslCall<A, Outs...> && (HlslOut<Outs> && ...) &&
+                      ((HlslScalar<Outs> || hshape_v<Outs> == hfn_shape<A, Outs...>()) && ...);
+// f(row of a, out row) returns a row of the result
+template <class E, int S, class F, class A, class O>
+SHADER_MATH_INLINE auto hmap_out(F f, const A& a, O& out) {
+    htype_t<E, S> whole{};
+    int row = 0;
+    const auto part = hmap<E, S>(
+        [&](const auto& x) {
+            auto t = x;
+            const auto r = f(x, t);
+            if constexpr (S == hshape_scalar)
+                whole = t[0];
+            else if constexpr (S / 100 == 2)
+                whole = hresult<hcols_v<S>>(t);
+            else
+                whole.row_[row++] = hresult<hcols_v<S>>(t);
+            return r;
+        },
+        a);
+    (void)row;
+    hassign(out, whole);
+    return part;
+}
+}  // namespace detail
+namespace hlsl {
+// modf(x, out ip): the fraction with the sign of x, and the whole part
+template <class A, class O>
+    requires detail::HlslOutCall<A, O>
+SHADER_MATH_INLINE auto modf(const A& a, O&& ip) {
+    return detail::hmap_out<detail::hfloat_t<A, O>, detail::hfn_shape<A, O>()>(
+        [](const auto& x, auto& whole) { return detail::core::modf(x, whole); }, a, ip);
+}
+// frexp(x, out e): the mantissa in [0.5, 1) with the sign of x, and the
+// exponent; both float whatever the argument is
+template <class A, class O>
+    requires detail::HlslOutCall<A, O>
+SHADER_MATH_INLINE auto frexp(const A& a, O&& e) {
+    return detail::hmap_out<float, detail::hfn_shape<A, O>()>(
+        [](const auto& x, auto& ex) { return detail::core::frexp_impl(x, ex); }, a, e);
+}
+// sincos(x, out s, out c)
+template <class A, class Si, class Co>
+    requires detail::HlslOutCall<A, Si, Co>
+SHADER_MATH_INLINE void sincos(const A& a, Si&& s, Co&& c) {
+    using E = detail::hfloat_t<A, Si, Co>;
+    constexpr int shape = detail::hfn_shape<A, Si, Co>();
+    const auto si = detail::hmap<E, shape>([](const auto& x) { return detail::core::sin(x); }, a);
+    const auto co = detail::hmap<E, shape>([](const auto& x) { return detail::core::cos(x); }, a);
+    detail::hassign(s, si);
+    detail::hassign(c, co);
+}
+
+// ---- geometric functions ----------------------------------------------------------
+// Scalars and vectors; a scalar counts as a one-component vector
+template <class... As>
+    requires detail::HlslVecCallOf<2, As...>
+SHADER_MATH_INLINE auto dot(const As&... as) {
+    using E = detail::hcommon_t<As...>;
+    constexpr int shape = detail::hfn_shape<As...>();
+    if constexpr (detail::hcols_v<shape> == 1)
+        return detail::hmap<E, detail::hshape_scalar>(
+            [](const auto& x, const auto& y) { return x * y; }, as...);
+    else if constexpr (detail::is_int_elem_v<E>)
+        return detail::core::idot(detail::hlanes(detail::hconv<E, shape>(as))...);
+    else
+        return detail::core::dot(detail::hlanes(detail::hconv<E, shape>(as))...);
+}
+// a geometric function of detail::core on vectors, or on scalars for one component
+#define SM_HLSL_GEOMETRIC(name, N, scalar_result)                                        \
+    template <class... As>                                                               \
+        requires detail::HlslVecCallOf<N, As...>                                         \
+    SHADER_MATH_INLINE auto name(const As&... as) {                                      \
+        using E = detail::hfloat_t<As...>;                                               \
+        constexpr int shape = detail::hfn_shape<As...>();                                \
+        constexpr int n = detail::hcols_v<shape>;                                        \
+        if constexpr (n == 1 && scalar_result)                                           \
+            return detail::core::name(detail::hat<E>(as, 0)...);                         \
+        else if constexpr (n == 1)                                                       \
+            return vector<E, 1>(detail::core::name(detail::hat<E>(as, 0)...));           \
+        else if constexpr (scalar_result)                                                \
+            return detail::core::name(detail::hlanes(detail::hconv<E, shape>(as))...);   \
+        else                                                                             \
+            return detail::hresult<n>(                                                   \
+                detail::core::name(detail::hlanes(detail::hconv<E, shape>(as))...));     \
+    }
+SM_HLSL_GEOMETRIC(length, 1, true)
+SM_HLSL_GEOMETRIC(distance, 2, true)
+SM_HLSL_GEOMETRIC(normalize, 1, false)
+SM_HLSL_GEOMETRIC(reflect, 2, false)
+SM_HLSL_GEOMETRIC(faceforward, 3, false)
+#undef SM_HLSL_GEOMETRIC
+// refract(i, n, eta): eta is a scalar
 template <class A, class B, class S>
-    requires(detail::NormVecArgs<A, B> && detail::HlslScalarArg<S> &&
-             !requires(const A& i, const B& n, const S& eta) {
-                 ::shader_math::hlsl::refract(i, n, eta);
-             })
+    requires(detail::HlslVecCall<A, B> && detail::HlslScalar<S>)
 SHADER_MATH_INLINE auto refract(const A& i, const B& n, const S& eta) {
-    constexpr int N = detail::min_width<A, B>();
-    using E = detail::norm_elem_t<A, B, S>;
-    using F = std::conditional_t<detail::is_half_elem_v<E>, E, float>;
-    return ::shader_math::hlsl::refract(detail::norm_vec<F, N>(i), detail::norm_vec<F, N>(n),
-                                        static_cast<F>(static_cast<detail::num_elem_t<S>>(eta)));
+    using E = detail::hfloat_t<A, B, S>;
+    constexpr int shape = detail::hfn_shape<A, B>();
+    constexpr int width = detail::hcols_v<shape>;
+    if constexpr (width == 1)
+        return vector<E, 1>(detail::core::refract(detail::hat<E>(i, 0), detail::hat<E>(n, 0),
+                                                  detail::hat<E>(eta, 0)));
+    else
+        return detail::hresult<width>(detail::core::refract(
+            detail::hlanes(detail::hconv<E, shape>(i)), detail::hlanes(detail::hconv<E, shape>(n)),
+            detail::hat<E>(eta, 0)));
+}
+// cross: vectors of three components, or more, of which the first three count
+template <class... As>
+    requires(detail::HlslVecCallOf<2, As...> &&
+             ((detail::HlslScalar<As> || detail::harg<As>::cols >= 3) && ...))
+SHADER_MATH_INLINE auto cross(const As&... as) {
+    using E = detail::hfloat_t<As...>;
+    return detail::hresult<3>(
+        detail::core::cross(detail::hlanes(detail::hconv<E, detail::hshape_vec(3)>(as))...));
 }
 
-// select with a numeric condition, or with operands of other widths
-template <class M, class A, class B>
-    requires(detail::HlslVecArg<M> &&
-             ((detail::HlslVecArg<A> || detail::HlslScalarArg<A>) &&
-              (detail::HlslVecArg<B> || detail::HlslScalarArg<B>)) &&
-             !requires(const M& c, const A& a, const B& b) {
-                 ::shader_math::hlsl::select(c, a, b);
-             })
-SHADER_MATH_INLINE auto select(const M& c, const A& a, const B& b) {
-    constexpr int N = detail::min_width<M, A, B>();
-    using E = detail::norm_elem_t<A, B>;
-    const detail::bvec<detail::width_v<M>, lang_tag> cond(c);
-    return detail::select_impl(detail::bvec<N, lang_tag>(cond), detail::norm_vec<E, N>(a),
-                               detail::norm_vec<E, N>(b));
+// dst(a, b) = (1, a.y * b.y, a.z, b.w): the distance vector of the
+// fixed-function lighting model, on float4s and scalars
+template <class A, class B>
+    requires((detail::HlslScalar<A> || (detail::HlslVec<A> && detail::harg<A>::cols == 4)) &&
+             (detail::HlslScalar<B> || (detail::HlslVec<B> && detail::harg<B>::cols == 4)))
+SHADER_MATH_INLINE auto dst(const A& a0, const B& b0) {
+    using E = detail::hcommon_t<A, B>;
+    const vector<E, 4> a = detail::hconv<E, detail::hshape_vec(4)>(a0);
+    const vector<E, 4> b = detail::hconv<E, detail::hshape_vec(4)>(b0);
+    return vector<E, 4>(E(1.0f), (a * b)[1], a[2], b[3]);
+}
+// lit(n_dot_l, n_dot_h, m) = (1, diffuse, specular, 1); specular is 0 when
+// either dot product is negative
+template <class S0, class S1, class S2, class T = float>
+    requires(detail::HlslScalar<S0> && detail::HlslScalar<S1> && detail::HlslScalar<S2>)
+SHADER_MATH_INLINE detail::hvec<4, T> lit(const S0& n_dot_l, const S1& n_dot_h, const S2& m) {
+    const float l = detail::hat<float>(n_dot_l, 0);
+    const float h = detail::hat<float>(n_dot_h, 0);
+    const float diffuse = l < 0.0f ? 0.0f : l;
+    const float specular = (l < 0.0f || h < 0.0f) ? 0.0f : std::pow(h, detail::hat<float>(m, 0));
+    return detail::hvec<4, T>(1.0f, diffuse, specular, 1.0f);
 }
 
+// ---- select -------------------------------------------------------------------------
+}  // namespace hlsl
+namespace detail {
+// select(c, a, b): the smallest rows and columns of the three, a vector being
+// one row; b decides whether that is a vector or a matrix, a scalar b by the
+// rows. A vector condition takes no matrix for a, a matrix one no vector.
+constexpr int hselect_shape_of(const hdim& x, const hdim& y, const hdim& z) {
+    if (!hall_args(x, y, z)) return 0;
+    const bool one = z.kind == hkind::scalar;
+    if (x.kind != hkind::scalar && y.kind != hkind::scalar && x.kind != y.kind) return 0;
+    int r = 9, c = 9;
+    auto put = [&](const hdim& d) {
+        if (d.kind == hkind::scalar) return;
+        r = d.rows < r ? d.rows : r;
+        c = d.cols < c ? d.cols : c;
+    };
+    put(x);
+    put(y);
+    put(z);
+    if (r == 9 || (one && r == 1 && c == 1)) return hshape_scalar;
+    if (z.kind == hkind::vec || (one && r == 1)) return hshape_vec(c);
+    return hshape_mat(r, c);
+}
 template <class M, class A, class B>
-    requires(detail::is_hmat_v<M> && detail::NormMatArgs<M, A, B> &&
-             (detail::is_hmat_v<A> || detail::is_hmat_v<B>))
-SHADER_MATH_INLINE auto select(const M& c, const A& a, const B& b) {
-    constexpr int R = detail::min_rows<M, A, B>();
-    constexpr int C = detail::min_cols<M, A, B>();
-    using E = detail::norm_elem_t<A, B>;
-    const matrix<bool, R, C> cond = c;
-    const auto x = detail::norm_mat<E, R, C>(a);
-    auto o = detail::norm_mat<E, R, C>(b);
-    for (int i = 0; i < R; ++i)
-        for (int j = 0; j < C; ++j)
-            if (static_cast<bool>(cond.row_[i][j])) o.row_[i][j] = x.row_[i][j];
+constexpr int hselect_shape() {
+    return hselect_shape_of(hdim_v<M>, hdim_v<A>, hdim_v<B>);
+}
+// the first S of an argument: a vector is the first row, a matrix gives a
+// vector its first row
+template <class E, int S, class A>
+SHADER_MATH_INLINE decltype(auto) hcut(const A& a) {
+    if constexpr (HlslMat<A> && S / 100 == 2 && harg<A>::cols >= 2)
+        return hconv<E, S>(a.row_[0]);
+    else if constexpr (HlslVec<A> && S / 100 == 3) {
+        htype_t<E, S> o;
+        for (int c = 0; c < hcols_v<S>; ++c) o.row_[0][c] = hat<E>(a, c);
+        return o;
+    } else {
+        return hconv<E, S>(a);
+    }
+}
+template <class T>
+SHADER_MATH_INLINE auto hselect(const T& c, const auto& x, const auto& y) {
+    return core::select_impl(hmask(c), hlanes(x), hlanes(y));
+}
+}  // namespace detail
+namespace hlsl {
+// select(cond, a, b) (HLSL 2021): a where cond is true (not zero), else b
+template <class M, class A, class B>
+    requires(detail::hselect_shape<M, A, B>() != 0)
+SHADER_MATH_INLINE auto select(const M& cond, const A& a, const B& b) {
+    constexpr int S = detail::hselect_shape<M, A, B>();
+    constexpr bool bools = std::is_same_v<detail::helem_t<A>, bool> && std::is_same_v<detail::helem_t<B>, bool>;
+    using E = std::conditional_t<bools, int, detail::hcommon_t<A, B>>;
+    if constexpr (S == detail::hshape_scalar) {
+        const E r = detail::hat<bool>(cond, 0) ? detail::hat<E>(a, 0) : detail::hat<E>(b, 0);
+        return detail::hcast<std::conditional_t<bools, bool, E>>(r);
+    } else {
+        const detail::htype_t<bool, S> c = detail::hcut<bool, S>(cond);
+        const detail::htype_t<E, S> x = detail::hcut<E, S>(a);
+        const detail::htype_t<E, S> y = detail::hcut<E, S>(b);
+        detail::htype_t<E, S> o;
+        if constexpr (S / 100 == 2) {
+            o = detail::hresult<detail::hcols_v<S>>(detail::hselect(c, x, y));
+        } else {
+            for (int r = 0; r < detail::hrows_v<S>; ++r)
+                o.row_[r] = detail::hresult<detail::hcols_v<S>>(
+                    detail::hselect(c.row_[r], x.row_[r], y.row_[r]));
+        }
+        if constexpr (bools)
+            return detail::htype_t<bool, S>(o);
+        else
+            return o;
+    }
+}
+
+// ---- bits ---------------------------------------------------------------------------
+}  // namespace hlsl
+namespace detail {
+// f on each component, giving R (one-component vectors keep their kind)
+template <class E, class R, class F, class A>
+SHADER_MATH_INLINE auto hmap_lanes(F f, const A& a) {
+    return hmap<E, hshape_v<A>>([f](const auto& x) { return map_int_lanes<R>(x, f); }, a);
+}
+// a matrix of one row as a vector, anything else as it is
+template <class A>
+SHADER_MATH_INLINE const auto& hrow(const A& a) {
+    if constexpr (HlslMat<A> && harg<A>::rows == 1)
+        return a.row_[0];
+    else
+        return a;
+}
+template <class A>
+inline constexpr bool hbits32_v = is_bits32_v<helem_t<A>> || std::is_same_v<std::remove_cvref_t<A>, double>;
+template <class A>
+using hbits32_t = std::conditional_t<is_bits32_v<helem_t<A>>, helem_t<A>, float>;
+}  // namespace detail
+namespace hlsl {
+// asint / asuint / asfloat: the same bits as another 32-bit type; asint16 /
+// asuint16 / asfloat16 likewise for 16 bits
+#define SM_HLSL_BITCAST(name, U, cond, From)                                             \
+    template <class A>                                                                   \
+        requires(detail::HlslCall<A> && cond)                                            \
+    SHADER_MATH_INLINE auto name(const A& a) {                                           \
+        using E = From;                                                                  \
+        return detail::hmap_lanes<E, U>([](E x) { return detail::bitcast_lane<U>(x); }, a); \
+    }
+SM_HLSL_BITCAST(asint, int, detail::hbits32_v<A>, detail::hbits32_t<A>)
+SM_HLSL_BITCAST(asuint, uint, detail::hbits32_v<A>, detail::hbits32_t<A>)
+SM_HLSL_BITCAST(asfloat, float, detail::hbits32_v<A>, detail::hbits32_t<A>)
+SM_HLSL_BITCAST(asint16, int16_t, detail::is_bits16_v<detail::helem_t<A>>, detail::helem_t<A>)
+SM_HLSL_BITCAST(asuint16, uint16_t, detail::is_bits16_v<detail::helem_t<A>>, detail::helem_t<A>)
+#if defined(SHADER_MATH_HAS_HALF)
+SM_HLSL_BITCAST(asfloat16, detail::half_t, detail::is_bits16_v<detail::helem_t<A>>, detail::helem_t<A>)
+#endif
+#undef SM_HLSL_BITCAST
+
+// asdouble(lo, hi), and asuint(d, out lo, out hi): the two halves of a double
+template <class... As>
+    requires detail::HlslCallOf<2, As...>
+SHADER_MATH_INLINE auto asdouble(const As&... as) {
+    return detail::hmap<uint, detail::hfn_shape<As...>()>(
+        []<int N>(const detail::gvec<N, uint>& lo, const detail::gvec<N, uint>& hi) {
+            detail::gvec<N, double> d;
+            for (int i = 0; i < N; ++i)
+                d[i] = detail::bitcast_lane<double>(static_cast<uint64_t>(lo[i]) |
+                                                    (static_cast<uint64_t>(hi[i]) << 32));
+            return d;
+        },
+        as...);
+}
+template <class A, class Lo, class Hi>
+    requires detail::HlslOutCall<A, Lo, Hi>
+SHADER_MATH_INLINE void asuint(const A& a, Lo&& lo, Hi&& hi) {
+    constexpr int shape = detail::hfn_shape<A, Lo, Hi>();
+    auto half = [&a](int shift) {
+        return detail::hmap<double, shape>(
+            [shift](const auto& x) {
+                return detail::map_int_lanes<uint>(x, [shift](double d) {
+                    return static_cast<uint>(detail::bitcast_lane<uint64_t>(d) >> shift);
+                });
+            },
+            a);
+    };
+    const auto l = half(0);
+    const auto h = half(32);
+    detail::hassign(lo, l);
+    detail::hassign(hi, h);
+}
+
+// countbits / firstbithigh / firstbitlow give uint and reversebits the
+// argument's integer type; other arguments convert to int. firstbithigh on a
+// signed integer is the highest bit that differs from the sign bit, and both
+// give 0xFFFFFFFF where there is no such bit.
+#define SM_HLSL_BITFN(name, fn, R)                                                       \
+    template <class A>                                                                   \
+        requires detail::HlslCall<A>                                                     \
+    SHADER_MATH_INLINE auto name(const A& a) {                                           \
+        using E = detail::hbits_t<A>;                                                    \
+        return detail::hmap_lanes<E, R>(detail::fn{}, a);                                \
+    }
+SM_HLSL_BITFN(countbits, popcount_fn, uint)
+SM_HLSL_BITFN(firstbithigh, high_fn, uint)
+SM_HLSL_BITFN(firstbitlow, low_fn, uint)
+SM_HLSL_BITFN(reversebits, reverse_fn, E)
+#undef SM_HLSL_BITFN
+
+// f32tof16 / f16tof32: the binary16 bits of a float in the low 16 bits of a
+// uint (rounded to nearest even), and back; a scalar for one component, a
+// vector for a matrix of one row
+template <class A>
+    requires detail::HlslCall<A>
+SHADER_MATH_INLINE auto f32tof16(const A& a) {
+    if constexpr (!detail::HlslScalar<A> && detail::hsingle_v<A>)
+        return detail::half_to_bits(detail::hat<float>(a, 0));
+    else
+        return detail::hmap_lanes<float, uint>([](float x) { return detail::half_to_bits(x); }, detail::hrow(a));
+}
+template <class A>
+    requires detail::HlslCall<A>
+SHADER_MATH_INLINE auto f16tof32(const A& a) {
+    if constexpr (!detail::HlslScalar<A> && detail::hsingle_v<A>)
+        return detail::half_from_bits(detail::hat<uint>(a, 0));
+    else
+        return detail::hmap_lanes<uint, float>([](uint x) { return detail::half_from_bits(x); }, detail::hrow(a));
+}
+
+// msad4(ref, src, accum): accum plus the sums of absolute differences between
+// the bytes of ref (its zero bytes masked out) and the four bytes of src from
+// byte 0, 1, 2 and 3 on
+template <class A, class B, class D, class U = uint>
+    requires(detail::HlslScalar<A> && (detail::HlslScalar<B> || (detail::HlslVec<B> && detail::harg<B>::cols >= 2)) &&
+             (detail::HlslScalar<D> || (detail::HlslVec<D> && detail::harg<D>::cols == 4)))
+SHADER_MATH_INLINE detail::hvec<4, U> msad4(const A& ref0, const B& src0, const D& accum0) {
+    const uint ref = detail::hat<uint>(ref0, 0);
+    const detail::hvec<2, U> src = detail::hconv<uint, detail::hshape_vec(2)>(src0);
+    detail::hvec<4, U> sum = detail::hconv<uint, detail::hshape_vec(4)>(accum0);
+    const uint64_t bytes = src[0] | (static_cast<uint64_t>(src[1]) << 32);
+    for (int i = 0; i < 4; ++i)
+        for (int b = 0; b < 4; ++b) {
+            const uint r = (ref >> (8 * b)) & 0xFFu;
+            const uint s = static_cast<uint>(bytes >> (8 * (i + b))) & 0xFFu;
+            if (r != 0u) sum[i] += r > s ? r - s : s - r;
+        }
+    return sum;
+}
+
+// ---- packed bytes and small dot products ------------------------------------------------
+// four 8-bit integers in a uint, the first in the low byte
+using uint8_t4_packed = uint;
+using int8_t4_packed = uint;
+
+// (These functions are templates on their element types so that a program
+// that does not call them does not pay for the vectors they use.)
+
+// pack_u8 / pack_s8 keep the low 8 bits of each component; the clamp ones
+// limit it to 0..255 / -128..127 first
+template <class A>
+    requires(detail::HlslVec<A> && detail::harg<A>::cols == 4)
+SHADER_MATH_INLINE uint8_t4_packed pack_u8(const A& a) {
+    const auto v = detail::hconv<int, detail::hshape_vec(4)>(a);
+    uint r = 0;
+    for (int i = 0; i < 4; ++i) r |= (static_cast<uint>(v[i]) & 0xFFu) << (8 * i);
+    return r;
+}
+template <class A>
+    requires(detail::HlslVec<A> && detail::harg<A>::cols == 4)
+SHADER_MATH_INLINE int8_t4_packed pack_s8(const A& a) {
+    return ::shader_math::hlsl::pack_u8(a);
+}
+template <class A>
+    requires(detail::HlslVec<A> && detail::harg<A>::cols == 4)
+SHADER_MATH_INLINE uint8_t4_packed pack_clamp_u8(const A& a) {
+    return ::shader_math::hlsl::pack_u8(
+        ::shader_math::hlsl::clamp(detail::hconv<int, detail::hshape_vec(4)>(a), 0, 255));
+}
+template <class A>
+    requires(detail::HlslVec<A> && detail::harg<A>::cols == 4)
+SHADER_MATH_INLINE int8_t4_packed pack_clamp_s8(const A& a) {
+    return ::shader_math::hlsl::pack_u8(
+        ::shader_math::hlsl::clamp(detail::hconv<int, detail::hshape_vec(4)>(a), -128, 127));
+}
+template <class U = uint>
+SHADER_MATH_INLINE detail::hvec<4, U> unpack_u8u32(uint8_t4_packed p) {
+    return detail::hvec<4, U>(p & 0xFFu, (p >> 8) & 0xFFu, (p >> 16) & 0xFFu, p >> 24);
+}
+template <class I = int>
+SHADER_MATH_INLINE detail::hvec<4, I> unpack_s8s32(int8_t4_packed p) {
+    using U = std::make_unsigned_t<I>;
+    return detail::hvec<4, I>(detail::hvec<4, U>(p << 24, p << 16, p << 8, p)) >> 24;
+}
+template <class U = uint16_t>
+SHADER_MATH_INLINE detail::hvec<4, U> unpack_u8u16(uint8_t4_packed p) {
+    using E = std::conditional_t<sizeof(U) == 2, uint, U>;
+    return detail::hvec<4, U>(::shader_math::hlsl::unpack_u8u32<E>(p));
+}
+template <class I = int16_t>
+SHADER_MATH_INLINE detail::hvec<4, I> unpack_s8s16(int8_t4_packed p) {
+    using E = std::conditional_t<sizeof(I) == 2, int, I>;
+    return detail::hvec<4, I>(::shader_math::hlsl::unpack_s8s32<E>(p));
+}
+// dot4add_*(a, b, acc): acc plus the dot product of the packed bytes
+template <class U = uint>
+SHADER_MATH_INLINE U dot4add_u8packed(uint a, uint b, uint acc) {
+    return acc + ::shader_math::hlsl::dot(::shader_math::hlsl::unpack_u8u32<U>(a),
+                                          ::shader_math::hlsl::unpack_u8u32<U>(b));
+}
+template <class I = int>
+SHADER_MATH_INLINE I dot4add_i8packed(uint a, uint b, int acc) {
+    // (added as uints: the sum wraps)
+    return static_cast<I>(static_cast<uint>(acc) +
+                          static_cast<uint>(::shader_math::hlsl::dot(
+                              ::shader_math::hlsl::unpack_s8s32<I>(a),
+                              ::shader_math::hlsl::unpack_s8s32<I>(b))));
+}
+#if defined(SHADER_MATH_HAS_HALF)
+// dot2add(a, b, acc): the products are halves, their sum with acc is a float
+template <class T = half>
+SHADER_MATH_INLINE float dot2add(const half2& a, const half2& b, float acc) {
+    const detail::hvec<2, T> p = detail::hvec<2, T>(a) * detail::hvec<2, T>(b);
+    return static_cast<float>(p[0]) + static_cast<float>(p[1]) + acc;
+}
+#endif
+// AddUint64(a, b): 64-bit sums of the uint pairs (low, high)
+template <class A, class B>
+    requires(detail::HlslVec<A> && detail::HlslVec<B> &&
+             std::is_same_v<detail::helem_t<A>, uint> && std::is_same_v<detail::helem_t<B>, uint> &&
+             detail::harg<A>::cols == detail::harg<B>::cols &&
+             (detail::harg<A>::cols == 2 || detail::harg<A>::cols == 4))
+SHADER_MATH_INLINE auto AddUint64(const A& a0, const B& b0) {
+    const auto a = detail::to_vec(a0);
+    const auto b = detail::to_vec(b0);
+    auto r = a;
+    for (int i = 0; i < detail::harg<A>::cols; i += 2) {
+        const uint low = a[i] + b[i];
+        const uint carry = low < a[i] ? 1u : 0u;
+        r[i] = low;
+        r[i + 1] = a[i + 1] + b[i + 1] + carry;
+    }
+    return r;
+}
+// D3DCOLORtoUBYTE4(c): c.zyxw scaled to 0..255 as ints
+template <class I = int>
+SHADER_MATH_INLINE detail::hvec<4, I> D3DCOLORtoUBYTE4(const float4& c) {
+    using T = std::conditional_t<sizeof(I) == 4, float, I>;
+    return detail::hvec<4, I>(detail::hvec<4, T>(c[2], c[1], c[0], c[3]) * 255.001953f);
+}
+
+// ---- mul ------------------------------------------------------------------------------
+// The linear algebra product. Operands whose inner dimensions differ are cut
+// to the smaller one, as DXC does (with a warning): mul(v4, m33) uses v4.xyz.
+}  // namespace hlsl
+namespace detail {
+// row vector x matrix, on registers
+template <int K, int N, class T>
+SHADER_MATH_INLINE hvec<N, T> mul_row(const hvec<K, T>& v, const hvec<N, T>* m) {
+    if constexpr (K == 1) {
+        return hresult<N>(hlanes(m[0]) * v.comp_[0]);
+    } else if constexpr (N == 1) {
+        hvec<K, T> column;
+        for (int k = 0; k < K; ++k) column[k] = m[k][0];
+        return hvec<1, T>(hlsl::dot(v, column));
+    } else {
+        return hvec<N, T>(mad_accum<K>(v.q_, m));
+    }
+}
+}  // namespace detail
+namespace hlsl {
+template <class A, class B>
+    requires(detail::HlslArg<A> && detail::HlslArg<B>)
+SHADER_MATH_INLINE auto mul(const A& a, const B& b) {
+    using X = detail::harg<A>;
+    using Y = detail::harg<B>;
+    using E = detail::hcommon_t<A, B>;
+    if constexpr (detail::HlslScalar<A> || detail::HlslScalar<B>) {
+        constexpr int shape = detail::HlslScalar<A> ? detail::hshape_v<B> : detail::hshape_v<A>;
+        return detail::hmap<E, shape>([](const auto& x, const auto& y) { return x * y; }, a, b);
+    } else if constexpr (detail::HlslVec<A> && detail::HlslVec<B>) {
+        return ::shader_math::hlsl::dot(a, b);
+    } else if constexpr (detail::HlslVec<A>) {
+        constexpr int K = X::cols < Y::rows ? X::cols : Y::rows;
+        const vector<E, K> v = detail::hconv<E, detail::hshape_vec(K)>(a);
+        const matrix<E, K, Y::cols> m = detail::hconv<E, detail::hshape_mat(K, Y::cols)>(b);
+        return detail::mul_row<K, Y::cols>(v, m.row_);
+    } else if constexpr (detail::HlslVec<B>) {
+        constexpr int K = X::cols < Y::cols ? X::cols : Y::cols;
+        const matrix<E, X::rows, K> m = detail::hconv<E, detail::hshape_mat(X::rows, K)>(a);
+        const vector<E, K> v = detail::hconv<E, detail::hshape_vec(K)>(b);
+        vector<E, X::rows> o;
+        for (int r = 0; r < X::rows; ++r) o[r] = ::shader_math::hlsl::dot(m.row_[r], v);
+        return o;
+    } else {
+        constexpr int K = X::cols < Y::rows ? X::cols : Y::rows;
+        const matrix<E, X::rows, K> l = detail::hconv<E, detail::hshape_mat(X::rows, K)>(a);
+        const matrix<E, K, Y::cols> m = detail::hconv<E, detail::hshape_mat(K, Y::cols)>(b);
+        matrix<E, X::rows, Y::cols> o;
+#if defined(SHADER_MATH_HAS_AVX_2ROW)
+        // the shared YMM kernel (AVX1 + FMA3), bit-identical to the 128-bit path
+        if constexpr (std::is_same_v<E, float> && X::rows == 4 && K == 4 && Y::cols == 4)
+            detail::avx2row::mul4x4(l.row_, m.row_, o.row_);
+        else
+#endif
+        for (int r = 0; r < X::rows; ++r) o.row_[r] = detail::mul_row<K, Y::cols>(l.row_[r], m.row_);
+        return o;
+    }
+}
+
+// ---- transpose / determinant ------------------------------------------------------------
+template <class A>
+    requires(detail::HlslMat<A> || detail::HlslScalar<A>)
+SHADER_MATH_INLINE auto transpose(const A& a) {
+    constexpr int R = detail::harg<A>::rows, C = detail::harg<A>::cols;
+    using T = detail::helem_t<A>;
+    matrix<T, C, R> o;
+    if constexpr (detail::HlslScalar<A>)
+        o.row_[0][0] = detail::hat<T>(a, 0);
+    else if constexpr (std::is_same_v<T, bool>)
+        for (int r = 0; r < R; ++r)
+            for (int c = 0; c < C; ++c) o.row_[c][r] = static_cast<bool>(a.row_[r][c]);
+    else
+        detail::transpose_regs<R, C>(a.row_, o.row_);
     return o;
 }
-
-// mul with a bool vector or matrix: an int one
-template <class A, class B>
-    requires((detail::BoolVecOf<A, lang_tag> || detail::is_bool_hmat_v<A> ||
-              detail::BoolVecOf<B, lang_tag> || detail::is_bool_hmat_v<B>) &&
-             (detail::HlslVecArg<A> || detail::HlslScalarArg<A> || detail::is_hmat_v<A>) &&
-             (detail::HlslVecArg<B> || detail::HlslScalarArg<B> || detail::is_hmat_v<B>))
-SHADER_MATH_INLINE auto mul(const A& a, const B& b) {
-    auto num = [](const auto& x) {
-        using X = std::remove_cvref_t<decltype(x)>;
-        if constexpr (detail::BoolVecOf<X, lang_tag>)
-            return vector<int, detail::bvec_size_v<X>>(detail::to_bvec(x));
-        else if constexpr (detail::is_bool_hmat_v<X>)
-            return matrix<int, X::rows_v, X::cols_v>(x);
-        else
-            return x;
-    };
-    return ::shader_math::hlsl::mul(num(a), num(b));
-}
-
-// all / any on swizzles of bool vectors
-template <int M, int... Is>
-SHADER_MATH_INLINE bool all(const detail::bswzn<M, lang_tag, Is...>& b) {
-    return detail::all(detail::to_bvec(b));
-}
-template <int M, int... Is>
-SHADER_MATH_INLINE bool any(const detail::bswzn<M, lang_tag, Is...>& b) {
-    return detail::any(detail::to_bvec(b));
-}
-
-// Operators with a bool vector on either side compute on 0 and 1, and so do
-// those on matrices of nested shapes or with a bool matrix
-#define SM_HLSL_NORM_BINOP(sym)                                                           \
-    template <class A, class B>                                                           \
-        requires(detail::NormVecOps<A, B> &&                                              \
-                 requires(const detail::hvec<detail::min_width<A, B>(), detail::norm_elem_t<A, B>>& v) { \
-                     v sym v;                                                             \
-                 })                                                                       \
-    SHADER_MATH_INLINE auto operator sym(const A& a, const B& b) {                        \
-        constexpr int N = detail::min_width<A, B>();                                      \
-        using E = detail::norm_elem_t<A, B>;                                              \
-        return detail::norm_vec<E, N>(a) sym detail::norm_vec<E, N>(b);                   \
-    }                                                                                     \
-    template <class A, class B>                                                           \
-        requires(detail::NormMatOps<A, B> &&                                              \
-                 requires(const detail::norm_mat_t<A, B>& v) { v sym v; })                \
-    SHADER_MATH_INLINE auto operator sym(const A& a, const B& b) {                        \
-        using M = detail::norm_mat_t<A, B>;                                               \
-        return detail::norm_mat<typename M::elem_t, M::rows_v, M::cols_v>(a)              \
-            sym detail::norm_mat<typename M::elem_t, M::rows_v, M::cols_v>(b);            \
-    }
-SM_HLSL_NORM_BINOP(+)
-SM_HLSL_NORM_BINOP(-)
-SM_HLSL_NORM_BINOP(*)
-SM_HLSL_NORM_BINOP(/)
-SM_HLSL_NORM_BINOP(%)
-SM_HLSL_NORM_BINOP(&)
-SM_HLSL_NORM_BINOP(|)
-SM_HLSL_NORM_BINOP(^)
-SM_HLSL_NORM_BINOP(<<)
-SM_HLSL_NORM_BINOP(>>)
-SM_HLSL_NORM_BINOP(==)
-SM_HLSL_NORM_BINOP(!=)
-SM_HLSL_NORM_BINOP(<)
-SM_HLSL_NORM_BINOP(<=)
-SM_HLSL_NORM_BINOP(>)
-SM_HLSL_NORM_BINOP(>=)
-#undef SM_HLSL_NORM_BINOP
-
-// (float swizzles have their own members for + - * /; a second candidate would
-// be ambiguous with gcc 13)
-#define SM_HLSL_NORM_COMPOUND(sym, swizzles)                                              \
-    template <class A, class B>                                                           \
-        requires(detail::VecOf<A, lang_tag> && detail::BoolVecOf<B, lang_tag> &&          \
-                 (swizzles || std::is_same_v<A, detail::vec_t<A>>) &&                     \
-                 detail::bvec_size_v<B> >= detail::vec_size_v<A> &&                       \
-                 requires(A& a, const B& b) { a = detail::vec_t<A>(a sym b); })           \
-    SHADER_MATH_INLINE A& operator sym##=(A& a, const B& b) {                             \
-        a = detail::vec_t<A>(a sym b);                                                    \
-        return a;                                                                         \
-    }                                                                                     \
-    template <class T, int R, int C, class U, int R2, int C2>                             \
-        requires(!std::is_same_v<T, bool> && R2 >= R && C2 >= C &&                        \
-                 (R2 != R || C2 != C || std::is_same_v<U, bool>) &&                       \
-                 requires(const matrix<T, R, C>& a, const matrix<U, R2, C2>& b) { a sym b; }) \
-    SHADER_MATH_INLINE matrix<T, R, C>& operator sym##=(matrix<T, R, C>& a,               \
-                                                        const matrix<U, R2, C2>& b) {     \
-        a = matrix<T, R, C>(a sym b);                                                     \
-        return a;                                                                         \
-    }
-SM_HLSL_NORM_COMPOUND(+, false)
-SM_HLSL_NORM_COMPOUND(-, false)
-SM_HLSL_NORM_COMPOUND(*, false)
-SM_HLSL_NORM_COMPOUND(/, false)
-SM_HLSL_NORM_COMPOUND(%, true)
-SM_HLSL_NORM_COMPOUND(&, true)
-SM_HLSL_NORM_COMPOUND(|, true)
-SM_HLSL_NORM_COMPOUND(^, true)
-SM_HLSL_NORM_COMPOUND(<<, true)
-SM_HLSL_NORM_COMPOUND(>>, true)
-#undef SM_HLSL_NORM_COMPOUND
-
+// (a matrix that is not square is cut)
 template <class A>
-    requires detail::BoolVecOf<A, lang_tag>
-SHADER_MATH_INLINE vector<int, detail::bvec_size_v<A>> operator-(const A& a) {
-    return -vector<int, detail::bvec_size_v<A>>(detail::to_bvec(a));
-}
-template <class A>
-    requires detail::BoolVecOf<A, lang_tag>
-SHADER_MATH_INLINE vector<int, detail::bvec_size_v<A>> operator+(const A& a) {
-    return vector<int, detail::bvec_size_v<A>>(detail::to_bvec(a));
-}
-template <class A>
-    requires detail::BoolVecOf<A, lang_tag>
-SHADER_MATH_INLINE vector<int, detail::bvec_size_v<A>> operator~(const A& a) {
-    return ~vector<int, detail::bvec_size_v<A>>(detail::to_bvec(a));
-}
-template <int M, int... Is>
-SHADER_MATH_INLINE auto operator!(const detail::bswzn<M, lang_tag, Is...>& a) {
-    return !detail::to_bvec(a);
-}
-template <int R, int C, class T>
-    requires(!std::is_same_v<T, bool>)
-SHADER_MATH_INLINE matrix<bool, R, C> operator!(const matrix<T, R, C>& a) {
-    return a == T(0.0f);
-}
-template <int R, int C>
-SHADER_MATH_INLINE matrix<int, R, C> operator-(const matrix<bool, R, C>& a) {
-    return -matrix<int, R, C>(a);
-}
-template <int R, int C>
-SHADER_MATH_INLINE matrix<int, R, C> operator~(const matrix<bool, R, C>& a) {
-    return ~matrix<int, R, C>(a);
-}
-template <int R, int C>
-SHADER_MATH_INLINE float determinant(const matrix<bool, R, C>& m) {
-    return determinant(matrix<float, R, C>(m));
-}
-
-// b &= c, b |= c, b ^= c on bool vectors
-#define SM_HLSL_BOOL_COMPOUND(sym, fn)                                                    \
-    template <int N, class B>                                                             \
-        requires(detail::BoolVecOf<B, lang_tag> && detail::bvec_size_v<B> >= N)           \
-    SHADER_MATH_INLINE detail::bvec<N, lang_tag>& operator sym(detail::bvec<N, lang_tag>& a, \
-                                                               const B& b) {              \
-        a.m_ = detail::ops::fn(a.m_, detail::to_bvec(b).m_);                              \
-        return a;                                                                         \
+    requires(detail::HlslMat<A> || detail::HlslScalar<A>)
+SHADER_MATH_INLINE auto determinant(const A& a) {
+    using E = detail::hfloat_t<A>;
+    constexpr int R = detail::harg<A>::rows, C = detail::harg<A>::cols;
+    constexpr int N = R < C ? R : C;
+    if constexpr (N == 1) {
+        return detail::hat<E>(a, 0);
+    } else {
+        const matrix<E, N, N> m = detail::hconv<E, detail::hshape_mat(N, N)>(a);
+        return detail::det_regs<N>(m.row_);
     }
-SM_HLSL_BOOL_COMPOUND(&=, m_and)
-SM_HLSL_BOOL_COMPOUND(|=, m_or)
-SM_HLSL_BOOL_COMPOUND(^=, m_xor)
-#undef SM_HLSL_BOOL_COMPOUND
+}
+#undef SM_HLSL_FN1
+#undef SM_HLSL_FN2
+#undef SM_HLSL_FN3
 
 }  // namespace hlsl
 

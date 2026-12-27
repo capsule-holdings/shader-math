@@ -190,7 +190,7 @@ template <class A>
 concept has_asinh = requires(const A& a) { asinh(a); acosh(a); atanh(a); };
 template <class A>
 concept has_mix_bvec = requires(const A& a) { mix(a, a, lessThan(a, a)); };
-static_assert(!has_log10<vec4> && !has_ldexp<vec4> && !has_frexp<vec4> && !has_select<vec4>);
+static_assert(!has_log10<vec4> && !has_ldexp<vec4> && has_frexp<vec4> && !has_select<vec4>);
 static_assert(!has_dst<vec4> && !has_lit<vec4> && !has_mod_op<vec4> && has_asinh<vec4> &&
               has_mix_bvec<vec4>);
 // all / any on numeric vectors are HLSL's; GLSL's take bool vectors only
@@ -509,7 +509,7 @@ static void test_funcs_scalar() {
         CHECK_EQF(shader_math::hlsl::round(2.5f), 2.0f);
         CHECK_EQF(shader_math::hlsl::round(float2(1.0f, 2.5f).y), 2.0f);
         CHECK_EQF(shader_math::glsl::round(-0.5f), -0.0f);
-        CHECK_EQF(sign(-3.0f), -1.0f);
+        CHECK(sign(-3.0f) == -1);
         CHECK_NEAR(pow(2.0f, 10.0f), 1024.0f);
         CHECK_NEAR(atan2(1.0f, 1.0f), 0.78539816f);
         CHECK_EQF(mad(2.0f, 3.0f, 1.0f), 7.0f);
@@ -567,7 +567,8 @@ static void test_funcs_scalar() {
     static_assert(std::same_as<decltype(shader_math::hlsl::max(1.0, 2.0)), double>);
     static_assert(std::same_as<decltype(shader_math::hlsl::max(1.0, 2.0f)), float>);
     static_assert(std::same_as<decltype(shader_math::hlsl::max(1, 2)), int>);
-    static_assert(!hlsl_max_ok<bool, bool>);
+    static_assert(hlsl_max_ok<bool, bool>);  // computed in float
+    static_assert(std::same_as<decltype(shader_math::hlsl::max(true, false)), float>);
 }
 
 // ---- NaN rules (D3D): min / max ignore a NaN operand -------------------------
@@ -683,7 +684,7 @@ static void test_funcs_matrix_hlsl() {
     CHECK_EQF(frac(m)[0][0], 0.5f);
     CHECK_EQF(saturate(m)[0][2], 1.0f);
     CHECK_EQF(saturate(m)[1][0], 0.0f);
-    CHECK_EQF(sign(m)[1][2], -1.0f);
+    CHECK(sign(m)[1][2] == -1);
 
     CHECK_EQF(min(m, 0.0f)[0][1], 0.0f);         // matrix, scalar
     CHECK_EQF(max(m, a)[1][0], 0.5f);            // matrix, matrix

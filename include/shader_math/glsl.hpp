@@ -132,7 +132,7 @@ SHADER_MATH_LANG_FORWARD(distance)
 SHADER_MATH_LANG_FORWARD(reflect)
 SHADER_MATH_LANG_FORWARD(refract)
 SHADER_MATH_LANG_FORWARD(faceforward)
-SHADER_MATH_LANG_FORWARD(abs)
+SHADER_MATH_LANG_FORWARD_IF(abs, (!(std::is_unsigned_v<detail::num_elem_t<As>> || ...)))
 SHADER_MATH_LANG_FORWARD(acos)
 SHADER_MATH_LANG_FORWARD(asin)
 SHADER_MATH_LANG_FORWARD(atan)
@@ -145,23 +145,23 @@ template <class A, int N, class T>
              !detail::is_int_elem_v<T> &&
              detail::implicit_elem_v<detail::vec_elem_t<A>, T, lang_tag>)
 SHADER_MATH_INLINE auto modf(const A& a, detail::gvec<N, T>& ip) {
-    return detail::modf(detail::gvec<N, T>(detail::to_vec(a)), ip);
+    return detail::core::modf(detail::gvec<N, T>(detail::to_vec(a)), ip);
 }
 SHADER_MATH_LANG_FORWARD(radians)
 SHADER_MATH_LANG_FORWARD(sinh)
 SHADER_MATH_LANG_FORWARD(tanh)
 SHADER_MATH_LANG_FORWARD(ceil)
-SHADER_MATH_LANG_FORWARD(clamp)
+SHADER_MATH_LANG_FORWARD_IF(clamp, (detail::FnArgs<lang_tag, As...> && !detail::int16_ambiguous_v<As...>))
 SHADER_MATH_LANG_FORWARD(cos)
 SHADER_MATH_LANG_FORWARD(exp)
 SHADER_MATH_LANG_FORWARD(exp2)
 SHADER_MATH_LANG_FORWARD(floor)
 SHADER_MATH_LANG_FORWARD(log)
 SHADER_MATH_LANG_FORWARD(log2)
-SHADER_MATH_LANG_FORWARD(max)
-SHADER_MATH_LANG_FORWARD(min)
+SHADER_MATH_LANG_FORWARD_IF(max, (detail::FnArgs<lang_tag, As...> && !detail::int16_ambiguous_v<As...>))
+SHADER_MATH_LANG_FORWARD_IF(min, (detail::FnArgs<lang_tag, As...> && !detail::int16_ambiguous_v<As...>))
 SHADER_MATH_LANG_FORWARD_IF(pow, (!detail::HalfWithLiteral<std::remove_cvref_t<As>...>))
-SHADER_MATH_LANG_FORWARD(sign)
+SHADER_MATH_LANG_FORWARD_IF(sign, (!(std::is_unsigned_v<detail::num_elem_t<As>> || ...)))
 SHADER_MATH_LANG_FORWARD(sin)
 SHADER_MATH_LANG_FORWARD(smoothstep)
 SHADER_MATH_LANG_FORWARD(sqrt)
@@ -175,7 +175,7 @@ SHADER_MATH_LANG_FORWARD(trunc)
     template <class A>                                                           \
         requires(detail::VecOf<A, lang_tag> && detail::is_int32_elem_v<detail::vec_elem_t<A>>) \
     SHADER_MATH_INLINE auto name(const A& a) {                                   \
-        return ::shader_math::detail::impl(::shader_math::detail::float_arg(a)); \
+        return ::shader_math::detail::core::impl(::shader_math::detail::float_arg(a)); \
     }
 SM_GLSL_FLOAT_PROMOTE(radians, radians)
 SM_GLSL_FLOAT_PROMOTE(degrees, degrees)
@@ -209,139 +209,139 @@ SM_GLSL_FLOAT_PROMOTE(log2, log2)
 template <int N, class T>
     requires(!detail::is_int_elem_v<T>)
 SHADER_MATH_INLINE detail::bvec<N, lang_tag> isnan(const detail::gvec<N, T>& v) {
-    return detail::isnan(v);
+    return detail::core::isnan(v);
 }
 template <class T, int N, int... Is>
-    requires(sizeof...(Is) >= 2)
+    requires(sizeof...(Is) >= 2 && !detail::is_int_elem_v<T>)
 SHADER_MATH_INLINE auto isnan(const detail::swz<T, N, lang_tag, Is...>& s) {
-    return detail::isnan(s);
+    return detail::core::isnan(s);
 }
 template <class A>
     requires detail::FloatScalarCall<A>
 SHADER_MATH_INLINE bool isnan(A a) {
-    return detail::isnan(detail::lane1<detail::scalar_call_t<A>, lang_tag>(a))[0];
+    return detail::core::isnan(detail::lane1<detail::scalar_call_t<A>, lang_tag>(a))[0];
 }
 template <int N, class T>
     requires(!detail::is_int_elem_v<T>)
 SHADER_MATH_INLINE detail::bvec<N, lang_tag> isinf(const detail::gvec<N, T>& v) {
-    return detail::isinf(v);
+    return detail::core::isinf(v);
 }
 template <class T, int N, int... Is>
-    requires(sizeof...(Is) >= 2)
+    requires(sizeof...(Is) >= 2 && !detail::is_int_elem_v<T>)
 SHADER_MATH_INLINE auto isinf(const detail::swz<T, N, lang_tag, Is...>& s) {
-    return detail::isinf(s);
+    return detail::core::isinf(s);
 }
 template <class A>
     requires detail::FloatScalarCall<A>
 SHADER_MATH_INLINE bool isinf(A a) {
-    return detail::isinf(detail::lane1<detail::scalar_call_t<A>, lang_tag>(a))[0];
+    return detail::core::isinf(detail::lane1<detail::scalar_call_t<A>, lang_tag>(a))[0];
 }
 SHADER_MATH_INLINE float round(float a) {
-    return detail::round_lane(a);
+    return detail::core::round_lane(a);
 }
 SHADER_MATH_INLINE double round(double a) {
-    return detail::round_lane(a);
+    return detail::core::round_lane(a);
 }
 #if defined(SHADER_MATH_HAS_HALF)
 SHADER_MATH_INLINE detail::half_t round(detail::half_t a) {
-    return detail::round_lane(a);
+    return detail::core::round_lane(a);
 }
 #endif
 template <class A>
     requires(detail::VecOf<A, lang_tag> && detail::GlslDoubleOrFloatVec<A>)
 SHADER_MATH_INLINE auto round(const A& a) {
-    return detail::round(a);
+    return detail::core::round(a);
 }
 template <int N>
 SHADER_MATH_INLINE bool all(const detail::bvec<N, lang_tag>& b) {
-    return detail::all(b);
+    return detail::core::all(b);
 }
 template <int N>
 SHADER_MATH_INLINE bool any(const detail::bvec<N, lang_tag>& b) {
-    return detail::any(b);
+    return detail::core::any(b);
 }
 // swizzles of bool vectors (all(b.xy))
 template <int M, int... Is>
 SHADER_MATH_INLINE bool all(const detail::bswzn<M, lang_tag, Is...>& b) {
-    return detail::all(detail::to_bvec(b));
+    return detail::core::all(detail::to_bvec(b));
 }
 template <int M, int... Is>
 SHADER_MATH_INLINE bool any(const detail::bswzn<M, lang_tag, Is...>& b) {
-    return detail::any(detail::to_bvec(b));
+    return detail::core::any(detail::to_bvec(b));
 }
 
 // GLSL-only spellings (defined here, not in detail, so they never leak into
 // hlsl; the language tag makes ADL find them on glsl vectors)
 template <class... As>
     requires(detail::ArgsOf<lang_tag, As...> &&
-             requires(const As&... as) { detail::mix_impl(as...); })
+             requires(const As&... as) { detail::core::mix_impl(as...); })
 SHADER_MATH_INLINE auto mix(const As&... as) {
-    return detail::mix_impl(as...);
+    return detail::core::mix_impl(as...);
 }
 template <class A>
     requires(detail::VecOf<A, lang_tag> && detail::FloatVec<A>)
 SHADER_MATH_INLINE auto fract(const A& a) {
-    return detail::fract_impl(a);
+    return detail::core::fract_impl(a);
 }
 template <class A>
     requires(detail::VecOf<A, lang_tag> && detail::FloatVec<A>)
 SHADER_MATH_INLINE auto inversesqrt(const A& a) {
-    return detail::rsqrt_impl(a);
+    return detail::core::rsqrt_impl(a);
 }
 template <class A>
     requires(detail::VecOf<A, lang_tag> && detail::FloatVec<A>)
 SHADER_MATH_INLINE auto roundEven(const A& a) {
-    return detail::round_even_impl(a);
+    return detail::core::round_even_impl(a);
 }
 template <class A>
     requires(detail::VecOf<A, lang_tag> && detail::NonDoubleFloatVec<A>)
 SHADER_MATH_INLINE auto asinh(const A& a) {
-    return detail::asinh_impl(a);
+    return detail::core::asinh_impl(a);
 }
 template <class A>
     requires(detail::VecOf<A, lang_tag> && detail::NonDoubleFloatVec<A>)
 SHADER_MATH_INLINE auto acosh(const A& a) {
-    return detail::acosh_impl(a);
+    return detail::core::acosh_impl(a);
 }
 template <class A>
     requires(detail::VecOf<A, lang_tag> && detail::NonDoubleFloatVec<A>)
 SHADER_MATH_INLINE auto atanh(const A& a) {
-    return detail::atanh_impl(a);
+    return detail::core::atanh_impl(a);
 }
 // mix(x, y, bvec): y where the selector is true, else x (no blending)
 template <class A, class B, int N>
-    requires requires(const A& x, const B& y, const detail::bvec<N, lang_tag>& c) {
-        detail::select_impl(c, y, x);
+    requires(!detail::int16_ambiguous_v<A, B>) && requires(const A& x, const B& y, const detail::bvec<N, lang_tag>& c) {
+        detail::core::select_impl(c, y, x);
     }
 SHADER_MATH_INLINE auto mix(const A& x, const B& y, const detail::bvec<N, lang_tag>& c) {
-    return detail::select_impl(c, y, x);
+    return detail::core::select_impl(c, y, x);
 }
 template <class A, class B, int M, int... Is>
-    requires requires(const A& x, const B& y,
+    requires(!detail::int16_ambiguous_v<A, B>) && requires(const A& x, const B& y,
                       const detail::bvec<static_cast<int>(sizeof...(Is)), lang_tag>& c) {
-        detail::select_impl(c, y, x);
+        detail::core::select_impl(c, y, x);
     }
 SHADER_MATH_INLINE auto mix(const A& x, const B& y, const detail::bswzn<M, lang_tag, Is...>& c) {
-    return detail::select_impl(detail::to_bvec(c), y, x);
+    return detail::core::select_impl(detail::to_bvec(c), y, x);
 }
 // atan(y, x): GLSL spells the two-argument arctangent as an atan overload
 template <class A, class B>
     requires(detail::ArgsOf<lang_tag, A, B> &&
-             requires(const A& y, const B& x) { detail::atan2_impl(y, x); })
+             requires(const A& y, const B& x) { detail::core::atan2_impl(y, x); })
 SHADER_MATH_INLINE auto atan(const A& y, const B& x) {
-    return detail::atan2_impl(y, x);
+    return detail::core::atan2_impl(y, x);
 }
 template <class A, class B>
     requires(detail::ArgsOf<lang_tag, A, B> &&
-             requires(const A& a, const B& b) { detail::mod_impl(a, b); })
+             requires(const A& a, const B& b) { detail::core::mod_impl(a, b); })
 SHADER_MATH_INLINE auto mod(const A& a, const B& b) {
-    return detail::mod_impl(a, b);
+    return detail::core::mod_impl(a, b);
 }
 template <class A, class B, class C>
     requires(detail::ArgsOf<lang_tag, A, B, C> &&
-             requires(const A& a, const B& b, const C& c) { detail::mad_impl(a, b, c); })
+             requires(const A& a, const B& b, const C& c) { detail::core::mad_impl(a, b, c); })
 SHADER_MATH_INLINE auto fma(const A& a, const B& b, const C& c) {
-    return detail::mad_impl(a, b, c);
+    return detail::core::mad_impl(a, b, c);
 }
 
 // frexp(x, out e): mantissa in [0.5, 1) with the sign of x, e as int (GLSL's
@@ -439,6 +439,11 @@ SM_GLSL_BITCAST16(float16BitsToInt16, float16_t, int16_t)
 SM_GLSL_BITCAST16(float16BitsToUint16, float16_t, uint16_t)
 SM_GLSL_BITCAST16(int16BitsToFloat16, int16_t, float16_t)
 SM_GLSL_BITCAST16(uint16BitsToFloat16, uint16_t, float16_t)
+// (glslang's other names for them)
+SM_GLSL_BITCAST16(halfBitsToInt16, float16_t, int16_t)
+SM_GLSL_BITCAST16(halfBitsToUint16, float16_t, uint16_t)
+SM_GLSL_BITCAST16(int16BitsToHalf, int16_t, float16_t)
+SM_GLSL_BITCAST16(uint16BitsToHalf, uint16_t, float16_t)
 #undef SM_GLSL_BITCAST16
 #endif
 
@@ -626,13 +631,13 @@ SHADER_MATH_INLINE void imulExtended(const X& x, const Y& y, int& msb, int& lsb)
 // unpack* divide back (Snorm clamped to -1). packHalf2x16 rounds to nearest
 // even binary16.
 template <class A>
-    requires(detail::VecOf<A, lang_tag> && detail::FloatVecN<A, 2>)
+    requires(detail::VecArg<A, float, 2, lang_tag>)
 SHADER_MATH_INLINE uint packUnorm2x16(const A& a) {
     const vec2 v = detail::to_vec(a);
     return detail::int_lane::unorm(v[0], 65535.0f) | (detail::int_lane::unorm(v[1], 65535.0f) << 16);
 }
 template <class A>
-    requires(detail::VecOf<A, lang_tag> && detail::FloatVecN<A, 2>)
+    requires(detail::VecArg<A, float, 2, lang_tag>)
 SHADER_MATH_INLINE uint packSnorm2x16(const A& a) {
     const vec2 v = detail::to_vec(a);
     const auto lo = static_cast<uint>(detail::int_lane::snorm(v[0], 32767.0f)) & 0xFFFFu;
@@ -640,7 +645,7 @@ SHADER_MATH_INLINE uint packSnorm2x16(const A& a) {
     return lo | (hi << 16);
 }
 template <class A>
-    requires(detail::VecOf<A, lang_tag> && detail::FloatVecN<A, 4>)
+    requires(detail::VecArg<A, float, 4, lang_tag>)
 SHADER_MATH_INLINE uint packUnorm4x8(const A& a) {
     const vec4 v = detail::to_vec(a);
     uint r = 0u;
@@ -648,7 +653,7 @@ SHADER_MATH_INLINE uint packUnorm4x8(const A& a) {
     return r;
 }
 template <class A>
-    requires(detail::VecOf<A, lang_tag> && detail::FloatVecN<A, 4>)
+    requires(detail::VecArg<A, float, 4, lang_tag>)
 SHADER_MATH_INLINE uint packSnorm4x8(const A& a) {
     const vec4 v = detail::to_vec(a);
     uint r = 0u;
@@ -657,7 +662,7 @@ SHADER_MATH_INLINE uint packSnorm4x8(const A& a) {
     return r;
 }
 template <class A>
-    requires(detail::VecOf<A, lang_tag> && detail::FloatVecN<A, 2>)
+    requires(detail::VecArg<A, float, 2, lang_tag>)
 SHADER_MATH_INLINE uint packHalf2x16(const A& a) {
     const vec2 v = detail::to_vec(a);
     return static_cast<uint>(detail::half_bits::from_f32(v[0])) |
@@ -738,6 +743,50 @@ SM_GLSL_UNPACK(unpackFloat2x16, uint, float16_t, 2)
 #endif
 #undef SM_GLSL_PACK
 #undef SM_GLSL_UNPACK
+// pack32 / pack64 / unpack16 / unpack32: the same by the argument's type. (The
+// ones with 8-bit types, pack16, unpack8 ..., are missing with the types.)
+template <class A, class T = detail::vec_elem_t<A>>
+    requires(detail::VecOf<A, lang_tag> && detail::vec_size_v<A> == 2 && detail::is_int_elem_v<T> &&
+             sizeof(T) == 2)
+SHADER_MATH_INLINE auto pack32(const A& a) {
+    if constexpr (std::is_signed_v<T>)
+        return ::shader_math::glsl::packInt2x16(a);
+    else
+        return ::shader_math::glsl::packUint2x16(a);
+}
+template <class A, class T = detail::vec_elem_t<A>>
+    requires(detail::VecOf<A, lang_tag> && detail::is_int_elem_v<T> &&
+             ((detail::vec_size_v<A> == 2 && sizeof(T) <= 4) || (detail::vec_size_v<A> == 4 && sizeof(T) == 2)))
+SHADER_MATH_INLINE auto pack64(const A& a) {
+    if constexpr (detail::vec_size_v<A> == 4 && std::is_signed_v<T>)
+        return ::shader_math::glsl::packInt4x16(a);
+    else if constexpr (detail::vec_size_v<A> == 4)
+        return ::shader_math::glsl::packUint4x16(a);
+    else if constexpr (std::is_same_v<T, uint>)
+        return ::shader_math::glsl::packUint2x32(a);
+    else
+        return ::shader_math::glsl::packInt2x32(a);
+}
+template <class S, class V = typename detail::scalar_value<S>::type>
+    requires(!detail::VecLike<S> && std::is_integral_v<V> && !std::is_same_v<V, bool>)
+SHADER_MATH_INLINE auto unpack16(const S& s) {
+    if constexpr (sizeof(V) == 8 && std::is_signed_v<V>)
+        return ::shader_math::glsl::unpackInt4x16(static_cast<int64_t>(static_cast<V>(s)));
+    else if constexpr (sizeof(V) == 8)
+        return ::shader_math::glsl::unpackUint4x16(static_cast<uint64_t>(static_cast<V>(s)));
+    else if constexpr (std::is_same_v<V, uint>)
+        return ::shader_math::glsl::unpackUint2x16(static_cast<V>(s));
+    else
+        return ::shader_math::glsl::unpackInt2x16(static_cast<int>(static_cast<V>(s)));
+}
+template <class S, class V = typename detail::scalar_value<S>::type>
+    requires(!detail::VecLike<S> && std::is_integral_v<V> && sizeof(V) == 8)
+SHADER_MATH_INLINE auto unpack32(const S& s) {
+    if constexpr (std::is_signed_v<V>)
+        return ::shader_math::glsl::unpackInt2x32(static_cast<int64_t>(static_cast<V>(s)));
+    else
+        return ::shader_math::glsl::unpackUint2x32(static_cast<uint64_t>(static_cast<V>(s)));
+}
 
 // packDouble2x32 / unpackDouble2x32 (GLSL 8.4): low 32 bits in x, high in y
 template <class A>
@@ -763,9 +812,9 @@ SHADER_MATH_SCALAR_FN1(acosh)
 SHADER_MATH_SCALAR_FN1(atanh)
 SHADER_MATH_SCALAR_FN2_IF(atan, (!detail::HalfWithLiteral<A, B>))
 template <class A, class T>
-    requires requires(const A& a, T& ip) { detail::modf_scalar(a, ip); }
+    requires requires(const A& a, T& ip) { detail::core::modf_scalar(a, ip); }
 SHADER_MATH_INLINE T modf(const A& a, T& ip) {
-    return detail::modf_scalar(a, ip);
+    return detail::core::modf_scalar(a, ip);
 }
 SHADER_MATH_INT_SCALAR_FNS
 #if defined(SHADER_MATH_HAS_HALF)
@@ -794,6 +843,380 @@ SHADER_MATH_INLINE auto mix(const A& x, const B& y, bool c) {
     using T = detail::scalar_call_t<A, B>;
     return c ? static_cast<T>(y) : static_cast<T>(x);
 }
+
+// ---- components and swizzles ---------------------------------------------------
+// C++ converts one component (v.x) and uses its own operators, which give an
+// int for 16 bits and are ambiguous for half; these take over there
+}  // namespace glsl
+namespace detail {
+// an argument converted to element E
+template <class E, class A>
+SHADER_MATH_INLINE auto gconv(const A& a) {
+    if constexpr (VecLike<A>)
+        return gvec<vec_size_v<A>, E>(to_vec(a));
+    else
+        return elem_cast<E>(static_cast<num_elem_t<A>>(a));
+}
+// the element type of a scalar operand: a plain double is a literal, a float
+template <class S>
+using gscalar_t = std::conditional_t<std::is_same_v<S, double>, float, num_elem_t<S>>;
+template <class S>
+concept GlslComponent = !VecLike<S> && std::is_class_v<S> && !is_half_elem_v<S> &&
+                        std::is_same_v<typename scalar_lang<S>::type, glsl::lang_tag>;
+template <class S>
+concept GlslShortComponent =
+    GlslComponent<S> && is_num_v<num_elem_t<S>> && sizeof(num_elem_t<S>) == 2;
+template <class S>
+concept GlslScalar = GlslComponent<S> || std::is_arithmetic_v<S> || is_half_elem_v<S>;
+template <class A, class B>
+constexpr bool gcomponent_op() {
+    if constexpr (GlslScalar<A> && GlslScalar<B>) {
+        if constexpr (GlslShortComponent<A> || GlslShortComponent<B> ||
+                      ((GlslComponent<A> || GlslComponent<B>) &&
+                       (is_half_elem_v<A> || is_half_elem_v<B>))) {
+            using R = common_elem_t<gscalar_t<A>, gscalar_t<B>, glsl::lang_tag>;
+            return !std::is_void_v<R> &&
+                   (is_half_elem_v<num_elem_t<A>> || is_half_elem_v<num_elem_t<B>> || sizeof(R) == 2);
+        }
+    }
+    return false;
+}
+template <class A, class B>
+concept GlslShortOp = gcomponent_op<A, B>();
+template <class A, class B>
+concept GlslShortIntOp =
+    GlslShortOp<A, B> && is_int_elem_v<gscalar_t<A>> && is_int_elem_v<gscalar_t<B>>;
+template <class A, class B>
+using gshort_t = common_elem_t<gscalar_t<A>, gscalar_t<B>, glsl::lang_tag>;
+}  // namespace detail
+namespace glsl {
+#define SM_GLSL_SHORT_OP(sym, cond, R)                                                   \
+    template <class A, class B>                                                          \
+        requires detail::cond<A, B>                                                      \
+    SHADER_MATH_INLINE auto operator sym(const A& a, const B& b) {                       \
+        using E = detail::gshort_t<A, B>;                                                \
+        return static_cast<R>(detail::gconv<E>(a) sym detail::gconv<E>(b));              \
+    }
+SM_GLSL_SHORT_OP(+, GlslShortOp, E)
+SM_GLSL_SHORT_OP(-, GlslShortOp, E)
+SM_GLSL_SHORT_OP(*, GlslShortOp, E)
+SM_GLSL_SHORT_OP(/, GlslShortOp, E)
+SM_GLSL_SHORT_OP(%, GlslShortIntOp, E)
+SM_GLSL_SHORT_OP(&, GlslShortIntOp, E)
+SM_GLSL_SHORT_OP(|, GlslShortIntOp, E)
+SM_GLSL_SHORT_OP(^, GlslShortIntOp, E)
+SM_GLSL_SHORT_OP(==, GlslShortOp, bool)
+SM_GLSL_SHORT_OP(!=, GlslShortOp, bool)
+SM_GLSL_SHORT_OP(<, GlslShortOp, bool)
+SM_GLSL_SHORT_OP(<=, GlslShortOp, bool)
+SM_GLSL_SHORT_OP(>, GlslShortOp, bool)
+SM_GLSL_SHORT_OP(>=, GlslShortOp, bool)
+#undef SM_GLSL_SHORT_OP
+template <class A>
+    requires detail::GlslShortComponent<A>
+SHADER_MATH_INLINE auto operator-(const A& a) {
+    using E = detail::num_elem_t<A>;
+    return static_cast<E>(-static_cast<E>(a));
+}
+template <class A>
+    requires detail::GlslShortComponent<A>
+SHADER_MATH_INLINE auto operator+(const A& a) {
+    return static_cast<detail::num_elem_t<A>>(a);
+}
+template <class A, class E = detail::num_elem_t<A>>
+    requires(detail::GlslShortComponent<A> && detail::is_int_elem_v<E>)
+SHADER_MATH_INLINE auto operator~(const A& a) {
+    return static_cast<E>(~static_cast<E>(a));
+}
+// v.x << n has the type of v.x whatever the count is
+#define SM_GLSL_SHORT_SHIFT(sym)                                                         \
+    template <class A, class B, class E = detail::num_elem_t<A>>                         \
+        requires(detail::GlslShortComponent<A> && detail::is_int_elem_v<E> &&            \
+                 detail::GlslScalar<B> && detail::is_int_elem_v<detail::num_elem_t<B>>)  \
+    SHADER_MATH_INLINE E operator sym(const A& a, const B& n) {                          \
+        const detail::gvec<2, E> v(static_cast<E>(a));                                   \
+        return (v sym detail::gvec<2, E>(detail::gconv<E>(n)))[0];                       \
+    }
+SM_GLSL_SHORT_SHIFT(<<)
+SM_GLSL_SHORT_SHIFT(>>)
+#undef SM_GLSL_SHORT_SHIFT
+
+// the integer compound assignments on swizzles (v.xy <<= 2, v.x |= m)
+#define SM_GLSL_SWZ_COMPOUND(sym)                                                        \
+    template <class T, int N, int... Is, class B>                                        \
+        requires(detail::is_int_elem_v<T> && sizeof...(Is) >= 2 &&                       \
+                 requires(const detail::gvec<static_cast<int>(sizeof...(Is)), T>& a, const B& b) { \
+                     { a sym b } -> std::convertible_to<detail::gvec<static_cast<int>(sizeof...(Is)), T>>; \
+                 })                                                                      \
+    SHADER_MATH_INLINE auto& operator sym##=(detail::swz<T, N, lang_tag, Is...>& a, const B& b) { \
+        a = detail::to_vec(a) sym b;                                                     \
+        return a;                                                                        \
+    }                                                                                    \
+    template <class T, int N, int I, class B>                                            \
+        requires(detail::is_int_elem_v<T> && !detail::VecLike<B> &&                      \
+                 requires(const detail::gvec<2, T>& a, const B& b) {                     \
+                     { a sym b } -> std::convertible_to<detail::gvec<2, T>>;             \
+                 })                                                                      \
+    SHADER_MATH_INLINE auto& operator sym##=(detail::swz<T, N, lang_tag, I>& a, const B& b) { \
+        a = detail::gvec<2, T>(detail::gvec<2, T>(static_cast<T>(a)) sym b)[0];          \
+        return a;                                                                        \
+    }
+SM_GLSL_SWZ_COMPOUND(%)
+SM_GLSL_SWZ_COMPOUND(&)
+SM_GLSL_SWZ_COMPOUND(|)
+SM_GLSL_SWZ_COMPOUND(^)
+SM_GLSL_SWZ_COMPOUND(<<)
+SM_GLSL_SWZ_COMPOUND(>>)
+#undef SM_GLSL_SWZ_COMPOUND
+template <int M, int... Is>
+SHADER_MATH_INLINE auto operator+(const detail::bswzn<M, lang_tag, Is...>& b) {
+    return detail::to_bvec(b);
+}
+
+// ---- arguments of different types -----------------------------------------------
+// GLSL converts arguments implicitly to the one overload they all fit. The
+// functions above cover the calls whose arguments have a common type; the
+// rest (a 64-bit integer, which only fits the double overload, or half next
+// to an int) are resolved here.
+}  // namespace glsl
+namespace detail {
+template <class E>
+struct gfn_type {
+    using type = E;
+};
+// The element type of the overload a call takes: double with a double or a
+// 64-bit integer (functions without a double overload do not compile), and
+// for half next to a 32-bit integer; half for half and 16-bit integers;
+// float for float next to anything narrower. void where the call is ambiguous
+// (half next to float, integers only) or does not fit. Functions with integer
+// overloads (min) take integers in their common type.
+enum class gfn { no_double, with_double, with_ints };
+template <gfn Kind, class... As>
+constexpr auto gfn_elem() {
+    constexpr bool num = (is_num_v<num_elem_t<As>> && ...);
+    // a plain double is taken for a literal, a float in GLSL
+    constexpr bool d =
+        ((std::is_same_v<num_elem_t<As>, double> && !std::is_same_v<As, double>) || ...);
+    constexpr bool i64 = ((is_int_elem_v<num_elem_t<As>> && sizeof(num_elem_t<As>) == 8) || ...);
+    constexpr bool i32 = (is_int32_elem_v<num_elem_t<As>> || ...);
+    constexpr bool h = (is_half_elem_v<num_elem_t<As>> || ...);
+    constexpr bool f =
+        ((std::is_same_v<num_elem_t<As>, float> || std::is_same_v<As, double>) || ...);
+    if constexpr (!num)
+        return gfn_type<void>{};
+    else if constexpr (Kind == gfn::with_ints && !d && !f && !h)
+        return gfn_type<std::conditional_t<
+            int16_ambiguous_v<As...>, void,
+            typename common_elems<glsl::lang_tag, num_elem_t<As>...>::type>>{};
+    else if constexpr (d || i64)
+        return gfn_type<std::conditional_t<Kind != gfn::no_double, double, void>>{};
+    else if constexpr (Kind == gfn::no_double && (f || i32))
+        return gfn_type<float>{};
+    else if constexpr (h && f)
+        return gfn_type<void>{};
+    else if constexpr (h && i32)
+        return gfn_type<double>{};
+    else if constexpr (f)
+        return gfn_type<float>{};
+#if defined(SHADER_MATH_HAS_HALF)
+    else if constexpr (h)
+        return gfn_type<half_t>{};
+#endif
+    else
+        return gfn_type<void>{};
+}
+// the type frexp and ldexp convert a 16- or 64-bit integer to (float for the
+// former where the compiler has no half type)
+#if defined(SHADER_MATH_HAS_HALF)
+template <class T>
+using gint_float_t = std::conditional_t<sizeof(T) == 8, double, half_t>;
+#else
+template <class T>
+using gint_float_t = std::conditional_t<sizeof(T) == 8, double, float>;
+#endif
+template <gfn Kind, class... As>
+using gfn_elem_t = typename decltype(gfn_elem<Kind, As...>())::type;
+// the scalar calls the overloads for one element type take
+template <gfn Kind, class... As>
+inline constexpr bool gfn_plain_v =
+    Kind == gfn::with_ints ? ScalarCall<As...> && FnScalars<glsl::lang_tag, As...>
+    : Kind == gfn::with_double ? FloatScalarCall<As...> && FnScalars<glsl::lang_tag, As...>
+                               : FloatScalarCall<As...>;
+template <class A>
+concept GlslNumArg =
+    mat_size_v<A> == 0 && bvec_size_v<A> == 0 &&
+    (VecLike<A> ? VecOf<A, glsl::lang_tag>
+                : !std::is_same_v<typename scalar_lang<A>::type, hlsl::lang_tag>);
+template <class... As>
+concept GlslNumArgs = (GlslNumArg<As> && ...);
+// ... not plain C++ numbers only (left to the C library's functions)
+template <class... As>
+concept GlslMixed = GlslNumArgs<As...> && (!std::is_arithmetic_v<As> || ...);
+}  // namespace detail
+namespace glsl {
+#define SM_GLSL_RESOLVED(name, impl, count, kind)                                  \
+    template <class... As, class E = detail::gfn_elem_t<detail::gfn::kind, As...>>              \
+        requires(sizeof...(As) == count && !std::is_void_v<E> && detail::GlslMixed<As...> && \
+                 (detail::VecLike<As> || ...) &&                                         \
+                 !requires(const As&... as) { detail::core::impl(as...); } &&            \
+                 requires(const As&... as) { detail::core::impl(detail::gconv<E>(as)...); }) \
+    SHADER_MATH_INLINE auto name(const As&... as) {                                      \
+        return detail::core::impl(detail::gconv<E>(as)...);                              \
+    }
+// ... and on scalars. Half next to an int is left out: the double it gives
+// would convert to float silently, which GLSL does not allow (float r =
+// max(half, 1)).
+#define SM_GLSL_RESOLVED_SCALARS(name, count, kind, Args)                                \
+    template <class... As, class E = detail::gfn_elem_t<detail::gfn::kind, As...>>              \
+        requires(sizeof...(As) == count && !std::is_void_v<E> &&                         \
+                 !(detail::VecLike<As> || ...) && detail::Args<As...> &&                 \
+                 !detail::gfn_plain_v<detail::gfn::kind, As...> &&                       \
+                 (detail::gfn::kind == detail::gfn::no_double || !detail::half_ambiguous_v<As...>)) \
+    SHADER_MATH_INLINE E name(const As&... as) {                                         \
+        return ::shader_math::glsl::name(detail::gconv<E>(as)...);                       \
+    }
+#define SM_GLSL_RESOLVE(name, impl, count, kind) \
+    SM_GLSL_RESOLVED(name, impl, count, kind)    \
+    SM_GLSL_RESOLVED_SCALARS(name, count, kind, GlslNumArgs)
+SM_GLSL_RESOLVE(min, min, 2, with_ints)
+SM_GLSL_RESOLVE(max, max, 2, with_ints)
+SM_GLSL_RESOLVE(clamp, clamp, 3, with_ints)
+SM_GLSL_RESOLVE(mix, mix_impl, 3, with_double)
+SM_GLSL_RESOLVE(step, step, 2, with_double)
+SM_GLSL_RESOLVE(smoothstep, smoothstep, 3, with_double)
+SM_GLSL_RESOLVE(mod, mod_impl, 2, with_double)
+SM_GLSL_RESOLVED(fma, mad_impl, 3, with_double)
+SM_GLSL_RESOLVED_SCALARS(fma, 3, with_double, GlslMixed)
+SM_GLSL_RESOLVE(dot, dot, 2, with_double)
+SM_GLSL_RESOLVE(distance, distance, 2, with_double)
+SM_GLSL_RESOLVE(reflect, reflect, 2, with_double)
+SM_GLSL_RESOLVE(refract, refract, 3, with_double)
+SM_GLSL_RESOLVE(faceforward, faceforward, 3, with_double)
+SM_GLSL_RESOLVED(cross, cross, 2, with_double)
+SM_GLSL_RESOLVED(pow, pow, 2, no_double)
+SM_GLSL_RESOLVED_SCALARS(pow, 2, no_double, GlslMixed)
+SM_GLSL_RESOLVED(atan, atan2_impl, 2, no_double)
+SM_GLSL_RESOLVED_SCALARS(atan, 2, no_double, GlslMixed)
+SM_GLSL_RESOLVE(length, length, 1, with_double)
+SM_GLSL_RESOLVE(normalize, normalize, 1, with_double)
+SM_GLSL_RESOLVED(sqrt, sqrt, 1, with_double)
+SM_GLSL_RESOLVED_SCALARS(sqrt, 1, with_double, GlslMixed)
+SM_GLSL_RESOLVE(inversesqrt, rsqrt_impl, 1, with_double)
+SM_GLSL_RESOLVED(floor, floor, 1, with_double)
+SM_GLSL_RESOLVED_SCALARS(floor, 1, with_double, GlslMixed)
+SM_GLSL_RESOLVED(ceil, ceil, 1, with_double)
+SM_GLSL_RESOLVED_SCALARS(ceil, 1, with_double, GlslMixed)
+SM_GLSL_RESOLVED(trunc, trunc, 1, with_double)
+SM_GLSL_RESOLVED_SCALARS(trunc, 1, with_double, GlslMixed)
+SM_GLSL_RESOLVED(round, round, 1, with_double)
+SM_GLSL_RESOLVED_SCALARS(round, 1, with_double, GlslMixed)
+SM_GLSL_RESOLVE(roundEven, round_even_impl, 1, with_double)
+SM_GLSL_RESOLVE(fract, fract_impl, 1, with_double)
+SM_GLSL_RESOLVED(isnan, isnan, 1, with_double)
+SM_GLSL_RESOLVED_SCALARS(isnan, 1, with_double, GlslMixed)
+SM_GLSL_RESOLVED(isinf, isinf, 1, with_double)
+SM_GLSL_RESOLVED_SCALARS(isinf, 1, with_double, GlslMixed)
+#undef SM_GLSL_RESOLVE
+#undef SM_GLSL_RESOLVED
+#undef SM_GLSL_RESOLVED_SCALARS
+// round of one component (libc++'s ::round(float) and ::round(double) would
+// make it ambiguous with the plain functions above)
+template <class A, class E = detail::num_elem_t<A>>
+    requires(detail::GlslComponent<A> && detail::is_num_v<E> && !detail::is_int_elem_v<E>)
+SHADER_MATH_INLINE E round(const A& a) {
+    return detail::core::round_lane(static_cast<E>(a));
+}
+// mix(x, y, bvec) of types without a common one (see gfn_elem)
+template <class A, class B, class C, class E = detail::gfn_elem_t<detail::gfn::with_ints, A, B>>
+    requires(detail::VecOf<A, lang_tag> && detail::VecOf<B, lang_tag> && detail::BoolVecOf<C, lang_tag> &&
+             detail::vec_size_v<A> == detail::vec_size_v<B> &&
+             detail::vec_size_v<A> == detail::bvec_size_v<C> && !std::is_void_v<E> &&
+             !detail::SameVec<A, B> && !detail::FnMixedVec<A, B>)
+SHADER_MATH_INLINE auto mix(const A& x, const B& y, const C& c) {
+    return detail::core::select_impl(detail::to_bvec(c), detail::gconv<E>(y), detail::gconv<E>(x));
+}
+// modf into a swizzle or component
+template <class A, class O, class E = detail::num_elem_t<O>>
+    requires((detail::VecOf<O, lang_tag> || detail::GlslComponent<std::remove_cvref_t<O>>) &&
+             !std::is_const_v<std::remove_reference_t<O>> &&
+             !std::is_same_v<std::remove_cvref_t<O>, detail::gvec<(detail::VecLike<O> ? detail::vec_size_v<O> : 2), E>> &&
+             detail::ArgsOf<lang_tag, A> && detail::vec_size_v<A> == detail::vec_size_v<O> &&
+             detail::is_num_v<E> && !detail::is_int_elem_v<E> &&
+             detail::arg_elem_v<detail::num_elem_t<A>, E, lang_tag> &&
+             (std::is_same_v<detail::num_elem_t<A>, E> || detail::is_int_elem_v<detail::num_elem_t<A>>))
+SHADER_MATH_INLINE auto modf(const A& a, O&& ip) {
+    constexpr int n = detail::VecLike<A> ? detail::vec_size_v<A> : 2;
+    detail::gvec<n, E> whole;
+    const auto part = detail::core::modf(detail::gvec<n, E>(detail::gconv<E>(a)), whole);
+    if constexpr (detail::VecLike<A>) {
+        ip = whole;
+        return part;
+    } else {
+        ip = static_cast<E>(whole[0]);
+        return static_cast<E>(part[0]);
+    }
+}
+// frexp with an exponent of any type an int converts to; x may be an integer that fits one
+// overload only: 64 bits for double, 16 bits (with a 16-bit or half e) for half
+template <class A, class O, class T = detail::num_elem_t<A>, class E = detail::num_elem_t<O>>
+    requires(detail::VecOf<A, lang_tag> && detail::VecOf<O, lang_tag> &&
+             detail::vec_size_v<A> == detail::vec_size_v<O> && !std::is_const_v<std::remove_reference_t<O>> &&
+             !(detail::FloatVec<A> && std::is_same_v<std::remove_cvref_t<O>, detail::gvec<detail::vec_size_v<A>, int>>) &&
+             (std::is_same_v<E, int> || detail::implicit_elem_v<int, E, lang_tag> ||
+              sizeof(E) == 2) &&
+             (std::is_same_v<T, float> || std::is_same_v<T, double> || sizeof(T) == 8
+                  ? sizeof(E) >= 4
+                  : sizeof(T) == 2 && (sizeof(E) == 2 || (detail::is_half_elem_v<T> && std::is_same_v<E, int>))))
+SHADER_MATH_INLINE auto frexp(const A& a, O&& e) {
+    constexpr int n = detail::vec_size_v<A>;
+    detail::gvec<n, int> ex;
+    if constexpr (!detail::is_int_elem_v<T>) {
+        const auto m = ::shader_math::glsl::frexp(a, ex);
+        e = detail::gvec<n, E>(ex);
+        return m;
+    } else {
+        const auto m = ::shader_math::glsl::frexp(
+            detail::gconv<detail::gint_float_t<T>>(a), ex);
+        e = detail::gvec<n, E>(ex);
+        return m;
+    }
+}
+template <class A, class O, class T = detail::num_elem_t<A>, class E = detail::num_elem_t<O>>
+    requires(detail::GlslScalar<A> && detail::GlslComponent<std::remove_cvref_t<O>> &&
+             !std::is_const_v<std::remove_reference_t<O>> && detail::is_num_v<T> &&
+             requires(const detail::gvec<2, T>& x, detail::gvec<2, E>& e) { ::shader_math::glsl::frexp(x, e); })
+SHADER_MATH_INLINE auto frexp(const A& a, O&& e) {
+    detail::gvec<2, E> ex;
+    const auto m = ::shader_math::glsl::frexp(detail::gvec<2, T>(static_cast<T>(a)), ex);
+    e = static_cast<E>(ex[0]);
+    return static_cast<detail::num_elem_t<decltype(m)>>(m[0]);
+}
+// ldexp likewise
+template <class A, class B, class T = detail::num_elem_t<A>, class E = detail::num_elem_t<B>>
+    requires(detail::VecOf<A, lang_tag> && detail::VecOf<B, lang_tag> &&
+             detail::vec_size_v<A> == detail::vec_size_v<B> && detail::is_int_elem_v<T> &&
+             ((sizeof(T) == 8 && detail::arg_elem_v<E, int, lang_tag>) ||
+              (sizeof(T) == 2 && std::is_same_v<E, int16_t>)))
+SHADER_MATH_INLINE auto ldexp(const A& a, const B& b) {
+    return ::shader_math::glsl::ldexp(
+        detail::gconv<detail::gint_float_t<T>>(a), b);
+}
+
+// abs and sign keep signed integers; an unsigned one converts to int from 16
+// bits and to double from 64 (from 32 bits the call is ambiguous)
+#define SM_GLSL_UNSIGNED(name)                                                           \
+    template <class A, class T = detail::num_elem_t<A>>                                  \
+        requires(detail::GlslMixed<A> && std::is_unsigned_v<T> && detail::is_int_elem_v<T> && sizeof(T) != 4) \
+    SHADER_MATH_INLINE auto name(const A& a) {                                           \
+        using E = std::conditional_t<sizeof(T) == 2, int, double>;                       \
+        if constexpr (detail::VecLike<A>)                                                \
+            return ::shader_math::detail::core::name(detail::gconv<E>(a));               \
+        else                                                                             \
+            return static_cast<E>(::shader_math::detail::core::name(detail::gvec<2, E>(detail::gconv<E>(a)))[0]); \
+    }
+SM_GLSL_UNSIGNED(abs)
+SM_GLSL_UNSIGNED(sign)
+#undef SM_GLSL_UNSIGNED
 
 // ---- component-wise matrix operators (+ - / and scalar forms) ---------------
 // a half matrix with a float scalar computes in float (f16mat3 * 2.0 is a mat3)
@@ -828,7 +1251,7 @@ SHADER_MATH_INLINE auto mix(const A& x, const B& y, bool c) {
         return matrix<Cn, Rn, E>(a) sym matrix<Cn, Rn, E>(b);                            \
     }                                                                                    \
     template <int Cn, int Rn, class T, class S>                                          \
-        requires detail::ScalarFor<S, T>                                                 \
+        requires detail::ScalarOf<S, detail::gvec<Rn, T>>                                                 \
     SHADER_MATH_INLINE matrix<Cn, Rn, T> operator sym(const matrix<Cn, Rn, T>& a,        \
                                                       const S& s) {                     \
         matrix<Cn, Rn, T> o;                                                             \
@@ -838,7 +1261,7 @@ SHADER_MATH_INLINE auto mix(const A& x, const B& y, bool c) {
         return o;                                                                        \
     }                                                                                    \
     template <int Cn, int Rn, class T, class S>                                          \
-        requires detail::ScalarFor<S, T>                                                 \
+        requires detail::ScalarOf<S, detail::gvec<Rn, T>>                                                 \
     SHADER_MATH_INLINE matrix<Cn, Rn, T> operator sym(const S& s,                        \
                                                       const matrix<Cn, Rn, T>& b) {     \
         matrix<Cn, Rn, T> o;                                                             \
@@ -936,7 +1359,7 @@ template <class V, int Cn, int Rn, class T>
 SHADER_MATH_INLINE detail::gvec<Cn, T> operator*(const V& v0, const matrix<Cn, Rn, T>& m) {
     const detail::gvec<Rn, T> v = detail::to_vec(v0);
     T t[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
-    for (int c = 0; c < Cn; ++c) t[c] = detail::dot(v, m.col_[c]);
+    for (int c = 0; c < Cn; ++c) t[c] = detail::core::dot(v, m.col_[c]);
     return detail::gvec<Cn, T>(detail::vops<T>::load4(t));
 }
 template <class V, int Cn, int Rn, class T>
@@ -949,7 +1372,7 @@ SHADER_MATH_INLINE auto operator*(const V& v, const matrix<Cn, Rn, T>& m) {
 
 // scalar scaling
 template <int Cn, int Rn, class T, class S>
-    requires detail::ScalarFor<S, T>
+    requires detail::ScalarOf<S, detail::gvec<Rn, T>>
 SHADER_MATH_INLINE matrix<Cn, Rn, T> operator*(const matrix<Cn, Rn, T>& a, const S& s) {
     matrix<Cn, Rn, T> o;
     const auto sp = detail::vops<T>::splat(static_cast<T>(s));
@@ -957,7 +1380,7 @@ SHADER_MATH_INLINE matrix<Cn, Rn, T> operator*(const matrix<Cn, Rn, T>& a, const
     return o;
 }
 template <int Cn, int Rn, class T, class S>
-    requires detail::ScalarFor<S, T>
+    requires detail::ScalarOf<S, detail::gvec<Rn, T>>
 SHADER_MATH_INLINE matrix<Cn, Rn, T> operator*(const S& s, const matrix<Cn, Rn, T>& b) {
     return b * s;
 }
@@ -1034,25 +1457,25 @@ SHADER_MATH_INLINE matrix<Cn, Rn, T>& operator*=(matrix<Cn, Rn, T>& a,
     return a;
 }
 template <int Cn, int Rn, class T, class S>
-    requires detail::ScalarFor<S, T>
+    requires detail::ScalarOf<S, detail::gvec<Rn, T>>
 SHADER_MATH_INLINE matrix<Cn, Rn, T>& operator+=(matrix<Cn, Rn, T>& a, const S& s) {
     a = a + s;
     return a;
 }
 template <int Cn, int Rn, class T, class S>
-    requires detail::ScalarFor<S, T>
+    requires detail::ScalarOf<S, detail::gvec<Rn, T>>
 SHADER_MATH_INLINE matrix<Cn, Rn, T>& operator-=(matrix<Cn, Rn, T>& a, const S& s) {
     a = a - s;
     return a;
 }
 template <int Cn, int Rn, class T, class S>
-    requires detail::ScalarFor<S, T>
+    requires detail::ScalarOf<S, detail::gvec<Rn, T>>
 SHADER_MATH_INLINE matrix<Cn, Rn, T>& operator*=(matrix<Cn, Rn, T>& a, const S& s) {
     a = a * s;
     return a;
 }
 template <int Cn, int Rn, class T, class S>
-    requires detail::ScalarFor<S, T>
+    requires detail::ScalarOf<S, detail::gvec<Rn, T>>
 SHADER_MATH_INLINE matrix<Cn, Rn, T>& operator/=(matrix<Cn, Rn, T>& a, const S& s) {
     a = a / s;
     return a;
@@ -1125,17 +1548,6 @@ SHADER_MATH_INLINE bool operator!=(const A& a, const B& b) {
     return !(detail::to_bvec(a) == detail::to_bvec(b));
 }
 
-// half with an int, uint or 64-bit vector of the same width: the two have no
-// common type, but both convert to double, which these functions compare in
-}  // namespace glsl
-namespace detail {
-template <class A, class B>
-concept HalfWithInt = VecOf<A, glsl::lang_tag> && VecOf<B, glsl::lang_tag> &&
-                      vec_size_v<A> == vec_size_v<B> && is_half_elem_v<vec_elem_t<A>> &&
-                      is_int_elem_v<vec_elem_t<B>> && (sizeof(vec_elem_t<B>) >= 4);
-}  // namespace detail
-namespace glsl {
-
 // ---- per-component comparison functions (GLSL 8.7) ---------------------------
 #define SM_GLSL_CMP_FN(name, fn)                                                         \
     template <class A, class B>                                                          \
@@ -1147,13 +1559,17 @@ namespace glsl {
             detail::vops<T>::fn(detail::to_vec(a).q_, detail::to_vec(b).q_));            \
     }                                                                                    \
     template <class A, class B>                                                          \
-        requires(detail::FnMixedVec<A, B> && detail::VecOf<A, lang_tag>)                 \
+        requires(detail::FnMixedVec<A, B> && detail::VecOf<A, lang_tag> &&               \
+                 !detail::int16_ambiguous_v<A, B>)                                       \
     SHADER_MATH_INLINE auto name(const A& a, const B& b) {                               \
         using M = detail::mixed_t<A, B>;                                                 \
         return name(M(detail::to_vec(a)), M(detail::to_vec(b)));                         \
     }                                                                                    \
     template <class A, class B>                                                          \
-        requires(detail::HalfWithInt<A, B> || detail::HalfWithInt<B, A>)                 \
+        requires(detail::VecOf<A, lang_tag> && detail::VecOf<B, lang_tag> &&             \
+                 detail::vec_size_v<A> == detail::vec_size_v<B> && !detail::SameVec<A, B> && \
+                 !detail::FnMixedVec<A, B> &&                                            \
+                 std::is_same_v<detail::gfn_elem_t<detail::gfn::with_double, A, B>, double>)                 \
     SHADER_MATH_INLINE auto name(const A& a, const B& b) {                               \
         using M = detail::gvec<detail::vec_size_v<A>, double>;                           \
         return name(M(detail::to_vec(a)), M(detail::to_vec(b)));                         \
@@ -1202,7 +1618,7 @@ SHADER_MATH_INLINE matrix<Cn, Rn, T> matrixCompMult(const matrix<Cn, Rn, T>& a,
     return o;
 }
 template <int Cn, int Rn, class T, class U>
-    requires detail::MixedElems<T, U, lang_tag>
+    requires(detail::MixedElems<T, U, lang_tag> && !detail::half_ambiguous_v<T, U>)
 SHADER_MATH_INLINE auto matrixCompMult(const matrix<Cn, Rn, T>& a, const matrix<Cn, Rn, U>& b) {
     using E = detail::common_elem_t<T, U, lang_tag>;
     return matrixCompMult(matrix<Cn, Rn, E>(a), matrix<Cn, Rn, E>(b));
@@ -1235,6 +1651,14 @@ SHADER_MATH_INLINE auto outerProduct(const A& c, const B& r) {
     using E = detail::common_elem_t<detail::vec_elem_t<A>, detail::vec_elem_t<B>, lang_tag>;
     return outerProduct(detail::gvec<detail::vec_size_v<A>, E>(detail::to_vec(c)),
                         detail::gvec<detail::vec_size_v<B>, E>(detail::to_vec(r)));
+}
+template <class A, class B, class E = detail::gfn_elem_t<detail::gfn::with_double, A, B>>
+    requires(detail::VecOf<A, lang_tag> && detail::VecOf<B, lang_tag> && !std::is_void_v<E> &&
+             (std::is_void_v<detail::common_elem_t<detail::vec_elem_t<A>, detail::vec_elem_t<B>, lang_tag>> ||
+              detail::is_int_elem_v<
+                  detail::common_elem_t<detail::vec_elem_t<A>, detail::vec_elem_t<B>, lang_tag>>))
+SHADER_MATH_INLINE auto outerProduct(const A& c, const B& r) {
+    return outerProduct(detail::gconv<E>(c), detail::gconv<E>(r));
 }
 
 template <int Cn, int Rn, class T>

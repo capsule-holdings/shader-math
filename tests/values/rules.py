@@ -163,7 +163,7 @@ class Rule:
                 if a[-2] < 0 or a[-1] < 0 or a[-2] + a[-1] > 32:
                     return "bitfields out of the 32 bits are undefined"
         for a, *_ in self.args("frexp", self.c.body, t, i, inp):
-            if re.search(rf"\b{name}\s*\)", self.c.body) and a is not None and not finite(a):
+            if re.search(rf"\b{name}(\.\w+)?\s*\)", self.c.body) and a is not None and not finite(a):
                 return "frexp's exponent of infinity and NaN is undefined"
         for a, *_ in [*self.args("sin cos tan sincos", e, t, i, inp)]:
             if a is not None and finite(a) and abs(a) > 1e5:
@@ -202,6 +202,8 @@ class Rule:
                 return "the reference's a - b * trunc(a / b) is not fmod for huge or infinite quotients"
         if calls("lit", e) and (i == 2 or any(map(isnan, every))):
             return "DXC's SPIR-V computes lit wrongly (n.h * m for its power); its DXIL agrees with C++"
+        if calls("msad4", e) and i > 0:
+            return "DXC's SPIR-V shifts msad4's source the wrong way; its DXIL agrees with C++"
         if (self.is_sum(e) or calls("length normalize inverse", e)) and kind in FMAX:
             whole = calls("mul dot cross length distance normalize reflect refract determinant inverse", e) or any(
                 t.inner for t, _ in self.c.params)

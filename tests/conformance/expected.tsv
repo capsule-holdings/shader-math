@@ -900,6 +900,83 @@ h_iscalar_sign	ok
 h_ivec_mad	ok	
 h_mat_ldexp	ok	
 h_modf_comp	ok	
+h_gen_max_half_int	ok	
+h_gen_max_i16_u16	ok	
+h_gen_max_half_i64	ok	
+h_gen_clamp_three	ok	
+h_gen_clamp_double	ok	
+h_gen_lerp_double	ok	
+h_gen_mad_mat_scalar	ok	
+h_gen_mad_int_float	ok	
+h_gen_smoothstep_mat	ok	
+h_gen_step_int	ok	
+h_gen_fmod_mixed	ok	
+h_gen_fmod_mat_scalar	ok	
+h_gen_pow_mixed	ok	
+h_gen_atan2_mat	ok	
+h_gen_ldexp_mat_scalar	ok	
+h_gen_sign_uint	ok	
+h_gen_abs_uint	ok	
+h_gen_sin_int_scalar	ok	
+h_gen_sqrt_int_scalar	ok	
+h_gen_floor_i64	ok	
+h_gen_saturate_int	ok	
+h_gen_rcp_double	ok	
+h_gen_dot_half_int	ok	
+h_gen_dot_int_uint	ok	
+h_gen_cross_int	ok	
+h_gen_length_int	ok	
+h_gen_distance_scalar	ok	
+h_gen_reflect_half	ok	
+h_gen_comp_max	ok	
+h_gen_comp_mat	ok	
+h_gen_comp_double	ok	
+h_gen_comp_vec	ok	
+h_gen_comp_half	ok	
+h_gen_comp_shift	ok	
+h_gen_vec_from_row	ok	
+h_gen_row_from_vec4	ok	
+h_gen_mat_reshape	ok	
+h_gen_vec4_from_mat	ok	
+h_gen_col_mat	ok	
+h_gen_bool_mat_elem	ok	
+h_gen_bool_mat_write	ok	
+h_gen_bool_mat_ctor	ok	
+h_gen_bool_mat_col	ok	
+h_gen_select_cut	ok	
+h_gen_select_mat_scalar	ok	
+h_gen_select_mixed	ok	
+h_gen_asuint_comp	ok	
+h_gen_asint_mat	ok	
+h_gen_f32tof16_vec	ok	
+h_gen_msad4	ok	
+h_gen_addu64	ok	
+h_gen_addu64_4	ok	
+h_gen_d3dcolor	ok	
+h_gen_pack_u8	ok	
+h_gen_pack_s8	ok	
+h_gen_pack_clamp_u8	ok	
+h_gen_pack_clamp_s8	ok	
+h_gen_unpack_u8u32	ok	
+h_gen_unpack_s8s32	ok	
+h_gen_unpack_u8u16	ok	
+h_gen_unpack_s8s16	ok	
+h_gen_dot4_u8	ok	
+h_gen_dot4_i8	ok	
+h_gen_dot2add	ok	
+h_gen_ctor_row	ok	
+h_gen_bctor_row	ok	
+h_gen_rem_comp	ok	
+h_gen_rem_comp_assign	ok	
+h_gen_half_comp_assign	ok	
+h_gen_bool_comp_or	ok	
+h_gen_bool_swz_fill	ok	
+h_gen_fma_mixed	err	no matching function for call to 'fma'
+h_gen_lerp_ints	ok	
+h_gen_cross_scalar	ok	
+h_gen_mat_plus_vec	err	cannot convert from 'float3' to 'float3x3'
+h_gen_pack_float	ok	
+h_gen_pack_vec3	err	no matching function for call to 'pack_u8'
 g_ctor_scalars	ok	
 g_ctor_int_args	ok	
 g_ctor_vec_scalar	ok	
@@ -1597,3 +1674,68 @@ g_ivec_log2	ok
 g_ivec_radians	ok	
 g_ivec_floor	err	g_ivec_floor.comp:4: 'floor' : ambiguous best function under implicit type conversion
 g_modf_comp	ok	
+g_gen_max_half_int	ok	
+g_gen_max_float_i64	ok	
+g_gen_max_half_i16	ok	
+g_gen_max_i16_int	ok	
+g_gen_max_int_i64	ok	
+g_gen_clamp_i64_scalar	ok	
+g_gen_mod_i64	ok	
+g_gen_mix_three	ok	
+g_gen_step_i64	ok	
+g_gen_sqrt_i64	ok	
+g_gen_pow_half_float	ok	
+g_gen_floor_i16	err	g_gen_floor_i16.comp:4: 'floor' : ambiguous best function under implicit type conversion
+g_gen_dot_half_int	ok	
+g_gen_cross_float_i64	ok	
+g_gen_reflect_i64	ok	
+g_gen_length_i16	err	g_gen_length_i16.comp:4: 'length' : ambiguous best function under implicit type conversion
+g_gen_abs_u16	ok	
+g_gen_sign_u64	ok	
+g_gen_isnan_int	err	g_gen_isnan_int.comp:4: 'isnan' : ambiguous best function under implicit type conversion
+g_gen_lt_half_double	ok	
+g_gen_lt_i64	ok	
+g_gen_eq_i64_u64	ok	
+g_gen_ge_float_i64	ok	
+g_gen_mix_bvec_half_int	ok	
+g_gen_mix_bvec_i64	ok	
+g_gen_mix_bvec_ints	ok	
+g_gen_comp_max	ok	
+g_gen_comp_double	ok	
+g_gen_comp_abs	ok	
+g_gen_comp_abs_u16	ok	
+g_gen_comp_round	ok	
+g_gen_comp_add_half	ok	
+g_gen_comp_i16	ok	
+g_gen_comp_vec	ok	
+g_gen_comp_mat	ok	
+g_gen_comp_shift	ok	
+g_gen_frexp_float_exp	ok	
+g_gen_frexp_i64_exp	ok	
+g_gen_frexp_comp	ok	
+g_gen_frexp_half	ok	
+g_gen_modf_swz	ok	
+g_gen_modf_comp_out	ok	
+g_gen_ldexp_i16	ok	
+g_gen_ldexp_i64	ok	
+g_gen_outer_i64	ok	
+g_gen_pack32	ok	
+g_gen_pack64	ok	
+g_gen_pack64_16	ok	
+g_gen_unpack32	ok	
+g_gen_unpack16	ok	
+g_gen_unpack16_uint	ok	
+g_gen_half_bits	ok	
+g_gen_half_from_bits	ok	
+g_gen_half_ubits	ok	
+g_gen_half_from_ubits	ok	
+g_gen_pack_half_int	ok	
+g_gen_max_half_float	err	g_gen_max_half_float.comp:4: 'max' : ambiguous best function under implicit type conversion
+g_gen_max_i16_u16	err	g_gen_max_i16_u16.comp:4: 'max' : ambiguous best function under implicit type conversion
+g_gen_pow_i64	err	g_gen_pow_i64.comp:4: 'pow' : no matching overloaded function found
+g_gen_sin_double	err	g_gen_sin_double.comp:4: 'sin' : no matching overloaded function found
+g_gen_sign_uint	err	g_gen_sign_uint.comp:4: 'sign' : ambiguous best function under implicit type conversion
+g_gen_abs_uint	err	g_gen_abs_uint.comp:4: 'abs' : ambiguous best function under implicit type conversion
+g_gen_comp_mult_half	err	g_gen_comp_mult_half.comp:4: 'matrixCompMult' : ambiguous best function under implicit type conversion
+g_gen_mix_bvec_half_float	err	g_gen_mix_bvec_half_float.comp:4: 'mix' : ambiguous best function under implicit type conversion
+g_gen_frexp_uint_i16	err	g_gen_frexp_uint_i16.comp:4: 'frexp' : no matching overloaded function found

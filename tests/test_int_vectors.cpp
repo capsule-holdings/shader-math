@@ -97,7 +97,7 @@ static_assert(std::is_convertible_v<int, int3>);  // int3 v = 1;
 static_assert(std::is_convertible_v<bool3, int3> && std::is_convertible_v<int3, bool3>);
 static_assert(HasHlslIsnan<int3> && HasHlslIsnan<float3>);
 static_assert(HasHlslFrac<int3> && HasHlslLength<int3>);
-static_assert(!HasHlslSign<uint3> && HasHlslSign<int3>);
+static_assert(HasHlslSign<uint3> && HasHlslSign<int3>);
 static_assert(Shiftable<int, int3> && !Shiftable<float, int3>);  // k << v
 static_assert(CompAssignable<int3, float> && CompAssignable<int3, bool>);
 }  // namespace hlsl_scope
@@ -213,7 +213,7 @@ template <class A>
 concept HasPackHalf = requires(const A& a) { g::packHalf2x16(a); };
 template <class A>
 concept HasF32ToF16 = requires(const A& a) { h::f32tof16(a); };
-static_assert(HasPackHalf<g::vec2> && !HasPackHalf<g::vec3> && !HasPackHalf<g::ivec2> &&
+static_assert(HasPackHalf<g::vec2> && !HasPackHalf<g::vec3> && HasPackHalf<g::ivec2> &&
               !HasPackHalf<h::float2>);
 static_assert(HasF32ToF16<h::float3> && HasF32ToF16<float> && !HasF32ToF16<g::vec3>);
 

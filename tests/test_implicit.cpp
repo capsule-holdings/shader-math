@@ -183,7 +183,9 @@ static void test_implicit_glsl() {
     CHECK(m == mat3(2.0f));
     CHECK(f16mat3(1.0f) * a == a);
     // max has a double overload, so half next to float is ambiguous; pow has none
-    static_assert(!CanMax<f16vec3, vec3> && !CanMax<f16vec3, float> && !CanMax<f16vec3, ivec3>);
+    static_assert(!CanMax<f16vec3, vec3> && !CanMax<f16vec3, float>);
+    // ... and half next to int only fits the double one
+    static_assert(std::is_same_v<decltype(max(h, ivec3(1))), dvec3>);
     static_assert(CanMax<f16vec3, i16vec3> && CanMax<vec3, ivec3> && CanMax<f16vec3, f16vec3>);
     CHECK(lessThan(h, ivec3(1)) == bvec3(true, false, false));
     CHECK(pow(h, vec3(2.0f)) == vec3(0.25f, 2.25f, 6.25f));

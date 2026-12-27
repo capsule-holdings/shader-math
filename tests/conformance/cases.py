@@ -1336,3 +1336,103 @@ for fn in ["sin", "atan", "tanh", "asinh", "exp", "log2", "radians", "floor"]:
     G("intrinsic", f"ivec_{fn}", f"vec3 r = {fn}(ia);")
 H("intrinsic", "modf_comp", "float ip; float r = modf(a.x, ip);")
 G("intrinsic", "modf_comp", "float ip; float r = modf(a.x, ip);")
+
+# Classes of mismatch found by comparing generated combinations of argument
+# types (every function and operator on scalars, components, swizzles, vectors
+# and matrices of every element type)
+for tag, body in [
+        # one result type from every argument, over all shapes
+        ("max_half_int", "half3 r = max(h, ia);"), ("max_i16_u16", "uint16_t3 r = max(sa, sb);"),
+        ("max_half_i64", "half3 r = max(h, la);"), ("clamp_three", "float3 r = clamp(ia, h, a);"),
+        ("clamp_double", "double3 r = clamp(a, ds, da);"), ("lerp_double", "float3 r = lerp(a, da, 0.5);"),
+        ("mad_mat_scalar", "float3x3 r = mad(m, s, n);"), ("mad_int_float", "float3 r = mad(ia, a, ka);"),
+        ("smoothstep_mat", "float3x3 r = smoothstep(s, m, n);"), ("step_int", "float3 r = step(ia, a);"),
+        ("fmod_mixed", "float3 r = fmod(a, ia);"), ("fmod_mat_scalar", "float3x3 r = fmod(m, s);"),
+        ("pow_mixed", "float3 r = pow(h, a);"), ("atan2_mat", "float3x3 r = atan2(m, n);"),
+        ("ldexp_mat_scalar", "float3x3 r = ldexp(m, 2);"), ("sign_uint", "int3 r = sign(ua);"),
+        ("abs_uint", "uint3 r = abs(ua);"), ("sin_int_scalar", "float r = sin(ka);"),
+        ("sqrt_int_scalar", "float r = sqrt(ka);"), ("floor_i64", "float3 r = floor(la);"),
+        ("saturate_int", "float3 r = saturate(ia);"), ("rcp_double", "double3 r = rcp(da);"),
+        ("dot_half_int", "half r = dot(h, ia);"), ("dot_int_uint", "uint r = dot(ia, ua);"),
+        ("cross_int", "float3 r = cross(ia, a);"), ("length_int", "float r = length(ia);"),
+        ("distance_scalar", "float r = distance(a, s);"), ("reflect_half", "float3 r = reflect(h, a);"),
+        # components of vectors and matrices as scalars
+        ("comp_max", "float r = max(a.x, ia.y);"), ("comp_mat", "float r = max(m[1][2], ia[0]);"),
+        ("comp_double", "double r = max(da.x, a.y);"), ("comp_vec", "float3 r = ia * a.x;"),
+        ("comp_half", "float r = h.x + a.y;"), ("comp_shift", "int r = ia.x << ua.y;"),
+        # conversions between shapes
+        ("vec_from_row", "float3 r = (float1x3)a;"), ("row_from_vec4", "float1x3 r = (float1x3)a4;"),
+        ("mat_reshape", "float3x2 r = float3x2(m23);"), ("vec4_from_mat", "float4 r = (float4)((float2x2)m);"),
+        ("col_mat", "float3x1 r = (float3x1)a;"),
+        # bool matrices
+        ("bool_mat_elem", "bool3x3 q = m < n; bool r = q._m01;"),
+        ("bool_mat_write", "bool3x3 r = m < n; r._12 = true; r._m22 = false;"),
+        ("bool_mat_ctor", "bool2x2 r = bool2x2(true, false, bb.x, bb.y);"),
+        ("bool_mat_col", "float3x1 q = (float3x1)a; bool3x1 r = q < s; r._m20 = true;"),
+        # select, bit casts, packing
+        ("select_cut", "float3 r = select(bb, a4, a);"), ("select_mat_scalar", "float3x3 r = select(m < n, s, n);"),
+        ("select_mixed", "float3 r = select(bb, ia, a);"), ("asuint_comp", "uint r = asuint(a.y);"),
+        ("asint_mat", "int3x3 r = asint(m);"), ("f32tof16_vec", "uint3 r = f32tof16(a);"),
+        ("msad4", "uint4 r = msad4(uint(ka), ua.xy, uint4(ua, 7u));"),
+        ("addu64", "uint2 r = AddUint64(ua.xy, ua.yz);"), ("addu64_4", "uint4 r = AddUint64(uint4(ua, 9u), ua.zyxx);"),
+        ("d3dcolor", "int4 r = D3DCOLORtoUBYTE4(a4);"),
+        ("pack_u8", "uint r = pack_u8(uint4(ua, 300u));"), ("pack_s8", "uint r = pack_s8(int4(ia, -5));"),
+        ("pack_clamp_u8", "uint r = pack_clamp_u8(int4(ia, 300));"),
+        ("pack_clamp_s8", "uint r = pack_clamp_s8(int4(ia, -300));"),
+        ("unpack_u8u32", "uint4 r = unpack_u8u32(ua.x);"), ("unpack_s8s32", "int4 r = unpack_s8s32(ua.x);"),
+        ("unpack_u8u16", "uint16_t4 r = unpack_u8u16(ua.x);"), ("unpack_s8s16", "int16_t4 r = unpack_s8s16(ua.x);"),
+        ("dot4_u8", "uint r = dot4add_u8packed(ua.x, ua.y, ua.z);"),
+        ("dot4_i8", "int r = dot4add_i8packed(ua.x, ua.y, ka);"),
+        ("dot2add", "float r = dot2add(h.xy, h.yz, s);"),
+        # one-row matrices in component lists, % and bools on components
+        ("ctor_row", "float4 r = float4(s, (float1x3)a);"), ("bctor_row", "bool4 r = bool4((float1x3)a, s);"),
+        ("rem_comp", "float r = s % ia.x;"), ("rem_comp_assign", "float r = s; r %= a.y;"),
+        ("half_comp_assign", "half r = hs; r *= a.x;"), ("bool_comp_or", "bool3 r = bb; r[1] |= ka;"),
+        ("bool_swz_fill", "bool3 r = bb; r.xy = bb.z;"),
+        # rejected
+        ("fma_mixed", "double3 r = fma(a, da, da);"), ("lerp_ints", "float3 r = lerp(ia, ib, 0.5);"),
+        ("cross_scalar", "float3 r = cross(a, s);"), ("mat_plus_vec", "float3x3 r = m + a;"),
+        ("pack_float", "uint r = pack_u8(a4);"), ("pack_vec3", "uint r = pack_u8(ua);")]:
+    H("combined", f"gen_{tag}", body)
+for tag, body in [
+        # double when a double or 64-bit integer is there, or half with int
+        ("max_half_int", "dvec3 r = max(h, ia);"), ("max_float_i64", "dvec3 r = max(a, la);"),
+        ("max_half_i16", "f16vec3 r = max(h, sa);"), ("max_i16_int", "ivec3 r = max(sa, ia);"),
+        ("max_int_i64", "i64vec3 r = max(ia, la);"), ("clamp_i64_scalar", "dvec3 r = clamp(a, la.x, la.y);"),
+        ("mod_i64", "dvec3 r = mod(a, la);"), ("mix_three", "dvec3 r = mix(a, da, 0.5);"),
+        ("step_i64", "dvec3 r = step(la, a);"), ("sqrt_i64", "dvec3 r = sqrt(la);"),
+        ("pow_half_float", "vec3 r = pow(h, a);"), ("floor_i16", "f16vec3 r = floor(sa);"),
+        ("dot_half_int", "double r = dot(h, ia);"), ("cross_float_i64", "dvec3 r = cross(a, la);"),
+        ("reflect_i64", "dvec3 r = reflect(a, la);"), ("length_i16", "float16_t r = length(sa);"),
+        ("abs_u16", "ivec3 r = abs(sb);"), ("sign_u64", "dvec3 r = sign(lb);"), ("isnan_int", "bvec3 r = isnan(ia);"),
+        # comparisons and mix by a bvec
+        ("lt_half_double", "bvec3 r = lessThan(h, da);"), ("lt_i64", "bvec3 r = lessThan(la, la);"),
+        ("eq_i64_u64", "bvec3 r = equal(la, lb);"), ("ge_float_i64", "bvec3 r = greaterThanEqual(a, la);"),
+        ("mix_bvec_half_int", "dvec3 r = mix(h, ia, bb);"), ("mix_bvec_i64", "dvec3 r = mix(la, a, bb);"),
+        ("mix_bvec_ints", "ivec3 r = mix(sa, ia, bb);"),
+        # components as scalars, in operators and functions
+        ("comp_max", "float r = max(a.x, ia.y);"), ("comp_double", "double r = max(da.x, a.y);"),
+        ("comp_abs", "float r = abs(a.x);"), ("comp_abs_u16", "int r = abs(sb.x);"),
+        ("comp_round", "float r = round(a.x);"), ("comp_add_half", "float r = a.x + h.y;"),
+        ("comp_i16", "int r = sa.x + sa.y;"), ("comp_vec", "vec3 r = ia * a.x;"),
+        ("comp_mat", "float r = max(m[1][2], ia[0]);"), ("comp_shift", "int r = ia.x << ua.y;"),
+        # outputs of any type an int or float converts to, into a swizzle
+        ("frexp_float_exp", "vec3 e; vec3 r = frexp(a, e);"), ("frexp_i64_exp", "i64vec3 e; dvec3 r = frexp(da, e);"),
+        ("frexp_comp", "ivec3 e; float r = frexp(a.x, e.y);"), ("frexp_half", "i16vec3 e; f16vec3 r = frexp(h, e);"),
+        ("modf_swz", "vec4 q; vec3 r = modf(a, q.xyz);"), ("modf_comp_out", "vec4 q; float r = modf(a.x, q.y);"),
+        ("ldexp_i16", "f16vec3 r = ldexp(h, sa);"), ("ldexp_i64", "dvec3 r = ldexp(la, ia);"),
+        ("outer_i64", "dmat3 r = outerProduct(a, la);"),
+        # packing and bit casts of 16 bits
+        ("pack32", "int r = pack32(sa.xy);"), ("pack64", "int64_t r = pack64(ia.xy);"),
+        ("pack64_16", "int64_t r = pack64(i16vec4(sa, sa.x));"), ("unpack32", "ivec2 r = unpack32(la.x);"),
+        ("unpack16", "i16vec4 r = unpack16(la.x);"), ("unpack16_uint", "u16vec2 r = unpack16(ua.x);"),
+        ("half_bits", "int16_t r = halfBitsToInt16(hs);"), ("half_from_bits", "float16_t r = int16BitsToHalf(sa.x);"),
+        ("half_ubits", "u16vec2 r = halfBitsToUint16(h.xy);"), ("half_from_ubits", "f16vec2 r = uint16BitsToHalf(sb.xy);"),
+        ("pack_half_int", "uint r = packHalf2x16(ia.xy);"),
+        # rejected
+        ("max_half_float", "vec3 r = max(h, a);"), ("max_i16_u16", "ivec3 r = max(sa, sb);"),
+        ("pow_i64", "dvec3 r = pow(a, la);"), ("sin_double", "dvec3 r = sin(da);"),
+        ("sign_uint", "ivec3 r = sign(ua);"), ("abs_uint", "ivec3 r = abs(ua);"),
+        ("comp_mult_half", "mat3 r = matrixCompMult(m, f16mat3(n));"),
+        ("mix_bvec_half_float", "vec3 r = mix(h, a, bb);"), ("frexp_uint_i16", "i16vec3 e; vec3 r = frexp(a, e);")]:
+    G("combined", f"gen_{tag}", body)

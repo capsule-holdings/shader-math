@@ -215,7 +215,8 @@ Component-wise functions on vectors (float / half). Scalar second / third argume
 In HLSL the arguments may differ in width, element type and kind, as in the language: vectors are cut to the shortest,
 scalars are splatted and bools count as 0 or 1 (`dot(v3, v4)`, `step(v, 0.5)`, `clamp(v, lo, 1.0)`, `max(v, b)`).
 In GLSL, half next to `float` is ambiguous in the functions that have a `double` overload (`max(f16vec3, vec3)`),
-and so an error as with glslang; `pow` and `atan` take it. Convert explicitly there.
+and so an error as with glslang; `pow` and `atan` take it. Convert explicitly there. A 64-bit integer vector next to `float`,
+and an int vector next to half, make those functions compute in `double` (`max(vec3, i64vec3)` is a `dvec3`), as glslang does.
 
 They also work on scalars (`max(dot(n, l), 0.0)`, `saturate(v.x)`, `lerp(a, b, 0.5f)`). A call with no vector argument and
 at least one float / double / half / one-component swizzle (`v.x`) / matrix element (`m._11`) argument becomes the scalar version,
@@ -244,6 +245,8 @@ genType = scalar / vector, so `abs(mat3)` under `glsl` is a compile error). The 
 - Geometry (both languages): `distance` `reflect` `refract` `faceforward` (like `dot` `cross` `length`
   `normalize`, they return a scalar / vector)
 - HLSL only: `lerp` `frac` `rcp` `rsqrt` `saturate` `atan2` `fmod` `mad` `isfinite` `sincos`
+  `msad4` `AddUint64` `D3DCOLORtoUBYTE4`, the packed-byte functions `pack_u8` `pack_s8` `pack_clamp_u8` `pack_clamp_s8`
+  `unpack_u8u32` `unpack_s8s32` `unpack_u8u16` `unpack_s8s16` `dot4add_u8packed` `dot4add_i8packed`, `dot2add`,
   `log10` `ldexp` (float exponent) `frexp` (returns the exponent as float) `select` (HLSL 2021) `dst` `lit`
   (`lit` takes scalar arguments and returns `float4`, as in HLSL), and `%` on float vectors / matrices (same as `fmod`)
 - GLSL only: `mix` `fract` `inversesqrt` `roundEven` `atan(y, x)` `mod` `fma` `asinh` `acosh` `atanh`,
@@ -257,7 +260,7 @@ Semantic notes:
 
 - `round` rounds .5 to even (`round(2.5) = 2`, `round(-0.5) = -0`). For HLSL this matches DXC's DXIL (`Round_ne`) and
   SPIR-V (`RoundEven`). GLSL leaves the direction of .5 to the implementation, so `glsl::round` is also the same as `roundEven`
-- `sign` returns the same vector type in both languages (HLSL's original int return type is not adopted)
+- `sign` returns ints in HLSL (`sign(float3)` is an `int3`) and the type of its argument in GLSL
 - `min` / `max` return the other operand when one is NaN (IEEE minNum / maxNum; the D3D rule). Therefore `saturate(NaN) = 0` and
   `clamp(NaN, lo, hi) = lo`. This is the same on every backend (GLSL leaves it undefined, so this behavior is within the spec)
 - `rcp` / `rsqrt` / `inversesqrt` are exact versions that do not use the approximation instructions (`rcpps` / `rsqrtps`)
@@ -295,12 +298,15 @@ HLSL:
 - `reversebits` on an int vector is an int vector; it was a uint vector
 - The bit functions convert a float argument to int instead of uint, which changes negative values (`countbits(-2.0f)` is 31; it was 0)
 - HLSL's implicit conversions apply, including the ones that lose data: `float3 v = v4;` drops a component without an error
+- `sign` returns ints, as in HLSL; it returned the type of its argument. `sign(v) / 2` is therefore an integer division, and
+  `auto s = sign(v)` is an `int3`
 
 GLSL:
 
 - `pow(vec3, float)` does not compile, as in GLSL; write `pow(v, vec3(2.0))`
 - `ivec3 *= 2u` does not compile, because the product is a `uvec3`
 - `pow` of a `float16_t` and a literal is a `float`; it was a `double`
+- `abs(uvec3)` does not compile, because GLSL has no unsigned overload and finds the call ambiguous
 
 New names can collide with your own declarations under `using namespace hlsl` / `using namespace glsl`: the double types
 (`double3`, `dvec3`, `dmat3`, …), `int2x2`–`uint4x4` (HLSL), `float1`, `int1`, `float1x3`, … (HLSL), `int16_t2`–`uint64_t4` (HLSL),
@@ -407,7 +413,7 @@ MSVC and Apple Clang are checked only at the CI runners' default versions.
 - GLSL's `not()` is `not_()` because `not` is a C++ alternative token (for `!`)
 - `v.x` is a proxy type (when passing it directly to variadic arguments, write `float(v.x)`)
 - The covered types are float, double and half (vectors and matrices), 16- / 32- / 64-bit int / uint vectors, and HLSL's 32-bit int / uint and bool matrices (all 1..4 × 1..4 shapes).
-  16- / 64-bit integer matrices, HLSL's 8-bit packing (`pack_u8`, `int8_t4_packed`, …) and GPU-only features (textures, derivatives, atomics) are out of scope
+  16- / 64-bit integer matrices, 8-bit integers (GLSL's `int8_t`, `u8vec4`, …) and GPU-only features (textures, derivatives, atomics) are out of scope
 - Language-compatible, not memory-ABI-compatible (`sizeof(float3) == 16`; this is unrelated to constant buffer packing)
 - Component access and swizzles are implemented with type punning through a union with the SIMD register.
   This is undefined behavior in ISO C++ and depends on how gcc / clang / MSVC handle it in practice (on gcc / clang the proxy types
