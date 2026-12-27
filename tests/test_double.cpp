@@ -375,9 +375,11 @@ void test_glsl_double() {
     static_assert(!CanGlslPow<dvec3, dvec3>);
     static_assert(!CanGlslRadians<dvec3>);
     static_assert(!CanGlslAsinh<dvec3>);
-    static_assert(!CanGlslSin<double>);
-    static_assert(!CanGlslExp<double>);
-    static_assert(!CanGlslPow<double, double>);
+    static_assert(!CanGlslSin<decltype(dvec3::x)>);
+    static_assert(!CanGlslPow<decltype(dvec3::x), decltype(dvec3::x)>);
+    // but a plain C++ double counts as an unsuffixed literal: pow(1.0 - s, 5.0)
+    static_assert(std::same_as<decltype(shader_math::glsl::sin(0.5)), float>);
+    static_assert(std::same_as<decltype(shader_math::glsl::pow(0.5, 5.0)), float>);
 
     // vec3 + 1.0 stays vec3; dvec3 + vec3 promotes to dvec3
     static_assert(std::same_as<decltype(vec3(1.0f) + 1.0), vec3>);

@@ -154,18 +154,37 @@ def measure(args, tmp, include, tag):
 
 
 def load_known(path):
-    ids = []
-    seen = set()
+    """The entries of FILE: {case: preprocessor condition or None}."""
+    known = {}
     with open(path) as f:
         for line in f:
-            cid = line.split("#", 1)[0].strip()
-            if cid and cid not in seen:
-                ids.append(cid)
-                seen.add(cid)
-    return ids
+            cid, _, cond = line.split("#", 1)[0].strip().partition(" if ")
+            if cid:
+                known.setdefault(cid.strip(), cond.strip() or None)
+    return known
 
 
-def write_known(path, truth, cur):
+def conditions_met(args, conds):
+    """The conditions that hold for the compiler and standard library in use."""
+    conds = sorted(conds)
+    if not conds:
+        return set()
+    src = "#include <version>\n" + "".join(
+        f"#if {c}\nknown_condition_{i}\n#endif\n" for i, c in enumerate(conds))
+    p = subprocess.run([args.cxx, "-std=c++20", *args.extra, "-E", "-x", "c++", "-"],
+                       input=src, capture_output=True, text=True)
+    if p.returncode:
+        raise SystemExit(f"cannot evaluate the conditions in the baseline:\n{p.stderr}")
+    return {c for i, c in enumerate(conds)
+            if re.search(rf"^known_condition_{i}$", p.stdout, re.MULTILINE)}
+
+
+def write_known(args, truth, cur):
+    path = args.update_known
+    # keep the conditions, and the entries that are about other compilers
+    old = load_known(path) if os.path.exists(path) else {}
+    met = conditions_met(args, {c for c in old.values() if c})
+    other = {cid for cid, c in old.items() if c and c not in met}
     groups = [
         ("hlsl", True, "HLSL: language accepts, shader-math rejects"),
         ("hlsl", False, "HLSL: language rejects, shader-math accepts"),
@@ -181,22 +200,25 @@ def write_known(path, truth, cur):
                 "# Update after intentional changes or conformance improvements with:\n"
                 "#   python3 tests/conformance/run.py --cxx g++ --update-known tests/conformance/known_mismatches.txt\n"
                 "#\n"
-                "# Blank lines and comments (# ...) are ignored.\n")
+                "# Blank lines and comments (# ...) are ignored. \"case if CONDITION\" is known only\n"
+                "# where the preprocessor condition holds (<version> is included).\n")
         for lang, want_real, heading in groups:
             cids = [cid for cid, l, real, sm in rows
-                    if l == lang and real != sm and real == want_real]
+                    if l == lang and real == want_real and (real != sm or cid in other)]
             if not cids:
                 continue
             f.write(f"\n# {heading}\n")
             for cid in cids:
-                f.write(f"{cid}\n")
+                f.write(f"{cid} if {old[cid]}\n" if old.get(cid) else f"{cid}\n")
                 count += 1
     print(f"\nwrote {path}: {count} known mismatch(es)")
 
 
 def check_known(args, truth, cur):
     meta = {cid: (lang, cat, body) for cid, lang, cat, body in corpus()}
-    known = load_known(args.check)
+    entries = load_known(args.check)
+    met = conditions_met(args, {c for c in entries.values() if c})
+    known = [cid for cid, c in entries.items() if c is None or c in met]
     known_set = set(known)
     actual = [cid for cid in meta if truth[cid][0] != cur[cid][0]]
     actual_set = set(actual)
@@ -340,7 +362,7 @@ def main():
             results["compare"] = measure(args, tmp, args.compare, "cmp")
         report(args, truth, results)
         if args.update_known:
-            write_known(args.update_known, truth, results["current"])
+            write_known(args, truth, results["current"])
         elif args.check:
             sys.exit(check_known(args, truth, results["current"]))
 

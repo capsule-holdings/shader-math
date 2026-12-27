@@ -61,9 +61,11 @@ python3 tests/conformance/run.py --cxx g++ --check tests/conformance/known_misma
 - Known mismatches that start agreeing (conformance improvements) are reported so the baseline can be tightened,
   but do not fail CI by default. Use `--strict` locally to verify there are no stale entries, and `--update-known`
   (or edit `known_mismatches.txt` directly) to lock in improvements.
-- The baseline is pinned to Linux GCC (`g++`, libstdc++), where scalar `round(s)` does not collide with
-  `::round(float)` (unlike libc++ / Apple Clang), so `h_s_round` and `g_s_round` are guarded against regression.
-  `h_vector_bare` is listed for the gcc 13 of the CI runner; gcc 14 accepts it, and reports it as resolved.
+- An entry can name the compilers it is about with a preprocessor condition (`h_s_round if defined(_LIBCPP_VERSION)`).
+  Elsewhere the case has to agree, so it stays guarded against regression. `h_s_round` and `g_s_round` are known for
+  libc++ only, where scalar `round(s)` collides with `::round(float)`, and `h_vector_bare` for gcc before 14.
+- The baseline passes with `--strict` on gcc 13, gcc 14 and Apple Clang. `--update-known` keeps the conditions, and the
+  entries about other compilers.
 
 ## Comparing the values
 

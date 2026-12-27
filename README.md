@@ -40,7 +40,7 @@ For this, each namespace has `hlsl::lang_tag` / `glsl::lang_tag`, which represen
 - Half vectors: `hlsl::half2/3/4` and `glsl::f16vec2/3/4` (also distinct types). The scalars are `hlsl::half` / `glsl::float16_t`
 - Double vectors and matrices: `hlsl::double1/2/3/4`, `hlsl::double1x1`–`double4x4`, `glsl::dvec2/3/4` (`f64vec2/3/4`), `glsl::dmat2`–`dmat4x4` (`f64mat2`–`f64mat4x4`), and `glsl::float64_t` (distinct per language, explicit conversion across languages).
   HLSL converts between `double`, `float` and integers implicitly either way, rejects `%` / `%=` on doubles, keeps native double precision for arithmetic, comparisons, `abs` `sign` `min` `max` `clamp` `saturate` `rcp` `mad` `dot` `select` `mul` `transpose` `ext::inverse`, `fma` (double-only, exact single rounding), and `asdouble(lo, hi)` / 3-arg `asuint(d, lo, hi)`, and lowers other math/transcendental intrinsics and `determinant` through `float` (matching DXC).
-  GLSL widens implicitly from `float` and all integer widths (16 / 32 / 64 bits) to `double` (`dmat3 = mat3`, mixed `dvec`/`vec` and `dmat`/`mat` operations), keeps narrowing explicit, rejects transcendentals (`sin`, `exp`, `pow`, …) on `double`, keeps native double precision for `floor` `ceil` `trunc` `round` `roundEven` `fract` `mod` `mix` `step` `smoothstep` `sqrt` `inversesqrt` `fma` `modf` `frexp` `ldexp` `determinant` `inverse` and geometry, and provides `packDouble2x32` / `unpackDouble2x32` and `doubleBitsToInt64` / `doubleBitsToUint64` / `int64BitsToDouble` / `uint64BitsToDouble`
+  GLSL widens implicitly from `float` and all integer widths (16 / 32 / 64 bits) to `double` (`dmat3 = mat3`, mixed `dvec`/`vec` and `dmat`/`mat` operations), keeps narrowing explicit, rejects transcendentals (`sin`, `exp`, `pow`, …) on `double` vectors (a plain C++ `double`, as in `glsl::pow(1.0 - v.x, 5.0)`, counts as a literal and computes in float), keeps native double precision for `floor` `ceil` `trunc` `round` `roundEven` `fract` `mod` `mix` `step` `smoothstep` `sqrt` `inversesqrt` `fma` `modf` `frexp` `ldexp` `determinant` `inverse` and geometry, and provides `packDouble2x32` / `unpackDouble2x32` and `doubleBitsToInt64` / `doubleBitsToUint64` / `int64BitsToDouble` / `uint64BitsToDouble`
 - One-component vectors (HLSL only): `float1`, `double1`, `half1`, `int1`, `uint1`, `bool1` and the 16- / 64-bit ones (`vector<T, 1>`). They
   are scalars spelled as vectors: they convert to and from their element type implicitly and take part in every operation as a
   scalar (`float1 + float3` is a `float3`), with `.x` / `.r`, `.xx` to `.xxxx` and `[0]`. A scalar result stays a scalar
@@ -139,7 +139,8 @@ what cannot, and why) is in [docs/compat_mapping.md](docs/compat_mapping.md).
 
 `transpose` / `determinant` / `dot` / `cross` / `length` / `normalize` / `all` / `any` exist in both. `inverse` exists only in GLSL;
 for HLSL matrices, use the extension `shader_math::ext::inverse(m)` (features that the language does not have are placed in `shader_math::ext` and are available only
-when called qualified). The `hlsl::` / `glsl::` functions take only arguments of their own language (`hlsl::dot(glsl vector)` is an error).
+when called qualified). `out` / `inout` parameters are C++ references, which a swizzle cannot bind to; pass it with
+`shader_math::ext::ref`: `skin(ext::ref(pos.xyz))` for `void skin(vec3& p)`. The `hlsl::` / `glsl::` functions take only arguments of their own language (`hlsl::dot(glsl vector)` is an error).
 
 ## Restricted by design (undefined operations are compile errors)
 
