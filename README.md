@@ -277,20 +277,34 @@ Semantic notes:
 
 ## Migrating from 0.7
 
-0.8 adds the packing functions, HLSL's integer matrices and the 16- / 64-bit integer vectors. Code written for 0.7 compiles
-unchanged, except where the new names collide with your own declarations under `using namespace hlsl` / `using namespace glsl`:
-`int2x2`–`uint4x4` (HLSL), `int16_t2`–`uint64_t4` (HLSL), `i16vec2`–`u64vec4` (GLSL), `f32tof16` / `f16tof32` (HLSL), and
-`packHalf2x16`, `packUnorm4x8`, … (GLSL). Update `find_package(shader_math 0.7)` to `0.8`.
+0.8 contains incompatible changes, all of them to match what DXC and glslang do. Update `find_package(shader_math 0.7)` to `0.8`.
 
-Two HLSL results change to match DXC: `reversebits` on an int vector is an int vector (it was a uint vector), and the bit
-functions convert a float argument to int instead of uint, which changes negative values (`countbits(-2.0f)` is 31; it was
-0). An integer scalar now has its language's type (see the integer vectors above): `int3 * 2u` is a `uint3` in both
-languages, so `int3(-1) < 2u` is false and `>>` on the result is logical, and GLSL's `i16vec3 * 2` is an `ivec3`, so
-`i16vec3 *= 2` and `ivec3 *= 2u` no longer compile there.
+Both languages:
 
-`hlsl::matrix` takes HLSL's template arguments, `matrix<T, R, C>` (`matrix<float, 3, 3>` is a `float3x3`, `matrix<>` a
-`float4x4`); it was `matrix<R, C, T>`. Code that names it explicitly swaps the arguments (`hlsl::matrix<3, 3>` becomes
-`hlsl::matrix<float, 3, 3>`); the `float3x3`-style aliases are unchanged.
+- `pow` of a negative base is NaN, except for the exponent 2: `pow(float3(-2), 3.0)` was -8. Where the old result was meant, write
+  the multiplication out or use `sign(x) * pow(abs(x), y)`. An unqualified `pow(s, t)` on two `float` variables still calls the C
+  library's function with libc++ and MSVC and gives -8
+- `step` with a NaN argument is 1; it was 0
+- An integer scalar has its language's type (see the integer vectors above): `int3 * 2u` and `max(int3, 2u)` are unsigned vectors.
+  In HLSL, `int3(-1) < 2u` is therefore false, and `>>` on the unsigned result is a logical shift
+
+HLSL:
+
+- `hlsl::matrix` takes HLSL's template arguments, `matrix<T, R, C>`; it was `matrix<R, C, T>`. `hlsl::matrix<3, 3>` becomes
+  `hlsl::matrix<float, 3, 3>`; the `float3x3`-style aliases are unchanged
+- `reversebits` on an int vector is an int vector; it was a uint vector
+- The bit functions convert a float argument to int instead of uint, which changes negative values (`countbits(-2.0f)` is 31; it was 0)
+- HLSL's implicit conversions apply, including the ones that lose data: `float3 v = v4;` drops a component without an error
+
+GLSL:
+
+- `pow(vec3, float)` does not compile, as in GLSL; write `pow(v, vec3(2.0))`
+- `ivec3 *= 2u` does not compile, because the product is a `uvec3`
+- `pow` of a `float16_t` and a literal is a `float`; it was a `double`
+
+New names can collide with your own declarations under `using namespace hlsl` / `using namespace glsl`: the double types
+(`double3`, `dvec3`, `dmat3`, …), `int2x2`–`uint4x4` (HLSL), `float1`, `int1`, `float1x3`, … (HLSL), `int16_t2`–`uint64_t4` (HLSL),
+`i16vec2`–`u64vec4` (GLSL), `f32tof16` / `f16tof32` (HLSL), and `packHalf2x16`, `packUnorm4x8`, … (GLSL).
 
 ## Migrating from 0.6
 

@@ -274,19 +274,34 @@ genType = スカラー / ベクトルだけなので `glsl` で `abs(mat3)` は�
 
 ## 0.7 からの移行
 
-0.8 はパック関数、HLSL の整数行列、16 / 64 ビットの整数ベクトルを追加する。0.7 向けのコードはそのままコンパイルできるが、
-`using namespace hlsl` / `using namespace glsl` の下で新しい名前と自前の宣言がぶつかる場合を除く: `int2x2`〜`uint4x4`（HLSL）、
-`int16_t2`〜`uint64_t4`（HLSL）、`i16vec2`〜`u64vec4`（GLSL）、`f32tof16` / `f16tof32`（HLSL）、`packHalf2x16`、`packUnorm4x8`
-など（GLSL）。`find_package(shader_math 0.7)` は `0.8` に変える。
+0.8 には互換性のない変更がある。どれも DXC と glslang の動作に合わせるためのもの。`find_package(shader_math 0.7)` は `0.8` に変える。
 
-HLSL の結果が 2 つ、DXC に合わせて変わる: int ベクトルの `reversebits` は int ベクトルになり（以前は uint ベクトル）、ビット関数は
-float の引数を uint ではなく int に変換するので、負の値の結果が変わる（`countbits(-2.0f)` は 31。以前は 0）。整数のスカラーは
-その言語での型を持つようになった（上の整数ベクトルの項を参照）: `int3 * 2u` は両言語で `uint3` なので、`int3(-1) < 2u` は偽で、
-結果への `>>` は論理シフトになる。GLSL の `i16vec3 * 2` は `ivec3` なので、`i16vec3 *= 2` と `ivec3 *= 2u` はコンパイルできなくなった。
+両言語:
 
-`hlsl::matrix` は HLSL と同じテンプレート引数 `matrix<T, R, C>` を取る（`matrix<float, 3, 3>` は `float3x3`、`matrix<>` は
-`float4x4`）。以前は `matrix<R, C, T>` だった。明示的に書いているコードは引数を並べ替える（`hlsl::matrix<3, 3>` は
-`hlsl::matrix<float, 3, 3>` になる）。`float3x3` などの別名は変わらない。
+- 負の底の `pow` は、指数が 2 の場合を除いて NaN になる（`pow(float3(-2), 3.0)` は以前 -8）。以前の結果が必要な箇所は、掛け算で書くか
+  `sign(x) * pow(abs(x), y)` を使う。`float` 変数 2 つを渡す修飾なしの `pow(s, t)` は、libc++ と MSVC では今も C ライブラリの関数を
+  呼ぶので -8 になる
+- 引数に NaN がある `step` は 1 になる（以前は 0）
+- 整数のスカラーはその言語での型を持つ（上の整数ベクトルの項を参照）: `int3 * 2u` と `max(int3, 2u)` は符号なしのベクトルになる。
+  そのため HLSL の `int3(-1) < 2u` は偽になり、符号なしの結果への `>>` は論理シフトになる
+
+HLSL:
+
+- `hlsl::matrix` は HLSL と同じテンプレート引数 `matrix<T, R, C>` を取る（以前は `matrix<R, C, T>`）。`hlsl::matrix<3, 3>` は
+  `hlsl::matrix<float, 3, 3>` に変える。`float3x3` などの別名は変わらない
+- int ベクトルの `reversebits` は int ベクトルになる（以前は uint ベクトル）
+- ビット関数は float の引数を uint ではなく int に変換するので、負の値の結果が変わる（`countbits(-2.0f)` は 31。以前は 0）
+- HLSL の暗黙変換が、情報を失うものも含めて効くようになった: `float3 v = v4;` はエラーにならず、成分を 1 つ落とす
+
+GLSL:
+
+- `pow(vec3, float)` は GLSL と同じくコンパイルできない。`pow(v, vec3(2.0))` と書く
+- `ivec3 *= 2u` は、積が `uvec3` になるのでコンパイルできない
+- `float16_t` とリテラルの `pow` は `float` になる（以前は `double`）
+
+`using namespace hlsl` / `using namespace glsl` の下では、新しい名前が自前の宣言とぶつかることがある: double の型（`double3`、`dvec3`、
+`dmat3` など）、`int2x2`〜`uint4x4`（HLSL）、`float1`、`int1`、`float1x3` など（HLSL）、`int16_t2`〜`uint64_t4`（HLSL）、
+`i16vec2`〜`u64vec4`（GLSL）、`f32tof16` / `f16tof32`（HLSL）、`packHalf2x16`、`packUnorm4x8` など（GLSL）。
 
 ## 0.6 からの移行
 
