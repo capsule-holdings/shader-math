@@ -153,7 +153,8 @@ class Rule:
             if not all(finite(x) and lo - 1 < x < hi + 1 for x in near):
                 return "C++ (a cast of its own scalars) leaves a value out of the integer's range undefined"
         if kind in INT_RANGE:
-            if self.lang == "glsl" and "%" in e and any(x < 0 for x in near):
+            wraps = "+=" in e and sum(near) >= 2 ** 31  # r += b; r %= 3 with a sum that wraps
+            if self.lang == "glsl" and "%" in e and (wraps or any(x < 0 for x in near)):
                 return "GLSL leaves % of a negative operand undefined (glslang 15.1 floors, 15.2 truncates)"
             for a, b in [*self.binary("/", e, t, i, inp), *self.binary("%", e, t, i, inp)]:
                 if b == 0 or (b == -1 and a in (-2 ** 15, -2 ** 31, -2 ** 63)):
