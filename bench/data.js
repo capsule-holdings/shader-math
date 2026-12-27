@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798214149592,
+  "lastUpdate": 1798329943876,
   "repoUrl": "https://github.com/capsule-holdings/shader-math",
   "entries": {
     "linux-x64-gcc": [
@@ -12299,6 +12299,160 @@ window.BENCHMARK_DATA = {
           {
             "name": "half4 a * b + c [scalar]",
             "value": 92.899,
+            "unit": "ns/elem"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "1418865+emuesuenu@users.noreply.github.com",
+            "name": "Hidenori Kondo",
+            "username": "emuesuenu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "20da8c9122c8bac72afee4d2d271a5cacd61eab7",
+          "message": "Match HLSL / GLSL implicit conversions and mixed operands (#141)\n\nBrings what shader-math accepts and rejects closer to DXC and glslang, and grows the conformance corpus from 955 to 1571 cases, with verdicts recorded from the real compilers (DXC 1.9.2609, glslang 15.2.0).\n\n| Conformance | HLSL (888) | GLSL (681) |\n| --- | --- | --- |\n| g++ 13 (CI) | 98.3% | 99.1% |\n| g++ 14.2 | 98.4% | 99.1% |\n| Apple Clang | 98.2% | 99.0% |\n\nMost of the 616 new cases cover operands and arguments of mixed types, widths and kinds. On the first 1413 cases, before the fixes for them, the rates were 82.9% (HLSL) and 90.4% (GLSL) with Apple Clang.\n\n## Now accepted\n\n**HLSL**\n- Implicit conversions between all element types (half, float, integers, bool), and truncation of vectors and matrices\n- Function arguments of different widths, types and kinds: `dot(v3, v4)`, `step(v, 0.5)`, `max(v, b)`\n- Bool vectors and matrices as operands, counted as 0 and 1\n- Operators on matrices where one shape contains the other: `m3 + m4`\n- `select` with a numeric condition or with operands of other widths\n\n**GLSL**\n- Implicit half → float widening, and `pow` / `atan` with mixed operands\n- `equal` / `notEqual` on bool vectors\n\n**Both**\n- Swizzles of bool vectors, read and write: `b.xy`\n- Bool vectors in component lists: `bool4(b, s)`, `vec4(b, 1.0)`\n- Explicit `float(v)`\n\n## Now rejected (can break existing code)\n\n- GLSL calls that mix half with `float` or a literal in functions that have a `double` overload, such as `max(f16vec3, vec3)`. glslang reports them as ambiguous. Convert explicitly.\n- GLSL `pow(vec, scalar)`, which the language does not have.\n\n## Left out on purpose\n\n- HLSL's implicit vector → scalar conversion (`float s = v;`): `fabs(v)` would compile and silently use one component.\n- `bool(v)`: `if (a == b)` would compile on HLSL vectors.\n\nThe other remaining mismatches cannot be written or told apart in C++, need the opt-in swizzle macros, or are out of scope. They are listed in `docs/compat_mapping.md`.\n\n## Testing\n\n- `ctest` 8/8 (Apple Clang, Release, warnings as errors)\n- About 26,600 checks with 0 failures: Clang NEON+FP16, g++ 14.2 on SSE2 and on the scalar backend (in an emulated amd64 container), and ASan/UBSan with native and software half\n- `check_docs.py`: 0 problems\n- Front-end time of the header: 984 ms → 1046 ms (about 6%)\n\ng++ 10 and 13 and MSVC were tested in CI only. `h_vector_bare` stays in `known_mismatches.txt` for g++ 13; g++ 14 accepts that case.",
+          "timestamp": "2026-12-27T09:01:59+09:00",
+          "tree_id": "70ce6cfacbedd10b5d215e21a13915351d69ce4d",
+          "url": "https://github.com/capsule-holdings/shader-math/commit/20da8c9122c8bac72afee4d2d271a5cacd61eab7"
+        },
+        "date": 1798329943002,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hlsl mul(float4x4, float4x4) [SSE2]",
+            "value": 2.547,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [SSE2]",
+            "value": 2.459,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [SSE2]",
+            "value": 0.737,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [SSE2]",
+            "value": 1.613,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [SSE2]",
+            "value": 5.142,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [SSE2]",
+            "value": 10.414,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [SSE2]",
+            "value": 0.545,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [SSE2]",
+            "value": 1.347,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [SSE2]",
+            "value": 7.085,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [SSE2]",
+            "value": 2.673,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [SSE2]",
+            "value": 3.669,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [SSE2]",
+            "value": 0.34,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [SSE2]",
+            "value": 8.844,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4x4) [scalar]",
+            "value": 3.392,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [scalar]",
+            "value": 3.532,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [scalar]",
+            "value": 0.659,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [scalar]",
+            "value": 1.701,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [scalar]",
+            "value": 4.792,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [scalar]",
+            "value": 11.174,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [scalar]",
+            "value": 0.586,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [scalar]",
+            "value": 1.056,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [scalar]",
+            "value": 6.897,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [scalar]",
+            "value": 2.727,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [scalar]",
+            "value": 3.663,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [scalar]",
+            "value": 1.054,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [scalar]",
+            "value": 80.394,
             "unit": "ns/elem"
           }
         ]
