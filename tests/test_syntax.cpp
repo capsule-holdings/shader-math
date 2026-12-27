@@ -1,5 +1,5 @@
 // The opt-in headers hlsl_syntax_begin.hpp / glsl_syntax_begin.hpp: shader code
-// with s.xxx, s % t, in / inout, precision qualifiers and loop attributes.
+// with s.xxx, s % t, in / out / inout, qualifiers and attributes.
 #include <type_traits>
 
 #include <shader_math/syntax.hpp>
@@ -30,7 +30,7 @@ float2 wrap(float s, float t) {
     s %= 2.0;
     return float2(r, s) + s.xx % 1;
 }
-void bump(inout(float3) p, out(float) len, float k) {
+void bump(inout float3 p, out float len, float k) {
     p *= k;
     p.x += k;
     len = length(p);
@@ -56,8 +56,12 @@ float control(float s, float t, int n, float3 v) {
 float3 matrices(row_major float3x3 m, float3 v, float s) {
     float3x3 q = m * s;
     q[1][2] = s;
+    q[2][1] = s * 2.0;
+    q[2][0] += s;
     float3 w = mul(q, v) / s;
     w.y = s;
+    w[1] = s;
+    w[2] = max(s, 1.0);
     w.xz *= s;
     w += s;
     float d = determinant(q), e = q[0][1];
@@ -75,9 +79,148 @@ int truncated(float s) {
 bool3 both(float3 a, float3 b) { return or(and(a > 1.0, b > 1.0), a == b); }
 bool one(float s, float t) { return and(s > 1.0, t); }
 #endif
+// ---- parameters
+struct Ray;
+SHADER_MATH_INOUT_TYPE(Ray);
+struct Ray {
+    float3 origin;
+    float t;
+};
+void outputs(inout Ray ray, out int n, out bool b, inout unsigned int u, out double d, inout half h,
+             inout precise float3x3 m, inout uint2 k, const in float s, inout vector<int, 2> v) {
+    ray.origin += s;
+    ray.t = s;
+    n = 3;
+    b = s > 1.0;
+    u += 1u;
+    d = 0.5;
+    h *= 2;
+    m[0][1] = s;
+    k = k.yx;
+    v.x = n;
+}
+float call_outputs(float s) {
+    Ray ray;
+    ray.origin = 1.0;
+    int n;
+    bool b;
+    unsigned int u = 1;
+    double d;
+    half h = 1.5h;
+    float3x3 m = 0.0;
+    uint2 k = uint2(4, 5);
+    int2 v = 0;
+    outputs(ray, n, b, u, d, h, m, k, s, v);
+    return ray.origin.y + ray.t + n + (b ? 1.0 : 0.0) + (float)u + (float)d + h + m[0][1] + k.x + v.x;
+}
+void twice(inout float s) { s *= 2.0; }
+void set_index(out int n) { n = 7; }
+float4 component_arguments(float4 v, int2 k) {
+    twice(v.x);
+    twice(v.w);
+    set_index(k.y);
+    return v + k.y;
+}
+// ---- what functions give
+float3 results(float s, float t, float3 v) {
+    float r = max(s, t) % 1.0 + dot(v, v) % 4 + fmod(s, 2);
+    r += s > t ? s : dot(v, v);
+    r += s > t ? length(v) : s;
+    r += s > t ? lerp(s, t, 0.5) : distance(v, v);
+    r += s > t ? 1.0 : pow(abs(s), 1.0f / 2.0f);
+    // variables, results, components and literals in ?:
+    r += s > t ? s : 1.0;
+    r += s > t ? 1.0 : s * 0.5f;
+    r += s > t ? 0 : 1.0f / s;
+    r += s > t ? dot(v, v) : float(1.0f);
+    r += s > t ? float(v.x * v.y) : s;
+    r += s > t ? v.x : s * 2;
+    r += s > t ? float(floor(s)) : s;
+    r += s > t ? luminance(v) : 1.0;
+    r += s > t ? luminance(v) : 0;
+    r += s > t ? s * 2 : luminance(v);
+    v = s > t ? v : float3(s * 2);
+    r = (r <= 0.0031308f) ? 12.92f * r : 1.055f * pow(r, 1.0f / 2.4f) - 0.055f;
+    return saturate(s).xxx + dot(v, v).xxx * r.xxx + step(0.5, t).rrr + smoothstep(0, 4, s).xxx + clamp(s, t, 2).xxx;
+}
+// ---- overloads: a result is a float before it is a float3
+float square(float s) { return s * s; }
+float3 square(float3 v) { return v * v; }
+float overloads(float s, float3 v) {
+    return square(s) + square(s * 2) + square(dot(v, v)) + square(saturate(s)) + square(v.zyx).x;
+}
+vector<float, 3> rows(matrix<float, 3, 3> m, inout vector<float, 3> v) {
+    static const float3x3 swap = {{0, 1, 0}, {1, 0, 0}, {0, 0, 1}};
+    static const float2x2 k = {{1, 2}, {3, 4}};
+    v = mul(swap, v);
+    m *= 2.0;
+    float first = m;
+    return v * first + k[1][0];
+}
+// ---- truncations and conversions
+float truncations(float4 v, float3x3 m, float s) {
+    float r = v;
+    float q = 0;
+    q = v.zw;
+    r += q;
+    q = m;
+    r += q;
+    int i = floor(s);
+    int j = round(s);
+    uint u = s;
+    bool b = s;
+    half h = s;
+    return r + i + j + u + (b ? 1 : 0) + h;
+}
+cbuffer Constants {
+    float4 tint;
+    int count;
+}
+groupshared uint shared_keys[4];
+[numthreads(8, 8, 1)] void entry(uint3 id, uniform float scale) {
+    shared_keys[id.x & 3] = id.y + uint(scale) + count;
+    tint = float4(1.0, 2.0, 3.0, 4.0) * scale;
+}
+
+tbuffer Table {
+    float4 gains;
+}
+struct Counter {
+    float n;
+    float next(unorm float step) { return this.n += step; }
+    Counter copy() { return this; }
+};
+export float library_words(float3 v, float s) {
+    Counter c;
+    c.n = 1.0;
+    [fastopt] for (int i = 0; i < 2; i++) c.copy().next(s);
+    [forcecase] switch (int(c.next(s))) {
+        default: v[s] = 5.0;
+    }
+    uint2 k = uint2(3, 7);
+    return c.n + v[s] + v.z * gains.x + k.x % (k.y / 4u + 1u);
+}
+template <typename T>
+T add(T a, T b) {
+    return a + b;
+}
+float added(float s) { return add(s, s * 2.0) + add(dot(s, s), s); }
+
 float mixed_types(float s, double3 d, uint3 u) { return float(s * d.x) + u.y * s; }
 
 #include <shader_math/syntax_end.hpp>
+
+// float stays the C++ float: overloads of float and float3 take a literal
+#define SHADER_MATH_SYNTAX_PLAIN_FLOAT
+#include <shader_math/hlsl_syntax_begin.hpp>
+float sq(float s) { return s * s; }
+float3 sq(float3 v) { return v * v; }
+void squares(inout float3 v, out float s) {
+    v = sq(v);
+    s = sq(2.0) + sq(v.x * 1.0) + dot(v, v);
+}
+#include <shader_math/syntax_end.hpp>
+#undef SHADER_MATH_SYNTAX_PLAIN_FLOAT
 }  // namespace hlsl_code
 
 namespace glsl_code {
@@ -89,7 +232,7 @@ precision mediump int;
 const float PI = 3.14159265;
 
 lowp vec3 gray(in highp float s, const in vec3 c) { return s.xxx * c + (s * 2.0).rrr; }
-void bump(inout(vec3) p, out(float) len) {
+void bump(inout vec3 p, out float len) {
     p *= 2.0;
     len = length(p);
 }
@@ -99,8 +242,78 @@ float noise(vec2 p, float t) {
     if (t > 0.5 && f != 0.0) f = max(f, 0.0) * pow(t, 2.0) + step(t, f);
     f += t > 0.5 ? t : 1.0;
     f += t > 0.5 ? p.x : t;
+    f += t > 0.5 ? t : floor(t);
+    f += t > 0.5 ? sin(t) : max(t, f) * 0.5;
+    f += t > 0.5 ? fract(t) : clamp(t, 0.0, 1.0);
+    f += t > 0.5 ? 1.0 : mix(t, f, 0.5);
     for (int i = 0; i < 3; i++) f += float(i) * t;
     return f / 4.0 - 1.0 / (t + 1.0) + PI;
+}
+layout(location = 0) uniform vec3 light;
+layout(location = 1) varying vec2 uv;
+flat in int layer;
+struct Hit;
+SHADER_MATH_INOUT_TYPE(Hit);
+struct Hit {
+    vec3 p;
+    float d;
+};
+void twice(inout float s) { s *= 2.0; }
+void march(inout Hit h, inout highp vec3 dir, out mat3 m, inout uint n, out bool b, const float s) {
+    twice(dir.y);
+    h.p += dir * s;
+    h.d = s > 1.0 ? s : length(h.p);
+    h.d += s > 1.0 ? dot(dir, dir) : s;
+    h.d += s > 1.0 ? mix(s, 2.0, 0.5) : distance(dir, h.p);
+    m = mat3(max(s, 1));
+    n += uint(dir.length());
+    b = bool(n);
+}
+float call_march(float s) {
+    Hit h;
+    h.p = light + vec3(uv, layer);
+    vec3 dir = vec3(0.0, 1.0, 0.0);
+    mat3 m;
+    uint n = 1u;
+    bool b;
+    march(h, dir, m, n, b, s);
+    return b ? h.d + dir.y + m[1][1] + float(n) : 0.0;
+}
+struct Part {
+    vec3 p;
+    float r;
+};
+struct Whole {
+    Part part;
+    mat2 m;
+    bvec2 b;
+    int i;
+};
+bool same(Whole a, Whole b) { return a == b && !(a != b) && a.part == b.part; }
+Whole whole(float s) {
+    Whole w;
+    w.part.p = vec3(s);
+    w.part.r = s;
+    w.m = mat2(s);
+    w.b = bvec2(true, false);
+    w.i = 3;
+    return w;
+}
+bool same_after(int change) {
+    Whole a = whole(2.0), b = whole(2.0);
+    if (change == 1) b.part.p.z = 1.0;
+    if (change == 2) b.part.r = 1.0;
+    if (change == 3) b.m[1][0] = 1.0;
+    if (change == 4) b.b.y = true;
+    if (change == 5) b.i = 4;
+    return same(a, b);
+}
+invariant vec4 clip;
+bvec4 to_bool(vec3 v, mat2 m, bvec2 b, float s) { return bvec4(bool(v), bool(m), bool(b), bool(s)); }
+float names(float s) {
+    float new = s, delete = s * 2.0, signed = 1.0, char = 2.0;
+    int16_t small = int16_t(7);
+    return new + delete * signed - char + float(small);
 }
 vec4 first(vec3 v, mat3 m, bvec2 b) { return vec4(float(v), float(v.zy), float(m), float(b)); }
 mat3 rotation(float a) {
@@ -133,6 +346,31 @@ void test_syntax() {
         CHECK(all(isfinite(c::matrices(m, v, 2.0f))));
         CHECK(static_cast<float>(c::control(1.5f, 0.5f, 3, v)) > 0.0f);
         CHECK(static_cast<float>(c::PI) == 3.14159265f);
+        // 3 + 2 + 3 + 1 + 2 + 0.5 + 3 + 2 + 5 + 3
+        CHECK(static_cast<float>(c::call_outputs(2.0f)) == 24.5f);
+        CHECK(all(c::component_arguments(float4(1.0f, 2.0f, 3.0f, 4.0f), int2(0, 0)) ==
+                  float4(9.0f, 9.0f, 10.0f, 15.0f)));
+        CHECK(all(isfinite(c::results(1.5f, 0.5f, v))));
+        // 1 + 1 + 9, then 2 + 3 + 2 + 1 + 2.75
+        CHECK(static_cast<float>(c::truncations(float4(1.0f), float3x3(9, 0, 0, 0, 9, 0, 0, 0, 9), 2.75f)) == 21.75f);
+        // 4 + 16 + 196 + 1 + 9
+        CHECK(static_cast<float>(c::overloads(2.0f, v)) == 226.0f);
+        float3 swapped = v;
+        CHECK(all(c::rows(float3x3(1.0f), swapped) == float3(7.0f, 5.0f, 9.0f)));
+        CHECK(all(swapped == float3(2.0f, 1.0f, 3.0f)));
+        const float plain = c::first(float4(3.0f));  // C++ callers get a float
+        CHECK(plain == 3.0f);
+        c::count = 5;
+        c::entry(uint3(6u, 1u, 0u), 2.0f);
+        CHECK(c::shared_keys[2] == 8u && all(c::tint == float4(2.0f, 4.0f, 6.0f, 8.0f)));
+        c::gains = float4(2.0f);
+        // n = 1 + 1, v = {1, 5, 3}, 3 % 2
+        CHECK(static_cast<float>(c::library_words(v, 1.0f)) == 14.0f);
+        CHECK(static_cast<float>(c::added(3.0f)) == 21.0f);
+        float3 q = v;
+        float s = 0.0f;
+        c::squares(q, s);
+        CHECK(all(q == float3(1.0f, 4.0f, 9.0f)) && s == 4.0f + 1.0f + 98.0f);
 #if defined(SHADER_MATH_NO_OPERATOR_NAMES)
         const bool3 b = c::both(v, float3(1.0f, 5.0f, 1.0f));
         CHECK(b[0] && b[1] && !b[2]);
@@ -154,6 +392,16 @@ void test_syntax() {
         CHECK(static_cast<float>(c::noise(vec2(0.25f, 0.5f), 0.75f)) > 0.0f);
         CHECK(c::first(p, mat3(5.0f), bvec2(true, false)) == vec4(2.0f, 4.0f, 5.0f, 1.0f));
         CHECK(c::rotation(0.0f) == mat3(0.0f));
+        CHECK(c::same_after(0));
+        for (int i = 1; i <= 5; ++i) CHECK(!c::same_after(i));
+        CHECK(c::to_bool(vec3(1.0f, 0.0f, 0.0f), mat2(1.0f), bvec2(true, false), 2.0f) == bvec4(true));
+        CHECK(c::to_bool(vec3(0.0f, 1.0f, 1.0f), mat2(0.0f), bvec2(false, true), 0.0f) == bvec4(false));
+        CHECK(static_cast<float>(c::names(3.0f)) == 14.0f);
+        c::light = vec3(0.0f);
+        c::uv = vec2(0.0f);
+        c::layer = 0;
+        // h.d = 2 + 4 + 2, dir.y = 2, m = 2, n = 1 + 3
+        CHECK(static_cast<float>(c::call_march(2.0f)) == 16.0f);
     }
 #if defined(SHADER_MATH_NO_OPERATOR_NAMES)
     {
@@ -162,6 +410,14 @@ void test_syntax() {
     }
 #endif
     constexpr int outer_macro = 1;
+    {
+        // v.x binds to a plain float& too
+        using namespace shader_math::hlsl;
+        float4 v(1.0f, 2.0f, 3.0f, 4.0f);
+        const auto twice = [](float& x) { x *= 2.0f; };
+        twice(v.y);
+        CHECK(all(v == float4(1.0f, 4.0f, 3.0f, 4.0f)));
+    }
     constexpr int in = loop, precise = 2, highp = 3, unroll = 4;
     static_assert(in + precise + highp + unroll == 10);
 }

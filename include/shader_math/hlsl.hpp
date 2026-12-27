@@ -1726,10 +1726,11 @@ SHADER_MATH_INLINE I dot4add_i8packed(uint a, uint b, int acc) {
 }
 #if defined(SHADER_MATH_HAS_HALF)
 // dot2add(a, b, acc): the products are halves, their sum with acc is a float
-template <class T = half>
-SHADER_MATH_INLINE float dot2add(const half2& a, const half2& b, float acc) {
+template <class S, class T = half>
+    requires detail::CvtScalar<S, float>
+SHADER_MATH_INLINE float dot2add(const half2& a, const half2& b, const S& acc) {
     const detail::hvec<2, T> p = detail::hvec<2, T>(a) * detail::hvec<2, T>(b);
-    return static_cast<float>(p[0]) + static_cast<float>(p[1]) + acc;
+    return static_cast<float>(p[0]) + static_cast<float>(p[1]) + static_cast<float>(acc);
 }
 #endif
 // AddUint64(a, b): 64-bit sums of the uint pairs (low, high)

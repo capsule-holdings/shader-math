@@ -321,7 +321,45 @@ static void test_ctor_glsl() {
     CHECK(mix(vec2(1.0f), vec2(2.0f), b.xy) == vec2(2.0f, 1.0f));
 }
 
+// c ? v.x : 1 keeps the type of the component. It was an int, and the value was cut.
+static void test_component_conditional(bool c) {
+    {
+        using namespace shader_math::hlsl;
+        float3 v(-2.25f, 0.5f, 3.0f);
+        const float3 k(-2.25f);
+        double3 d(0.1);
+        int64_t3 l(int64_t(5000000000));
+        float2x2 m(1.5f);
+        int3 i(3);
+        static_assert(std::is_same_v<decltype(c ? v.x : 1), float> && std::is_same_v<decltype(c ? 0 : k.x), float> &&
+                      std::is_same_v<decltype(c ? v.x : 1u), float> && std::is_same_v<decltype(c ? v.x : 1.0f), float> &&
+                      std::is_same_v<decltype(c ? v.x : i.x), float> && std::is_same_v<decltype(c ? m._m00 : 1), float>);
+        static_assert(std::is_same_v<decltype(c ? d.x : 1), double> && std::is_same_v<decltype(c ? d.x : 1.0f), double> &&
+                      sizeof(c ? l.x : 1) == 8 && std::is_same_v<decltype(c ? i.x : 1), int> &&
+                      std::is_same_v<decltype(c ? i.x : 1.5f), float>);
+        CHECK((c ? v.x : 1) == -2.25f && (c ? k.x : 0) == -2.25f && (c ? m._m00 : 0) == 1.5f);
+        CHECK((c ? d.x : 1.0f) == 0.1 && (c ? l.x : 1) == int64_t(5000000000));
+        // the price: an int takes a cast
+        static_assert(!std::is_convertible_v<decltype((v.x)), int> && !std::is_convertible_v<decltype((v.x)), double> &&
+                      std::is_convertible_v<decltype((v.x)), float> && std::is_convertible_v<decltype((i.x)), float>);
+        CHECK(int(v.x) == -2 && static_cast<double>(v.y) == 0.5 && (v.x ? true : false) && int(l.x / 1000000000) == 5);
+        int a[4] = {0, 1, 2, 3};
+        CHECK(a[i.x] == 3);
+#if defined(SHADER_MATH_HAS_HALF)
+        half3 h(1.5h);
+        CHECK((c ? h.x : 1.0h) == 1.5h && static_cast<float>(h.x) == 1.5f && int(h.x) == 1);
+#endif
+    }
+    {
+        using namespace shader_math::glsl;
+        vec3 v(-2.25f);
+        static_assert(std::is_same_v<decltype(c ? v.x : 1), float>);
+        CHECK((c ? v.x : 1) == -2.25f && int(v.x) == -2);
+    }
+}
+
 void test_implicit() {
+    test_component_conditional(true);
     test_normalized_hlsl();
     test_bool_swizzles<shader_math::hlsl::bool2, shader_math::hlsl::bool3, shader_math::hlsl::bool4>();
     test_bool_swizzles<shader_math::glsl::bvec2, shader_math::glsl::bvec3, shader_math::glsl::bvec4>();

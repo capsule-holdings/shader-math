@@ -191,7 +191,7 @@ float3 desaturate(in float3 c, float k) {
     float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
     return lerp(c, luma.xxx, k);
 }
-void bend(inout(float3) p, float t) {
+void bend(inout float3 p, float t) {
     [unroll] for (int i = 0; i < 2; i++) p.x += p.y % t;
 }
 #include <shader_math/syntax_end.hpp>
@@ -201,19 +201,32 @@ void bend(inout(float3) p, float t) {
 | --- | --- |
 | `s.xxx`、HLSL の `s % t`、GLSL の `float(v)` | `float` が、これらを持つクラスになる。関数と演算子は `v.x` と同じように受け取る |
 | `in float3 c` | `in` は無視する |
-| `inout float3 p`、`out float s` | **`inout(float3) p`、`out(float) s` と書く**。参照になる。括弧が無いとコンパイルエラー |
-| `precise`、HLSL の `row_major` `column_major`、GLSL の `highp` `mediump` `lowp`、`precision highp float;` | 無視する |
-| `[unroll]` `[loop]` `[branch]` `[flatten]` | 無視する。`[unroll(4)]` はコンパイルエラー |
+| `inout float3 p`、`out float s` | 参照になる。1 成分は `f(v.x)` と渡せる。スウィズルは `f(ext::ref(v.xyz))` と書く。`inout float a[3]` はコンパイルエラー |
+| シェーダーの構造体の `inout Ray r` | 関数の前に `struct Ray; SHADER_MATH_INOUT_TYPE(Ray);` が要る。無いとコンパイルエラー |
+| `precise`、`uniform`、補間の修飾子、HLSL の `row_major` `column_major` `groupshared` `export` `unorm` `snorm`、GLSL の `highp` `mediump` `lowp`、`precision highp float;`、`layout(...)`、`varying` `attribute` `shared` `invariant` | 無視する |
+| HLSL の `[unroll]` `[loop]` `[branch]` `[flatten]` `[fastopt]` `[forcecase]` `[numthreads(8, 8, 1)]` | 無視する。`[unroll(4)]` はコンパイルエラー |
+| HLSL の `cbuffer C { ... }`、`tbuffer` | メンバーは変数になる。`: register(b0)` はコンパイルエラー |
+| HLSL の `float f = v;`、`float f = m;` | HLSL と同じく最初の成分。スウィズルからは `float(v.xy)` と書く |
+| HLSL の `this.a` | `(*this).a` になる。C++ の `this->a` はコンパイルエラー |
+| GLSL の `bool(v)`、構造体の `a == b` | 最初の成分。構造体はメンバーごとに比べる（15 個まで、配列を含むものは不可） |
+| GLSL の `new`、`delete`、`signed`、`char` などの変数名 | 普通の名前になる（一覧は `glsl_syntax_begin.hpp`）。begin と end の間の C++ のコードでは、これらのキーワードを使えない |
 
 - `syntax.hpp` はほかのヘッダーと同じ場所、どの名前空間にも入らない所で include する。begin と end の間では C++ のヘッダーを include
   しない（C++ の標準ライブラリは `float` の再定義を認めない）
-- `c ? s : 1.0` は書けるが、相手がライブラリの返す `float`（`c ? s : dot(a, b)`）や `1.0f` のときは、C++ では共通の型が
-  決まらない。`c ? s : float(dot(a, b))` と書く。これはシェーダーとしても正しい
-- `int i = s;` と `double d = s;` は `int(s)`、`double(s)` と書く。`vector<float, 3>` と `matrix<float, 3, 3>` は使えない（`float3`、`float3x3` と書く）
+- begin は名前空間スコープに置く。クラスや関数の中には置けない
+- `c ? s : 1.0` と `c ? s : dot(a, b)` は書けるが、相手が half、`uint`、ベクトルのときは、C++ では共通の型が決まらない。
+  `c ? s : float(u)`、`c ? float3(s) : v`、`c ? v.xy : float2(0)` と書く。相手が C++ の `float` のときも同じで、`1.0f`、`v.x * v.y`、HLSL の
+  `floor` `ceil` `round` `trunc` の結果がこれに当たる。`c ? s : float(1.0f)` と書く
+- `int i = s;` と `double d = s;` は `int(s)`、`double(s)` と書く
+- `vector<float, 3>` と `matrix<float, 3, 3>` は `float3`、`float3x3` と同じ型になる。ただし `vector<T, 3>` を引数に取る関数テンプレートでは、
+  `T` が推論されない
+- シェーダー側に `float` 用と `float3` 用のオーバーロードがある関数は、HLSL ではリテラルや `v.x` で呼ぶとあいまいになる。`f(float(2.0))` と書くか、
+  begin の前に `SHADER_MATH_SYNTAX_PLAIN_FLOAT` を定義する。このとき `float` は C++ の型のまま（リテラルで呼べるが、`s.xxx` は使えない）
 - 外側からは、こうした関数に普通の `float` を渡せて、結果も `float` に変換できる
 
 HLSL の `and(a, b)` / `or(a, b)` にはこれらのヘッダーは要らず、プログラム全体に次のコンパイラの指定が要る（gcc / clang）:
-`-fno-operator-names -DSHADER_MATH_NO_OPERATOR_NAMES`。GLSL の `not(b)` もこのとき本物の関数になる。
+`-fno-operator-names -DSHADER_MATH_NO_OPERATOR_NAMES`。GLSL の `not(b)` もこのとき本物の関数になり、
+ベクトルへの `!b` は GLSL と同じくエラーになる。
 
 C++ は `1.0 / 3.0` を double で計算するが、シェーダーは float で計算する。gcc の `-fsingle-precision-constant` を付けると、こうした
 リテラルが `float` になる（clang は無視する）。ライブラリはこの指定でコンパイルできるが、`syntax.hpp` はできない。
@@ -462,6 +475,9 @@ MSVC と Apple Clang は CI ランナーの既定版のみ確認。
   （`bench/compile_time.py` の実測で gcc・clang とも 3.2 倍）。既定で無効なのはこのため
 - GLSL の `not(b)` は、C++ が `!(b)` と読むのでそのまま使える。そのため、GLSL ではエラーになる `bvec` への `!b` もコンパイルできる
 - `v.x` はプロキシ型（可変長引数に直接渡すときは `float(v.x)` にする）
+- float・double・half・64 ビット整数のベクトルの成分は、自分の型にだけ暗黙変換される（half は float と double にも）。
+  `int i = int(v.x)`、`half(v.x)`、`double(v.x)` と書く。`int` へ暗黙変換できると、C++ では `c ? v.x : 1` が `int` になり、
+  値が切り捨てられる
 - 対象は float・double・half（ベクトルと行列）、16 / 32 / 64 ビットの int / uint ベクトル、HLSL の 32 ビット int / uint・bool 行列（1..4 × 1..4 の全形）。
   16 / 64 ビットの整数行列、8 ビットの整数（GLSL の `int8_t`、`u8vec4` など）、GPU 専用機能（テクスチャ・微分・atomic）は対象外
 - 言語互換であってメモリ ABI 互換ではない（`sizeof(float3) == 16`。定数バッファのパッキングとは別物）

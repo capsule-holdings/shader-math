@@ -159,10 +159,23 @@ A three-layer approach: concepts + not declaring the overloads + the equivalent 
 - Duplicate swizzle write `v.xx = ...` → fails the requires clause
 - No implicit conversion between hlsl and glsl matrices
 - Shader syntax that C++ lacks is opt-in and only between two headers (`hlsl_syntax_begin.hpp` … `syntax_end.hpp`), because it
-  takes macros, one of them for `float`. The class behind that word (`detail::shader_float`) converts implicitly to `float`
-  but not to `int` or `double`: C++ gives `c ? s : 1.0` no type when both sides convert to each other. For `float` one of
-  `m[0][1] = s` and `c ? s : dot(a, b)` had to go; the second has a workaround that is valid shader code. `inout` is
-  function-like so that a forgotten pair of parentheses is an error instead of a copy
+  takes macros, one of them for `float`. The class behind that word is `detail::shader_float`. C++ gives `c ? a : b` no type when both
+  sides convert to each other: `1.0` and `v.x` convert to it, and it does not convert to `int` or `double` by itself. It converts to
+  `float`: `m[0][1] = s` needs that and `c ? s : 1.0f` needs its absence. The first was chosen because the second has a workaround
+  that is valid shader code, `c ? s : float(1.0f)`, and because `s` passes to C++ functions this way. What operators, the scalar
+  functions and `dot` / `length` / `distance` give is a `shader_float` again, except HLSL's `floor` `ceil` `round` `trunc`: a C++ float,
+  for `int i = floor(s)`. HLSL's `float f = v` is implicit from a vector or a matrix, which excludes `c ? v : s`. From a swizzle it would
+  make `f(v.xyz)` ambiguous for a function overloaded for `float` and `float3`
+- `c ? v.xy : 0` could work if swizzles converted from scalars. That made every translation unit about 12% slower to parse, so
+  it takes `c ? v.xy : float2(0)`
+- `inout float3 p` becomes `sm_hlsl_inout::float3 p`, a namespace whose names are references. A type that is not in it (a
+  struct without `SHADER_MATH_INOUT_TYPE`) is an error, never a silent copy. The keywords `int`, `bool` and `double` are
+  macros for the same types because a keyword cannot be qualified
+- `v.x` converts implicitly to `float` only (template conversion functions, `CompToScalar`). With a plain `operator float()`,
+  `c ? v.x : 1` was an `int` and `c ? d.x : 1.0f` a `float`, with the value cut and no warning. `int i = v.x` had to go for it.
+  Integer components up to 32 bits keep the plain conversion, which `a[i.x]` and `switch (i.x)` need
+- `v.x` converts to `float&`, so that it binds to an `inout float`. A swizzle does not convert to `vec3&`: it would need a
+  copy that is written back after the call
 - The suffixes `7s` / `7us` are in a namespace of their own: libstdc++ defines the chrono ones as templates too, and `1s`
   would be ambiguous (clang) or an `int16_t` (gcc)
 - Tests verify "does not compile" itself with requires expressions + static_assert

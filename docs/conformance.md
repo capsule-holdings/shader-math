@@ -86,6 +86,9 @@ python3 tests/values/run.py --lang hlsl --dxc <path to dxc> --runner build/dxc_i
 python3 tests/values/run.py --lang hlsl --ref hlsl.txt --cxx clang++ -- -DSHADER_MATH_FORCE_SCALAR
 ```
 
+`--syntax` compiles the C++ side between the opt-in headers for shader syntax. `int r = dot(...)` is left out then, because
+the `float` there is a class that needs `int(s)`. On Apple Clang all others (2,197 HLSL and 1,654 GLSL) agree.
+
 `tests/values/rules.py` holds the tolerances and the inputs that are not compared, each with its reason: the languages
 leave the result undefined (`smoothstep` with `lo >= hi`, bit fields outside the 32 bits), or the reference is wrong
 (lavapipe's 64-bit integer conversions). Everything not listed there must agree to the bit. The run prints how many

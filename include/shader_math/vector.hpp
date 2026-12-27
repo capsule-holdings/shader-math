@@ -316,6 +316,19 @@ concept CvtScalar = vec_size_v<S> < 2 && bvec_size_v<S> < 2 && mat_size_v<S> < 2
 template <class S>
 concept VecToScalar = std::is_same_v<S, float> || std::is_same_v<S, double> || is_int_elem_v<S> ||
                       (is_half_elem_v<S> && !is_soft_half_v<S>);
+// How v.x converts. C++ makes `c ? v.x : 1` an int when v.x converts to int, and
+// the value is cut without a word. So a component of a floating or 64-bit type
+// converts implicitly to its own type only, and explicitly (int(v.x)) to the
+// rest; the other integers convert to every number type.
+template <class T>
+inline constexpr bool comp_converts_v = is_int_elem_v<T> && sizeof(T) <= 4;
+template <class S, class T>
+concept CompToScalar =
+    !comp_converts_v<T> && (std::is_same_v<S, T> || std::is_same_v<S, bool> || (VecToScalar<S> && !is_soft_half_v<T>));
+// ... and implicitly. half to float and double as well: `c ? h.x : 1.0` needs one of
+// them, as the operator ?: of C++ does not know half.
+template <class S, class T>
+concept CompWidens = std::is_same_v<S, T> || (is_half_elem_v<T> && std::is_floating_point_v<S>);
 // Assignment to one component (v.x = s): what the constructors accept, but
 // GLSL has no implicit float or bool -> int conversion (ivec.x = 2.5 fails)
 template <class S, class T, class Lg>
@@ -481,17 +494,23 @@ constexpr bool swz_converts(int from, lane_list<Is...> is, int to, lane_list<Js.
 template <class T, int N, class Lg, int... Js>
 struct SHADER_MATH_MAY_ALIAS nswz {
     static constexpr int K = static_cast<int>(sizeof...(Js));
-    T d[4];
+    T d[N == 1 ? 1 : 4];
 
     nswz() = default;
     nswz(const nswz&) = default;
     nswz& operator=(const nswz&) = delete;
 
     SHADER_MATH_INLINE operator T() const
-        requires(K == 1)
+        requires(K == 1 && comp_converts_v<T>)
     {
         constexpr int j[] = {Js...};
         return d[j[0]];
+    }
+    template <class S>
+        requires(K == 1 && CompToScalar<S, T>)
+    SHADER_MATH_INLINE explicit(!CompWidens<S, T>) operator S() const {
+        constexpr int j[] = {Js...};
+        return elem_cast<S>(d[j[0]]);
     }
     SHADER_MATH_INLINE operator fvec<(K >= 2 ? K : 2), T, Lg>() const
         requires(K >= 2)
@@ -513,7 +532,7 @@ struct SHADER_MATH_MAY_ALIAS nswz {
 // thousands per TU).
 template <int M, class T, int N, class Lg, int... Is>
 struct SHADER_MATH_MAY_ALIAS swz_store {
-    T d[4];
+    T d[N == 1 ? 1 : 4];
 };
 
 #  define SM_NW1(name, i0) ::shader_math::detail::nswz<T, N, Lg, I##i0> name;
@@ -563,17 +582,26 @@ struct SHADER_MATH_MAY_ALIAS swz_store {
       SM_NA3_P3(L2, 2, L0, L1, L2)                                                         \
       SM_NA3_C4(L0, 0, L0, L1, L2) SM_NA3_C4(L1, 1, L0, L1, L2)                            \
       SM_NA3_C4(L2, 2, L0, L1, L2)
+// one component: v.x.xxx
+template <class T, int N, class Lg, int I0>
+struct SHADER_MATH_MAY_ALIAS swz_store<1, T, N, Lg, I0> {
+    union {
+        T d[N == 1 ? 1 : 4];
+        SM_NW1(x, 0) SM_NW2(xx, 0, 0) SM_NW3(xxx, 0, 0, 0) SM_NW4(xxxx, 0, 0, 0, 0)
+        SM_NW1(r, 0) SM_NW2(rr, 0, 0) SM_NW3(rrr, 0, 0, 0) SM_NW4(rrrr, 0, 0, 0, 0)
+    };
+};
 template <class T, int N, class Lg, int I0, int I1>
 struct SHADER_MATH_MAY_ALIAS swz_store<2, T, N, Lg, I0, I1> {
     union {
-        T d[4];
+        T d[N == 1 ? 1 : 4];
         SM_NGEN2(x, y) SM_NGEN2(r, g)
     };
 };
 template <class T, int N, class Lg, int I0, int I1, int I2>
 struct SHADER_MATH_MAY_ALIAS swz_store<3, T, N, Lg, I0, I1, I2> {
     union {
-        T d[4];
+        T d[N == 1 ? 1 : 4];
         SM_NGEN3(x, y, z) SM_NGEN3(r, g, b)
     };
 };
@@ -581,7 +609,7 @@ template <class T, int N, int I0, int I1>
 struct SHADER_MATH_MAY_ALIAS swz_store<2, T, N, glsl::lang_tag, I0, I1> {
     using Lg = glsl::lang_tag;
     union {
-        T d[4];
+        T d[N == 1 ? 1 : 4];
         SM_NGEN2(x, y) SM_NGEN2(r, g) SM_NGEN2(s, t)
     };
 };
@@ -589,7 +617,7 @@ template <class T, int N, int I0, int I1, int I2>
 struct SHADER_MATH_MAY_ALIAS swz_store<3, T, N, glsl::lang_tag, I0, I1, I2> {
     using Lg = glsl::lang_tag;
     union {
-        T d[4];
+        T d[N == 1 ? 1 : 4];
         SM_NGEN3(x, y, z) SM_NGEN3(r, g, b) SM_NGEN3(s, t, p)
     };
 };
@@ -613,6 +641,14 @@ struct SHADER_MATH_MAY_ALIAS swz_store<3, T, N, glsl::lang_tag, I0, I1, I2> {
 #  undef SM_NGEN3
 #endif
 
+// The float of the opt-in syntax headers (syntax.hpp)
+template <class Lg>
+struct shader_float;
+template <class S>
+inline constexpr bool is_shader_float_v = false;
+template <class Lg>
+inline constexpr bool is_shader_float_v<shader_float<Lg>> = true;
+
 // Swizzle proxy. Lives inside fvec's union; d overlays the register storage.
 // T = element type, N = parent vector width, Lg = language tag,
 // Is... = selected component indices.
@@ -628,19 +664,31 @@ struct SHADER_MATH_MAY_ALIAS swz
 #if defined(SHADER_MATH_NESTED_SWIZZLE)
     using swz_store<M, T, N, Lg, Is...>::d;
 #else
-    T d[4];
+    T d[N == 1 ? 1 : 4];
 #endif
 
     // Trivial copy (a proxy passed by value, e.g. float3(v.x, v.y, v.z)) is
     // declared explicitly because the copy assignment below is user-defined.
     swz() = default;
     swz(const swz&) = default;
-
     // ---- reads --------------------------------------------------------
     SHADER_MATH_INLINE operator T() const
-        requires(M == 1)
+        requires(M == 1 && comp_converts_v<T>)
     {
         return d[idx[0]];
+    }
+    // f(v.x) for an inout / out parameter: void f(float& s)
+    // (or shader_float&, which float is between the syntax headers)
+    SHADER_MATH_INLINE operator T&() &
+        requires(M == 1 && writable && comp_converts_v<T>)
+    {
+        return d[idx[0]];
+    }
+    template <class S>
+        requires(M == 1 && writable && !comp_converts_v<T> &&
+                 (std::is_same_v<S, T> || (std::is_same_v<S, shader_float<Lg>> && std::is_same_v<T, float>)))
+    SHADER_MATH_INLINE operator S&() & {
+        return reinterpret_cast<S&>(d[idx[0]]);
     }
     // the software half converts to float itself; a cast of the proxy would
     // need two user-defined conversions
@@ -669,10 +717,11 @@ struct SHADER_MATH_MAY_ALIAS swz
         return r;
     }
 
-    // the first component (float(v.zyx)), as for vectors
+    // the first component (float(v.zyx)), as for vectors; of a single floating
+    // component, the value itself implicitly and int(v.x) explicitly
     template <class S>
-        requires(M >= 2 && VecToScalar<S>)
-    SHADER_MATH_INLINE explicit operator S() const {
+        requires(M >= 2 ? VecToScalar<S> : CompToScalar<S, T>)
+    SHADER_MATH_INLINE explicit(M >= 2 || !CompWidens<S, T>) operator S() const {
         return elem_cast<S>(d[idx[0]]);
     }
 
@@ -1109,6 +1158,17 @@ struct fvec : fvec_store<N, T, Lg> {
 
     SHADER_MATH_INLINE T& operator[](int i) { return comp_[i]; }
     SHADER_MATH_INLINE T operator[](int i) const { return comp_[i]; }
+    // HLSL v[s] with a float s, between the syntax headers
+    template <class S>
+        requires(!is_glsl_v<Lg> && is_shader_float_v<S>)
+    SHADER_MATH_INLINE T& operator[](const S& s) {
+        return comp_[static_cast<int>(s)];
+    }
+    template <class S>
+        requires(!is_glsl_v<Lg> && is_shader_float_v<S>)
+    SHADER_MATH_INLINE T operator[](const S& s) const {
+        return comp_[static_cast<int>(s)];
+    }
 
     // The old name of ext::store(v, p); goes in 0.9
     [[deprecated("use shader_math::ext::store(v, p)")]] SHADER_MATH_INLINE void store(T* p) const {
@@ -3238,6 +3298,10 @@ SHADER_MATH_INLINE fvec<2, scalar_call_t<S...>, Lg> lane_of(const X& x) {
 }
 using lang_tag = hlsl::lang_tag;
 
+// Scalars only, one of them a shader_float
+template <class... As>
+inline constexpr bool shader_scalars_v = (is_shader_float_v<As> || ...) && (CvtScalar<As, float> && ...);
+
 // Plain C++ integers of the element types that convert to a common one in Lg
 template <class Lg, class A, class... S>
 concept PlainInts = is_int_elem_v<A> && (is_int_elem_v<S> && ...) &&
@@ -3265,6 +3329,13 @@ using sign_elem_t = std::conditional_t<is_glsl_v<Lg>, A, std::int32_t>;
     SHADER_MATH_INLINE decltype(auto) name(As&&... as) {                                 \
         return ::shader_math::detail::core::name(static_cast<As&&>(as)...);                   \
     }
+
+// ... for a function that syntax.hpp overloads for scalar calls with a
+// shader_float: As&& would be the better match for a variable
+#define SHADER_MATH_LANG_FORWARD_FN(name) \
+    SHADER_MATH_LANG_FORWARD_FN_IF(name, (::shader_math::detail::FnArgs<lang_tag, As...>))
+#define SHADER_MATH_LANG_FORWARD_FN_IF(name, cond) \
+    SHADER_MATH_LANG_FORWARD_IF(name, (cond && !::shader_math::detail::shader_scalars_v<std::remove_cvref_t<As>...>))
 
 // Scalar overloads of a component-wise function `name` that has vector
 // overloads in the enclosing namespace, which declares lang_tag.

@@ -1,6 +1,6 @@
 // Opt-in: lets HLSL code that C++ has no syntax for compile, by redefining
 // words until syntax_end.hpp is included. Include it right before the shader
-// code (inside a namespace is fine), and no C++ header in between.
+// code (inside a namespace is fine, inside a class or function is not), and no C++ header in between.
 //
 //   #include <shader_math/syntax.hpp>
 //   using namespace shader_math::hlsl;
@@ -10,9 +10,23 @@
 //
 //   float                        a class that also has s.xxx and s % t
 //   in                           nothing
-//   inout(float3) p, out(T) p    float3& p (without the parentheses: an error)
-//   precise row_major column_major        nothing
-//   [unroll] [loop] [branch] [flatten]    an empty attribute (not [unroll(4)])
+//   inout float3 p, out float s  float3& p, float& s
+//   precise row_major column_major uniform groupshared globallycoherent
+//   nointerpolation noperspective centroid unorm snorm export   nothing
+//   [unroll] [loop] [branch] [flatten] [fastopt] [forcecase]
+//   [allow_uav_condition] [numthreads(8, 8, 1)]
+//                                an empty attribute (not [unroll(4)])
+//   cbuffer C { float4 a; }      variables (not with : register(b0)), also tbuffer
+//   this.a                       (*this).a, so this->a does not work
+//   dot, length, distance        what they give is that float, too
+//   vector<float, 3>             float3, and matrix<float, 3, 3> float3x3
+//   int, bool, double            the same types under another name
+//
+// `inout Light l` for a struct of the shader needs its name first, right after
+// begin or after the struct: struct Light; SHADER_MATH_INOUT_TYPE(Light);
+// With SHADER_MATH_SYNTAX_PLAIN_FLOAT defined before the include, float stays
+// the C++ float (no s.xxx), for code that calls overloads F(float) and
+// F(float3) with literals.
 //
 // No #pragma once: it can be used several times in one file.
 #if !defined(SHADER_MATH_SYNTAX)
@@ -32,35 +46,143 @@
 #endif
 
 #pragma push_macro("float")
+#pragma push_macro("float16_t")
+#pragma push_macro("int")
+#pragma push_macro("bool")
+#pragma push_macro("double")
 #pragma push_macro("in")
 #pragma push_macro("out")
 #pragma push_macro("inout")
 #pragma push_macro("precise")
+#pragma push_macro("uniform")
+#pragma push_macro("vector")
+#pragma push_macro("matrix")
+#pragma push_macro("dot")
+#pragma push_macro("length")
+#pragma push_macro("distance")
+#pragma push_macro("SHADER_MATH_INOUT_TYPE")
 #pragma push_macro("row_major")
 #pragma push_macro("column_major")
+#pragma push_macro("nointerpolation")
+#pragma push_macro("noperspective")
+#pragma push_macro("centroid")
+#pragma push_macro("globallycoherent")
+#pragma push_macro("groupshared")
+#pragma push_macro("unsigned")
+#pragma push_macro("cbuffer")
+#pragma push_macro("numthreads")
 #pragma push_macro("unroll")
 #pragma push_macro("loop")
 #pragma push_macro("branch")
 #pragma push_macro("flatten")
+#pragma push_macro("this")
+#pragma push_macro("tbuffer")
+#pragma push_macro("export")
+#pragma push_macro("unorm")
+#pragma push_macro("snorm")
+#pragma push_macro("fastopt")
+#pragma push_macro("forcecase")
+#pragma push_macro("allow_uav_condition")
+#undef float
+#undef float16_t
+#undef int
+#undef bool
+#undef double
 #undef in
 #undef out
 #undef inout
 #undef precise
+#undef uniform
+#undef vector
+#undef matrix
+#undef dot
+#undef length
+#undef distance
+#undef SHADER_MATH_INOUT_TYPE
 #undef row_major
 #undef column_major
+#undef nointerpolation
+#undef noperspective
+#undef centroid
+#undef globallycoherent
+#undef groupshared
+#undef unsigned
+#undef cbuffer
+#undef numthreads
 #undef unroll
 #undef loop
 #undef branch
 #undef flatten
+#undef this
+#undef tbuffer
+#undef export
+#undef unorm
+#undef snorm
+#undef fastopt
+#undef forcecase
+#undef allow_uav_condition
 
-#define float ::shader_math::detail::shader_float<::shader_math::hlsl::lang_tag>
+using ::shader_math::detail::syntax_names::sm_hlsl_float;
+#if defined(SHADER_MATH_HAS_HALF)
+using ::shader_math::detail::syntax_names::sm_hlsl_float16;
+#endif
+using ::shader_math::detail::syntax_names::sm_hlsl_matrix;
+using ::shader_math::detail::syntax_names::sm_hlsl_vector;
+using ::shader_math::detail::syntax_names::sm_plain_float;
+using ::shader_math::detail::syntax_names::sm_bool;
+using ::shader_math::detail::syntax_names::sm_double;
+using ::shader_math::detail::syntax_names::sm_int;
+namespace sm_hlsl_inout {
+using namespace ::shader_math::detail::hlsl_inout;
+}
+namespace sm_hlsl_unsigned = ::shader_math::detail::syntax_names::sm_hlsl_unsigned;
+
+#if defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)
+#  define float sm_plain_float
+#else
+#  define float sm_hlsl_float
+#endif
+#define float16_t sm_hlsl_float16
+#define int sm_int
+#define bool sm_bool
+#define double sm_double
 #define in
-#define out(...) ::shader_math::detail::shader_ref_t<__VA_ARGS__>
-#define inout(...) ::shader_math::detail::shader_ref_t<__VA_ARGS__>
+#define out sm_hlsl_inout::
+#define inout sm_hlsl_inout::
+#define SHADER_MATH_INOUT_TYPE(T)                          \
+    namespace sm_hlsl_inout {                               \
+    using namespace ::shader_math::detail::hlsl_inout;      \
+    using T = T&;                                          \
+    }                                                      \
+    static_assert(true)
+#if !defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)
+#  define vector sm_hlsl_vector
+#  define matrix sm_hlsl_matrix
+#  define dot(...) ::shader_math::detail::shader_result<::shader_math::hlsl::lang_tag>(dot(__VA_ARGS__))
+#  define length(...) ::shader_math::detail::shader_result<::shader_math::hlsl::lang_tag>(length(__VA_ARGS__))
+#  define distance(...) ::shader_math::detail::shader_result<::shader_math::hlsl::lang_tag>(distance(__VA_ARGS__))
+#endif
 #define precise
+#define uniform
 #define row_major
 #define column_major
+#define nointerpolation
+#define noperspective
+#define centroid
+#define globallycoherent
+#define groupshared
+#define unsigned sm_hlsl_unsigned::
+#define cbuffer inline namespace
+#define numthreads(...) []
 #define unroll []
 #define loop []
 #define branch []
 #define flatten []
+#define fastopt []
+#define forcecase []
+#define allow_uav_condition []
+#define tbuffer inline namespace
+#define export
+#define unorm
+#define snorm
+#define this (*this)

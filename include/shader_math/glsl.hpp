@@ -220,12 +220,12 @@ SHADER_MATH_LANG_FORWARD(distance)
 SHADER_MATH_LANG_FORWARD(reflect)
 SHADER_MATH_LANG_FORWARD(refract)
 SHADER_MATH_LANG_FORWARD(faceforward)
-SHADER_MATH_LANG_FORWARD_IF(abs, (!(std::is_unsigned_v<detail::num_elem_t<As>> || ...)))
-SHADER_MATH_LANG_FORWARD(acos)
-SHADER_MATH_LANG_FORWARD(asin)
-SHADER_MATH_LANG_FORWARD(atan)
-SHADER_MATH_LANG_FORWARD(cosh)
-SHADER_MATH_LANG_FORWARD(degrees)
+SHADER_MATH_LANG_FORWARD_FN_IF(abs, (!(std::is_unsigned_v<detail::num_elem_t<As>> || ...)))
+SHADER_MATH_LANG_FORWARD_FN(acos)
+SHADER_MATH_LANG_FORWARD_FN(asin)
+SHADER_MATH_LANG_FORWARD_FN(atan)
+SHADER_MATH_LANG_FORWARD_FN(cosh)
+SHADER_MATH_LANG_FORWARD_FN(degrees)
 SHADER_MATH_LANG_FORWARD(modf)
 // an int / uint first argument converts to the type of the second
 template <class A, int N, class T>
@@ -235,27 +235,27 @@ template <class A, int N, class T>
 SHADER_MATH_INLINE auto modf(const A& a, detail::gvec<N, T>& ip) {
     return detail::core::modf(detail::gvec<N, T>(detail::to_vec(a)), ip);
 }
-SHADER_MATH_LANG_FORWARD(radians)
-SHADER_MATH_LANG_FORWARD(sinh)
-SHADER_MATH_LANG_FORWARD(tanh)
-SHADER_MATH_LANG_FORWARD(ceil)
-SHADER_MATH_LANG_FORWARD_IF(clamp, (detail::FnArgs<lang_tag, As...> && !detail::int16_ambiguous_v<As...>))
-SHADER_MATH_LANG_FORWARD(cos)
-SHADER_MATH_LANG_FORWARD(exp)
-SHADER_MATH_LANG_FORWARD(exp2)
-SHADER_MATH_LANG_FORWARD(floor)
-SHADER_MATH_LANG_FORWARD(log)
-SHADER_MATH_LANG_FORWARD(log2)
-SHADER_MATH_LANG_FORWARD_IF(max, (detail::FnArgs<lang_tag, As...> && !detail::int16_ambiguous_v<As...>))
-SHADER_MATH_LANG_FORWARD_IF(min, (detail::FnArgs<lang_tag, As...> && !detail::int16_ambiguous_v<As...>))
-SHADER_MATH_LANG_FORWARD_IF(pow, (!detail::HalfWithLiteral<std::remove_cvref_t<As>...>))
-SHADER_MATH_LANG_FORWARD_IF(sign, (!(std::is_unsigned_v<detail::num_elem_t<As>> || ...)))
-SHADER_MATH_LANG_FORWARD(sin)
-SHADER_MATH_LANG_FORWARD(smoothstep)
-SHADER_MATH_LANG_FORWARD(sqrt)
-SHADER_MATH_LANG_FORWARD(step)
-SHADER_MATH_LANG_FORWARD(tan)
-SHADER_MATH_LANG_FORWARD(trunc)
+SHADER_MATH_LANG_FORWARD_FN(radians)
+SHADER_MATH_LANG_FORWARD_FN(sinh)
+SHADER_MATH_LANG_FORWARD_FN(tanh)
+SHADER_MATH_LANG_FORWARD_FN(ceil)
+SHADER_MATH_LANG_FORWARD_FN_IF(clamp, (detail::FnArgs<lang_tag, As...> && !detail::int16_ambiguous_v<As...>))
+SHADER_MATH_LANG_FORWARD_FN(cos)
+SHADER_MATH_LANG_FORWARD_FN(exp)
+SHADER_MATH_LANG_FORWARD_FN(exp2)
+SHADER_MATH_LANG_FORWARD_FN(floor)
+SHADER_MATH_LANG_FORWARD_FN(log)
+SHADER_MATH_LANG_FORWARD_FN(log2)
+SHADER_MATH_LANG_FORWARD_FN_IF(max, (detail::FnArgs<lang_tag, As...> && !detail::int16_ambiguous_v<As...>))
+SHADER_MATH_LANG_FORWARD_FN_IF(min, (detail::FnArgs<lang_tag, As...> && !detail::int16_ambiguous_v<As...>))
+SHADER_MATH_LANG_FORWARD_FN_IF(pow, (!detail::HalfWithLiteral<std::remove_cvref_t<As>...>))
+SHADER_MATH_LANG_FORWARD_FN_IF(sign, (!(std::is_unsigned_v<detail::num_elem_t<As>> || ...)))
+SHADER_MATH_LANG_FORWARD_FN(sin)
+SHADER_MATH_LANG_FORWARD_FN(smoothstep)
+SHADER_MATH_LANG_FORWARD_FN(sqrt)
+SHADER_MATH_LANG_FORWARD_FN(step)
+SHADER_MATH_LANG_FORWARD_FN(tan)
+SHADER_MATH_LANG_FORWARD_FN(trunc)
 
 // 32-bit integer vectors convert to float in the functions that have no double
 // overload (sin(ivec3)); in the others the call is ambiguous (sqrt(ivec3))
@@ -1832,11 +1832,14 @@ template <int M, int... Is>
 SHADER_MATH_INLINE auto not_(const detail::bswzn<M, lang_tag, Is...>& a) {
     return not_(detail::to_bvec(a));
 }
+// With SHADER_MATH_NO_OPERATOR_NAMES there is a real not(b) below and no !b.
+#if !defined(SHADER_MATH_NO_OPERATOR_NAMES)
 template <class B>
     requires detail::BoolVecOf<B, lang_tag>
 SHADER_MATH_INLINE auto operator!(const B& b) {
     return not_(b);
 }
+#endif
 
 // ---- matrix functions (GLSL 8.6) ----------------------------------------------
 template <int Cn, int Rn, class T>

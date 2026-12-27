@@ -7,9 +7,22 @@
 
 #include <cstdio>
 
-#include <shader_math/shader_math.hpp>
+#include <shader_math/syntax.hpp>
 
 #include "framework.hpp"
+
+// between the syntax headers as well: components and s.xx have the members
+namespace syntax_code {
+using namespace shader_math::hlsl;
+#include <shader_math/hlsl_syntax_begin.hpp>
+float3 splat(float3 v, float s) { return v.x.xxx + v.y.xxx * s.xx.x; }
+void twice(inout float s) { s *= 2.0; }
+float4 components(float4 v) {
+    twice(v.z);
+    return v;
+}
+#include <shader_math/syntax_end.hpp>
+}  // namespace syntax_code
 
 template <class V2>
 concept can_write_nested = requires(shader_math::hlsl::float4 v, const V2& u) { v.xy.yx = u; };
@@ -69,6 +82,8 @@ int main() {
         CHECK_EQF(float(g.qp.s), 4.0f);
     }
 
+    CHECK(all(syntax_code::splat(float3(1.0f, 2.0f, 3.0f), 4.0f) == float3(9.0f)));
+    CHECK(all(syntax_code::components(v) == float4(1.0f, 2.0f, 6.0f, 4.0f)));
 #if defined(SHADER_MATH_HAS_HALF)
     {
         const half4 hv(half(1.0f), half(2.0f), half(3.0f), half(4.0f));
