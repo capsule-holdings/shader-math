@@ -17,7 +17,7 @@ G_PARAMS = ("float s, float t, vec2 a2, vec2 b2, vec3 a, vec3 b, vec3 c, vec4 a4
 # name ambiguous in C++ (a platform matter, not a language one), so the C++
 # side names glsl::float16_t explicitly
 G_CPP_PARAMS = G_PARAMS.replace("float16_t hs", "shader_math::glsl::float16_t hs")
-G_CPP_PRELUDE = "using shader_math::glsl::float16_t;"
+G_CPP_PRELUDE = "using shader_math::glsl::float16_t; using namespace shader_math::glsl::int16_literals;"
 
 HLSL = []
 GLSL = []
@@ -1475,3 +1475,31 @@ for tag, body in [
         ("comp_mult_half", "mat3 r = matrixCompMult(m, f16mat3(n));"),
         ("mix_bvec_half_float", "vec3 r = mix(h, a, bb);"), ("frexp_uint_i16", "i16vec3 e; vec3 r = frexp(a, e);")]:
     G("combined", f"gen_{tag}", body)
+
+# ---- type names and literal suffixes -----------------------------------------
+for tag, body in [
+        ("dword_vec", "dword3 r = ua; dword2x2 q = (dword2x2)im; r.x = dword1(7u);"), ("dword_ops", "dword3 r = (ua & 3u) + dword3(1, 2, 3);"),
+        ("min16float", "min16float3 r = h * 2.0; min16float q = r.x;"), ("min16float_from_float", "min16float3 r = a;"),
+        ("min16float_to_float", "min16float3 q = h; float3 r = q + a;"), ("min16float_mat", "min16float3x3 q = (min16float3x3)m; min16float3 r = mul(q, h);"),
+        ("min10float", "min10float3 r = saturate((min10float3)a);"), ("min16int", "min16int3 r = sa; r += 2;"),
+        ("min12int", "min12int3 r = (min12int3)sa; min12int q = r.x;"), ("min16uint", "min16uint3 r = sb >> 1;"),
+        ("min16int_to_int", "min16int3 q = sa; int3 r = q + ia;"),
+        ("isnormal", "bool3 r = isnormal(a);"), ("isnormal_scalar", "bool r = isnormal(s);"), ("isnormal_comp", "bool r = isnormal(a.x);"),
+        ("isnormal_swz", "bool2 r = isnormal(a.zx);"), ("isnormal_half", "bool3 r = isnormal(h);"), ("isnormal_int", "bool3 r = isnormal(ia);"),
+        ("isnormal_double", "bool3 r = isnormal(da);"), ("isnormal_bool", "bool3 r = isnormal(bb);"), ("isnormal_mat", "bool3x3 r = isnormal(m);"),
+        ("isnormal_literal", "bool r = isnormal(1.5);"),
+        ("suffix_h", "half r = 1.5h;"), ("suffix_h_vec", "half3 r = h * 0.1h + .5h;"), ("suffix_h_float", "float3 r = a * 2.h;"),
+        ("suffix_h_exp", "half r = 1.25e2h;"), ("suffix_h_max", "half r = max(h.x, 0.0h);"), ("suffix_h_upper", "half r = 1.5H;"),
+        ("suffix_h_int", "half r = 1h;"), ("suffix_h_neg", "half3 r = half3(-1.0h, 0.333h, 65504.0h);")]:
+    H("names", f"name_{tag}", body)
+for tag, body in [
+        ("f32vec", "f32vec3 r = a; f32vec2 q = r.zx;"), ("f32mat", "f32mat3 r = m; f32mat2x3 q = f32mat2x3(1.0);"),
+        ("i32vec", "i32vec3 r = ia; u32vec3 q = u32vec3(r);"), ("scalar32", "int32_t r = ka; uint32_t q = 1u; float32_t t2 = s;"),
+        ("suffix_s", "int16_t r = 7s;"), ("suffix_s_vec", "i16vec3 r = sa * 2s;"), ("suffix_s_hex", "i16vec3 r = i16vec3(0x7Fs, 017s, 0s);"),
+        ("suffix_us", "u16vec3 r = sb & 0xFFus;"), ("suffix_us_big", "uint16_t r = 70000us;"), ("suffix_s_big", "int16_t r = 70000s;"),
+        ("suffix_s_float", "int16_t r = 1.5s;"), ("suffix_s_shift", "i16vec3 r = sa >> 1s;"),
+        ("suffix_s_upper", "int16_t r = 7S;"), ("suffix_us_upper", "uint16_t r = 7US;"),
+        ("suffix_hf", "float16_t r = 1.5hf;"), ("suffix_hf_vec", "f16vec3 r = h * 0.1hf + f16vec3(.5hf);"),
+        ("suffix_hf_upper", "float16_t r = 1.5HF;"), ("suffix_hf_int", "float16_t r = 1hf;"),
+        ("suffix_h", "float16_t r = 1.5h;"), ("suffix_lf", "dvec3 r = da * 0.1lf;"), ("suffix_lf_upper", "double r = 1.5LF;")]:
+    G("names", f"name_{tag}", body)

@@ -25,6 +25,7 @@ import argparse
 import array
 import collections
 import concurrent.futures
+import importlib.util
 import math
 import os
 import random
@@ -42,12 +43,17 @@ import cases  # noqa: E402
 import rules  # noqa: E402
 import value_cases  # noqa: E402
 
+_spec = importlib.util.spec_from_file_location("conformance", os.path.join(ROOT, "tests", "conformance", "run.py"))
+conformance = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(conformance)
+
 # ---- types -------------------------------------------------------------------
 KINDS = ["f", "h", "d", "i", "u", "s", "t", "l", "m", "b"]  # s / t: 16-bit, l / m: 64-bit int / uint
 WORDS = {"d": 2, "l": 2, "m": 2}
 H_ELEM = {"float": "f", "half": "h", "float16_t": "h", "double": "d", "int": "i", "uint": "u", "dword": "u",
           "int16_t": "s", "uint16_t": "t", "int64_t": "l", "uint64_t": "m", "bool": "b", "float32_t": "f",
-          "float64_t": "d", "int32_t": "i", "uint32_t": "u"}
+          "float64_t": "d", "int32_t": "i", "uint32_t": "u", "min16float": "h", "min10float": "h", "min16int": "s", "min12int": "s",
+          "min16uint": "t"}
 G_VEC = {"vec": "f", "f16vec": "h", "f32vec": "f", "f64vec": "d", "dvec": "d", "ivec": "i", "uvec": "u", "i32vec": "i",
          "u32vec": "u", "i16vec": "s", "u16vec": "t", "i64vec": "l", "u64vec": "m", "bvec": "b"}
 G_MAT = {"mat": "f", "f16mat": "h", "dmat": "d", "f32mat": "f", "f64mat": "d"}
@@ -121,15 +127,18 @@ def locals_of(lang, body):
 Case = collections.namedtuple("Case", "cid lang params body locals")
 
 
-def corpus(lang):
+def corpus(args):
+    lang = args.lang
     truth = {}
     with open(os.path.join(ROOT, "tests", "conformance", "expected.tsv")) as f:
         for line in f:
             if not line.startswith("#"):
                 cid, verdict, _ = line.split("\t", 2)
                 truth[cid] = verdict == "ok"
-    with open(os.path.join(ROOT, "tests", "conformance", "known_mismatches.txt")) as f:
-        known = {ln.split("#")[0].strip() for ln in f}
+    # an entry with a condition is left out only with the compilers it is about
+    entries = conformance.load_known(os.path.join(ROOT, "tests", "conformance", "known_mismatches.txt"))
+    met = conformance.conditions_met(args, {c for c in entries.values() if c}) if args.cxx else set()
+    known = {cid for cid, c in entries.items() if c is None or c in met}
     src, text = (cases.HLSL, cases.H_PARAMS) if lang == "hlsl" else (cases.GLSL, cases.G_PARAMS)
     allp = params_of(lang, text)
     for cid, cat, body in src:
@@ -350,7 +359,8 @@ def cpp_text(lang, s):
 def cpp_source(lang, chunk, index):
     fns = "".join("static " + cpp_text(lang, case_function(c, k)) for k, c in enumerate(chunk))
     calls = "".join(call(c, k, "cur") for k, c in enumerate(chunk))
-    return (f'#include "cpp_side.hpp"\nusing namespace {lang};\n{fns}'
+    return (f'#include "cpp_side.hpp"\nusing namespace {lang};\n'
+            f'{"using namespace glsl::int16_literals;" if lang == "glsl" else ""}\n{fns}'
             f"void run_chunk_{index}()\n{{\n{cpp_text(lang, calls)}}}\n")
 
 
@@ -562,7 +572,7 @@ def main():
     args = ap.parse_args(argv)
     args.extra = extra
 
-    todo = [c for c in corpus(args.lang) if c.locals and not (args.only and not re.search(args.only, c.cid))]
+    todo = [c for c in corpus(args) if c.locals and not (args.only and not re.search(args.only, c.cid))]
     todo = [c for c in todo if c.cid not in rules.NOT_RUN]
     with tempfile.TemporaryDirectory() as tmp:
         if args.probe:

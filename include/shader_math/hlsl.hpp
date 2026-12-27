@@ -7,6 +7,7 @@
 
 #include <concepts>
 
+#include "detail/literals.hpp"
 #include "matrix.hpp"
 
 namespace shader_math {
@@ -90,6 +91,26 @@ using uint32_t1 = uint1;
 using uint32_t2 = uint2;
 using uint32_t3 = uint3;
 using uint32_t4 = uint4;
+using dword1 = uint1;
+using dword2 = uint2;
+using dword3 = uint3;
+using dword4 = uint4;
+// Minimum-precision integers: 16 bits, as DXC treats them with -enable-16bit-types
+using min16int = int16_t;
+using min16int1 = int16_t1;
+using min16int2 = int16_t2;
+using min16int3 = int16_t3;
+using min16int4 = int16_t4;
+using min12int = int16_t;
+using min12int1 = int16_t1;
+using min12int2 = int16_t2;
+using min12int3 = int16_t3;
+using min12int4 = int16_t4;
+using min16uint = uint16_t;
+using min16uint1 = uint16_t1;
+using min16uint2 = uint16_t2;
+using min16uint3 = uint16_t3;
+using min16uint4 = uint16_t4;
 
 // Half vectors (HLSL half). Language-level packing: sizeof(half3) == 8
 // (4 x binary16), just as sizeof(float3) == 16 — language compatibility, not
@@ -106,6 +127,36 @@ using float16_t1 = half1;
 using float16_t2 = half2;
 using float16_t3 = half3;
 using float16_t4 = half4;
+// Minimum-precision floats: half, as DXC treats them with -enable-16bit-types
+using min16float = half;
+using min16float1 = half1;
+using min16float2 = half2;
+using min16float3 = half3;
+using min16float4 = half4;
+using min10float = half;
+using min10float1 = half1;
+using min10float2 = half2;
+using min10float3 = half3;
+using min10float4 = half4;
+
+// 1.5h. clang only accepts the suffixes of the standard library (h, not H)
+inline namespace literals {
+SM_LITERALS_BEGIN
+template <char... Cs>
+    requires(detail::literal<Cs...>::is_float)
+SHADER_MATH_INLINE half operator""h() {
+    constexpr double v = detail::literal<Cs...>::read_float();
+    return static_cast<half>(v);
+}
+#if defined(__GNUC__) && !defined(__clang__)
+template <char... Cs>
+    requires(detail::literal<Cs...>::is_float)
+SHADER_MATH_INLINE half operator""H() {
+    return operator""h<Cs...>();
+}
+#endif
+SM_LITERALS_END
+}  // namespace literals
 #endif
 
 using float1x1 = matrix<float, 1, 1>;
@@ -280,6 +331,22 @@ using uint32_t4x1 = uint4x1;
 using uint32_t4x2 = uint4x2;
 using uint32_t4x3 = uint4x3;
 using uint32_t4x4 = uint4x4;
+using dword1x1 = uint1x1;
+using dword1x2 = uint1x2;
+using dword1x3 = uint1x3;
+using dword1x4 = uint1x4;
+using dword2x1 = uint2x1;
+using dword2x2 = uint2x2;
+using dword2x3 = uint2x3;
+using dword2x4 = uint2x4;
+using dword3x1 = uint3x1;
+using dword3x2 = uint3x2;
+using dword3x3 = uint3x3;
+using dword3x4 = uint3x4;
+using dword4x1 = uint4x1;
+using dword4x2 = uint4x2;
+using dword4x3 = uint4x3;
+using dword4x4 = uint4x4;
 #if defined(SHADER_MATH_HAS_HALF)
 using float16_t1x1 = half1x1;
 using float16_t1x2 = half1x2;
@@ -297,6 +364,38 @@ using float16_t4x1 = half4x1;
 using float16_t4x2 = half4x2;
 using float16_t4x3 = half4x3;
 using float16_t4x4 = half4x4;
+using min16float1x1 = half1x1;
+using min16float1x2 = half1x2;
+using min16float1x3 = half1x3;
+using min16float1x4 = half1x4;
+using min16float2x1 = half2x1;
+using min16float2x2 = half2x2;
+using min16float2x3 = half2x3;
+using min16float2x4 = half2x4;
+using min16float3x1 = half3x1;
+using min16float3x2 = half3x2;
+using min16float3x3 = half3x3;
+using min16float3x4 = half3x4;
+using min16float4x1 = half4x1;
+using min16float4x2 = half4x2;
+using min16float4x3 = half4x3;
+using min16float4x4 = half4x4;
+using min10float1x1 = half1x1;
+using min10float1x2 = half1x2;
+using min10float1x3 = half1x3;
+using min10float1x4 = half1x4;
+using min10float2x1 = half2x1;
+using min10float2x2 = half2x2;
+using min10float2x3 = half2x3;
+using min10float2x4 = half2x4;
+using min10float3x1 = half3x1;
+using min10float3x2 = half3x2;
+using min10float3x3 = half3x3;
+using min10float3x4 = half3x4;
+using min10float4x1 = half4x1;
+using min10float4x2 = half4x2;
+using min10float4x3 = half4x3;
+using min10float4x4 = half4x4;
 #endif
 
 }  // namespace hlsl
@@ -1128,7 +1227,7 @@ SHADER_MATH_INLINE auto fma(const As&... as) {
         as...);
 }
 
-// isnan / isinf / isfinite: true or false per component. A finite double that
+// isnan / isinf / isfinite / isnormal: true or false per component. A finite double that
 // float cannot hold is infinite, as DXC converts it first. The parameters
 // name the types because the MSVC UCRT declares unconstrained isnan(_Ty) ...
 // templates, which only a more specialized parameter beats; the scalar form
@@ -1166,9 +1265,11 @@ SHADER_MATH_INLINE auto fma(const As&... as) {
 SM_HLSL_CLASSIFY(isnan, isnan)
 SM_HLSL_CLASSIFY(isinf, isinf)
 SM_HLSL_CLASSIFY(isfinite, isfinite_impl)
+SM_HLSL_CLASSIFY(isnormal, isnormal_impl)
 SM_HLSL_INT_SCALARS(isnan, bool)
 SM_HLSL_INT_SCALARS(isinf, bool)
 SM_HLSL_INT_SCALARS(isfinite, bool)
+SM_HLSL_INT_SCALARS(isnormal, bool)
 #undef SM_HLSL_INT_SCALARS
 #undef SM_HLSL_INT_SCALAR
 #undef SM_HLSL_CLASSIFY
@@ -1748,6 +1849,29 @@ SHADER_MATH_INLINE auto determinant(const A& a) {
 #undef SM_HLSL_FN1
 #undef SM_HLSL_FN2
 #undef SM_HLSL_FN3
+
+// and(a, b) and or(a, b), which are operators in C++. With -fno-operator-names (gcc, clang)
+// they are ordinary names; the preprocessor cannot see that flag, so it takes
+// the macro as well.
+#if defined(SHADER_MATH_NO_OPERATOR_NAMES)
+#define SM_HLSL_LOGIC(name, fn)                                                                    \
+    template <class A, class B>                                                                    \
+        requires(detail::HlslArg<A> && detail::HlslArg<B> && detail::hop_shape<A, B>() != 0)       \
+    SHADER_MATH_INLINE auto name(const A& a, const B& b) {                                         \
+        using E = detail::hop_elem_t<A, B>;                                                        \
+        return detail::hmap<E, detail::hop_shape<A, B>()>(                                         \
+            [](const auto& x, const auto& y) {                                                     \
+                const auto zero = detail::vops<E>::zero();                                         \
+                return detail::bvec<std::remove_cvref_t<decltype(x)>::size_v, glsl::lang_tag>(     \
+                    detail::vops<float>::fn(detail::vops<E>::cmp_ne(x.q_, zero),                   \
+                                            detail::vops<E>::cmp_ne(y.q_, zero)));                 \
+            },                                                                                     \
+            a, b);                                                                                 \
+    }
+SM_HLSL_LOGIC(and, m_and)
+SM_HLSL_LOGIC(or, m_or)
+#undef SM_HLSL_LOGIC
+#endif
 
 }  // namespace hlsl
 

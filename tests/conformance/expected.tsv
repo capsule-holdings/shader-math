@@ -1005,6 +1005,35 @@ h_gen_cross_scalar	ok
 h_gen_mat_plus_vec	err	cannot convert from 'float3' to 'float3x3'
 h_gen_pack_float	ok	
 h_gen_pack_vec3	err	no matching function for call to 'pack_u8'
+h_name_dword_vec	ok	
+h_name_dword_ops	ok	
+h_name_min16float	ok	
+h_name_min16float_from_float	ok	
+h_name_min16float_to_float	ok	
+h_name_min16float_mat	ok	
+h_name_min10float	ok	
+h_name_min16int	ok	
+h_name_min12int	ok	
+h_name_min16uint	ok	
+h_name_min16int_to_int	ok	
+h_name_isnormal	ok	
+h_name_isnormal_scalar	ok	
+h_name_isnormal_comp	ok	
+h_name_isnormal_swz	ok	
+h_name_isnormal_half	ok	
+h_name_isnormal_int	ok	
+h_name_isnormal_double	ok	
+h_name_isnormal_bool	ok	
+h_name_isnormal_mat	ok	
+h_name_isnormal_literal	ok	
+h_name_suffix_h	ok	
+h_name_suffix_h_vec	ok	
+h_name_suffix_h_float	ok	
+h_name_suffix_h_exp	ok	
+h_name_suffix_h_max	ok	
+h_name_suffix_h_upper	ok	
+h_name_suffix_h_int	err	invalid suffix 'h' on integer constant
+h_name_suffix_h_neg	ok	
 g_ctor_scalars	ok	
 g_ctor_int_args	ok	
 g_ctor_vec_scalar	ok	
@@ -1802,3 +1831,24 @@ g_gen_abs_uint	err	g_gen_abs_uint.comp:4: 'abs' : ambiguous best function under 
 g_gen_comp_mult_half	err	g_gen_comp_mult_half.comp:4: 'matrixCompMult' : ambiguous best function under implicit type conversion
 g_gen_mix_bvec_half_float	err	g_gen_mix_bvec_half_float.comp:4: 'mix' : ambiguous best function under implicit type conversion
 g_gen_frexp_uint_i16	err	g_gen_frexp_uint_i16.comp:4: 'frexp' : no matching overloaded function found
+g_name_f32vec	ok	
+g_name_f32mat	ok	
+g_name_i32vec	ok	
+g_name_scalar32	ok	
+g_name_suffix_s	ok	
+g_name_suffix_s_vec	ok	
+g_name_suffix_s_hex	ok	
+g_name_suffix_us	ok	
+g_name_suffix_us_big	err	g_name_suffix_us_big.comp:4: '' : numeric literal too big
+g_name_suffix_s_big	err	g_name_suffix_s_big.comp:4: '' : numeric literal too big
+g_name_suffix_s_float	err	g_name_suffix_s_float.comp:4: '=' : cannot convert from ' const float' to ' temp int16_t'
+g_name_suffix_s_shift	ok	
+g_name_suffix_s_upper	ok	
+g_name_suffix_us_upper	ok	
+g_name_suffix_hf	ok	
+g_name_suffix_hf_vec	ok	
+g_name_suffix_hf_upper	ok	
+g_name_suffix_hf_int	err	g_name_suffix_hf_int.comp:4: '' : float literal needs a decimal point or exponent
+g_name_suffix_h	err	g_name_suffix_h.comp:4: '=' : cannot convert from ' const float' to ' temp float16_t'
+g_name_suffix_lf	ok	
+g_name_suffix_lf_upper	ok	

@@ -41,6 +41,10 @@ For this, each namespace has `hlsl::lang_tag` / `glsl::lang_tag`, which represen
 - Double vectors and matrices: `hlsl::double1/2/3/4`, `hlsl::double1x1`–`double4x4`, `glsl::dvec2/3/4` (`f64vec2/3/4`), `glsl::dmat2`–`dmat4x4` (`f64mat2`–`f64mat4x4`), and `glsl::float64_t` (distinct per language, explicit conversion across languages).
   HLSL converts between `double`, `float` and integers implicitly either way, rejects `%` / `%=` on doubles, keeps native double precision for arithmetic, comparisons, `abs` `sign` `min` `max` `clamp` `saturate` `rcp` `mad` `dot` `select` `mul` `transpose` `ext::inverse`, `fma` (double-only, exact single rounding), and `asdouble(lo, hi)` / 3-arg `asuint(d, lo, hi)`, and lowers other math/transcendental intrinsics and `determinant` through `float` (matching DXC).
   GLSL widens implicitly from `float` and all integer widths (16 / 32 / 64 bits) to `double` (`dmat3 = mat3`, mixed `dvec`/`vec` and `dmat`/`mat` operations), keeps narrowing explicit, rejects transcendentals (`sin`, `exp`, `pow`, …) on `double` vectors (a plain C++ `double`, as in `glsl::pow(1.0 - v.x, 5.0)`, counts as a literal and computes in float), keeps native double precision for `floor` `ceil` `trunc` `round` `roundEven` `fract` `mod` `mix` `step` `smoothstep` `sqrt` `inversesqrt` `fma` `modf` `frexp` `ldexp` `determinant` `inverse` and geometry, and provides `packDouble2x32` / `unpackDouble2x32` and `doubleBitsToInt64` / `doubleBitsToUint64` / `int64BitsToDouble` / `uint64BitsToDouble`
+- Other names of the same types: HLSL `dword3`, `min16float3`, `min10float3` (half), `min16int3`, `min12int3`, `min16uint3` (16-bit
+  integers, as DXC treats them with `-enable-16bit-types`), and GLSL `f32vec3`, `f32mat3`, `i32vec3`, `u32vec3`, each with its scalar and other sizes
+- Literal suffixes: HLSL `1.5h` (half), GLSL `7s` / `7us` (16-bit integers). These are the ones clang accepts; with gcc,
+  `1.5H`, and GLSL `7S`, `7US`, `1.5hf`, `1.5lf` work too. `7s` and `7us` need `using namespace shader_math::glsl::int16_literals;`, because `<chrono>` has the same suffixes
 - One-component vectors (HLSL only): `float1`, `double1`, `half1`, `int1`, `uint1`, `bool1` and the 16- / 64-bit ones (`vector<T, 1>`). They
   are scalars spelled as vectors: they convert to and from their element type implicitly and take part in every operation as a
   scalar (`float1 + float3` is a `float3`), with `.x` / `.r`, `.xx` to `.xxxx` and `[0]`. A scalar result stays a scalar
@@ -176,6 +180,48 @@ shader_math::store(m, ptr);                // matrices in constructor order (row
 - `std::hash` / `std::equal_to` treat -0 and +0 as the same key, and NaN keys never match (the same as float keys)
 - `std::tuple_size` and the like are specializations in std, so always include this header in translation units that use structured bindings or `std::hash`
 
+## Shader syntax (opt-in)
+
+Some of HLSL and GLSL cannot be written in plain C++. `hlsl_syntax_begin.hpp` / `glsl_syntax_begin.hpp` redefine a few words with
+macros so that it can, and `syntax_end.hpp` puts them back. Nothing changes for code that does not include them.
+
+```cpp
+#include <shader_math/syntax.hpp>
+using namespace shader_math::hlsl;
+
+#include <shader_math/hlsl_syntax_begin.hpp>
+float3 desaturate(in float3 c, float k) {
+    float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
+    return lerp(c, luma.xxx, k);
+}
+void bend(inout(float3) p, float t) {
+    [unroll] for (int i = 0; i < 2; i++) p.x += p.y % t;
+}
+#include <shader_math/syntax_end.hpp>
+```
+
+| Shader code | Between the headers |
+| --- | --- |
+| `s.xxx`, HLSL `s % t`, GLSL `float(v)` | `float` is a class that has them. Functions and operators take it as they take `v.x` |
+| `in float3 c` | `in` is nothing |
+| `inout float3 p`, `out float s` | **Write `inout(float3) p`, `out(float) s`**: a reference. Without the parentheses it does not compile |
+| `precise`, HLSL `row_major` `column_major`, GLSL `highp` `mediump` `lowp`, `precision highp float;` | Ignored |
+| `[unroll]` `[loop]` `[branch]` `[flatten]` | Ignored. `[unroll(4)]` does not compile |
+
+- Include `syntax.hpp` with the other headers, outside every namespace, and no C++ header between begin and end (the C++ standard
+  library does not allow a redefined `float`)
+- `c ? s : 1.0` works, but next to a `float` that comes from the library (`c ? s : dot(a, b)`) or a `1.0f`, C++ finds no common
+  type: write `c ? s : float(dot(a, b))`, which is also valid shader code
+- `int i = s;` and `double d = s;` need `int(s)` and `double(s)`; `vector<float, 3>` and `matrix<float, 3, 3>` do not work (write `float3`, `float3x3`)
+- Outside, such a function takes `float` arguments as usual, and its result converts to `float`
+
+HLSL `and(a, b)` / `or(a, b)` do not need these headers but two compiler options for the whole program (gcc / clang):
+`-fno-operator-names -DSHADER_MATH_NO_OPERATOR_NAMES`. GLSL `not(b)` is a real function then.
+
+C++ computes `1.0 / 3.0` in double, where a shader computes in float. gcc's `-fsingle-precision-constant` makes such literals `float`
+(clang ignores it). The library compiles with it, but `syntax.hpp` does not,
+and `half3 * 2.0` becomes a `float3`: an unsuffixed literal adapts to half only while C++ takes it for a `double`.
+
 ## SIMD
 
 - NEON (AArch64) and SSE2 (x86-64) are first-class. Other architectures (RISC-V, etc.) build by falling back to a scalar 4-wide implementation with the same API
@@ -225,7 +271,7 @@ and the other arguments are converted by the same rules as above (when a plain `
 the result stays `float`; all-double calls like `max(1.0, 2.0)` resolve to `double`). Internally it runs the vector version
 on one lane, so rounding and edge-case handling are the same as for vectors. `dot` / `length` / `distance`,
 `modf` / `frexp` / `sincos` (the output arguments are scalars too), `select(bool, a, b)` and `mix(x, y, bool)` can also be used on scalars.
-`isnan` / `isinf` / `isfinite` and the geometric functions `normalize` / `reflect` / `refract` / `faceforward` can also be used on scalars.
+`isnan` / `isinf` / `isfinite` / `isnormal` and the geometric functions `normalize` / `reflect` / `refract` / `faceforward` can also be used on scalars.
 HLSL's `all` / `any` also take numeric vectors, matrices and scalars (they test for nonzero; NaN is nonzero). `select` can
 choose between vectors with a scalar condition (`select(c, v, w)`). GLSL's `all` / `any` take bool vectors only.
 Scalar `round` is the one exception: libc++ / MSVC declare a global `::round(float)` (which rounds .5 away from zero), so
@@ -236,7 +282,7 @@ genType = scalar / vector, so `abs(mat3)` under `glsl` is a compile error). The 
 `abs` `sign` `floor` `ceil` `trunc` `round` `frac` `saturate` `sqrt` `rsqrt` `rcp` `exp` `exp2`
 `log` `log2` `sin` `cos` `tan` `asin` `acos` `atan` `sinh` `cosh` `tanh` `radians` `degrees`,
 `min` `max` `pow` `fmod` (matrix / scalar), `atan2`, `step` (`step(scalar, matrix)` is also allowed),
-`lerp` (`t` is a matrix / scalar), `clamp`, `smoothstep`, `mad`, and `isnan` `isinf` `isfinite`
+`lerp` (`t` is a matrix / scalar), `clamp`, `smoothstep`, `mad`, and `isnan` `isinf` `isfinite` `isnormal`
 (which return `boolRxC`). Matrices of different shapes are cut to the part they share; the operators need one shape to contain the other
 (`float2x3 + float3x2` is an error, as in HLSL).
 
@@ -245,7 +291,7 @@ genType = scalar / vector, so `abs(mat3)` under `glsl` is a compile error). The 
   `sinh` `cosh` `tanh` `radians` `degrees` `modf` `isnan` `isinf`
 - Geometry (both languages): `distance` `reflect` `refract` `faceforward` (like `dot` `cross` `length`
   `normalize`, they return a scalar / vector)
-- HLSL only: `lerp` `frac` `rcp` `rsqrt` `saturate` `atan2` `fmod` `mad` `isfinite` `sincos`
+- HLSL only: `lerp` `frac` `rcp` `rsqrt` `saturate` `atan2` `fmod` `mad` `isfinite` `isnormal` `sincos`
   `msad4` `AddUint64` `D3DCOLORtoUBYTE4`, the packed-byte functions `pack_u8` `pack_s8` `pack_clamp_u8` `pack_clamp_s8`
   `unpack_u8u32` `unpack_s8s32` `unpack_u8u16` `unpack_s8s16` `dot4add_u8packed` `dot4add_i8packed`, `dot2add`,
   `log10` `ldexp` (float exponent) `frexp` (returns the exponent as float) `select` (HLSL 2021) `dst` `lit`
@@ -254,7 +300,7 @@ genType = scalar / vector, so `abs(mat3)` under `glsl` is a compile error). The 
   `mix(x, y, bvec)` (y in the components where the selector is true), `frexp` / `ldexp` (the exponent is an int vector) (GLSL has no
   `saturate` / `rcp`, so they are not defined. The same holds in the other direction: names that do not exist in the language are compile errors)
 - Not covered: HLSL 2021's
-  `and()` / `or()` (they cannot be defined because they have the same names as the C++ alternative tokens `and` / `or`. As in HLSL 2021,
+  `and()` / `or()` (they have the same names as the C++ alternative tokens `and` / `or`, so they need compiler options: see "Shader syntax". As in HLSL 2021,
   `&&` / `||` on bool vectors are not available either)
 
 Semantic notes:
@@ -276,7 +322,7 @@ Semantic notes:
   (neither language guarantees fusion unless `precise` is specified)
 - `refract` returns the zero vector on total internal reflection (k < 0). `reflect` / `refract` assume the normal is normalized
 - `modf(x, ip)` returns the fractional part, with the same sign as x, and stores the integer part in `ip`. For ±inf the fractional part is ±0
-- `isnan` / `isinf` / `isfinite` return `bool2/3/4` (under `-ffast-math`, NaN checks may be optimized away)
+- `isnan` / `isinf` / `isfinite` / `isnormal` return `bool2/3/4` (under `-ffast-math`, NaN checks may be optimized away)
 - When using `<windows.h>` on Windows, `NOMINMAX` is required (it collides with the `min` / `max` macros)
 
 ## Migrating from 0.7
@@ -312,7 +358,7 @@ GLSL:
 
 New names can collide with your own declarations under `using namespace hlsl` / `using namespace glsl`: the double types
 (`double3`, `dvec3`, `dmat3`, …), `int2x2`–`uint4x4` (HLSL), `float1`, `int1`, `float1x3`, … (HLSL), `int16_t2`–`uint64_t4` (HLSL),
-`i16vec2`–`u64vec4` (GLSL), `f32tof16` / `f16tof32` (HLSL), and `packHalf2x16`, `packUnorm4x8`, … (GLSL).
+`i16vec2`–`u64vec4` (GLSL), `f32tof16` / `f16tof32`, `dword3`, `min16float3`, `isnormal`, … (HLSL), `f32vec3`, `i32vec3`, … (GLSL), and `packHalf2x16`, `packUnorm4x8`, … (GLSL).
 
 ## Migrating from 0.6
 

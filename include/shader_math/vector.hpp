@@ -2990,7 +2990,7 @@ SHADER_MATH_INLINE bool any(const bvec<N, Lg>& b) {
     return ops::any_n(b.m_, N);
 }
 
-// isnan / isinf (both languages), hlsl::isfinite.
+// isnan / isinf (both languages), hlsl::isfinite / isnormal.
 // The parameters name fvec / swz explicitly instead of a generic VecLike: the
 // MSVC UCRT declares unconstrained global templates isnan(_Ty) / isinf(_Ty) /
 // isfinite(_Ty), and only a more specialized parameter wins overload
@@ -3013,6 +3013,17 @@ SHADER_MATH_INLINE bvec<N, Lg> isfinite_impl(const fvec<N, T, Lg>& v) {
     using LimT = std::conditional_t<std::is_same_v<T, double>, double, float>;
     const auto inf = vops<T>::splat(static_cast<T>(std::numeric_limits<LimT>::infinity()));
     return bvec<N, Lg>(vops<T>::cmp_lt(vops<T>::abs(v.q_), inf));
+}
+// not zero, subnormal, infinite or NaN
+template <int N, class T, class Lg>
+    requires(N >= 2 && !is_int_elem_v<T>)
+SHADER_MATH_INLINE bvec<N, Lg> isnormal_impl(const fvec<N, T, Lg>& v) {
+    using LimT = std::conditional_t<std::is_same_v<T, double>, double, float>;
+    const auto inf = vops<T>::splat(static_cast<T>(std::numeric_limits<LimT>::infinity()));
+    const auto min = vops<T>::splat(
+        static_cast<T>(sizeof(T) == 2 ? LimT(0x1p-14) : std::numeric_limits<LimT>::min()));
+    const auto a = vops<T>::abs(v.q_);
+    return bvec<N, Lg>(vops<float>::m_and(vops<T>::cmp_ge(a, min), vops<T>::cmp_lt(a, inf)));
 }
 template <class T, int N, class Lg, int... Is>
     requires(sizeof...(Is) >= 2 && !is_int_elem_v<T>)

@@ -17,6 +17,7 @@ void test_half();
 void test_double();
 void test_implicit();
 void test_combined();
+void test_syntax();
 void test_funcs();
 void test_pad_lanes();
 void test_random();
@@ -56,6 +57,7 @@ int main() {
     test_double();
     test_implicit();
     test_combined();
+    test_syntax();
     test_funcs();
     test_pad_lanes();
     test_random();
