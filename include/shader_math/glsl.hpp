@@ -1025,6 +1025,15 @@ constexpr auto gfn_elem() {
     else
         return gfn_type<void>{};
 }
+// the type frexp and ldexp convert a 16- or 64-bit integer to (float for the
+// former where the compiler has no half type)
+#if defined(SHADER_MATH_HAS_HALF)
+template <class T>
+using gint_float_t = std::conditional_t<sizeof(T) == 8, double, half_t>;
+#else
+template <class T>
+using gint_float_t = std::conditional_t<sizeof(T) == 8, double, float>;
+#endif
 template <gfn Kind, class... As>
 using gfn_elem_t = typename decltype(gfn_elem<Kind, As...>())::type;
 // the scalar calls the overloads for one element type take
@@ -1167,7 +1176,7 @@ SHADER_MATH_INLINE auto frexp(const A& a, O&& e) {
         return m;
     } else {
         const auto m = ::shader_math::glsl::frexp(
-            detail::gconv<std::conditional_t<sizeof(T) == 8, double, detail::half_t>>(a), ex);
+            detail::gconv<detail::gint_float_t<T>>(a), ex);
         e = detail::gvec<n, E>(ex);
         return m;
     }
@@ -1190,7 +1199,7 @@ template <class A, class B, class T = detail::num_elem_t<A>, class E = detail::n
               (sizeof(T) == 2 && std::is_same_v<E, int16_t>)))
 SHADER_MATH_INLINE auto ldexp(const A& a, const B& b) {
     return ::shader_math::glsl::ldexp(
-        detail::gconv<std::conditional_t<sizeof(T) == 8, double, detail::half_t>>(a), b);
+        detail::gconv<detail::gint_float_t<T>>(a), b);
 }
 
 // abs and sign keep signed integers; an unsigned one converts to int from 16

@@ -198,7 +198,10 @@ using uint4x4 = matrix<uint, 4, 4>;
 // the language then runs on registers of that one type.
 namespace detail {
 
-enum class hkind { none, scalar, vec, mat };
+// (ints: comparing enums makes MSVC try the operators below on them)
+struct hkind {
+    static constexpr int none = 0, scalar = 1, vec = 2, mat = 3;
+};
 
 // The element type of a scalar: bool, half, float, double or an integer of
 // 16, 32 or 64 bits; void for anything else
@@ -224,7 +227,7 @@ template <class A>
 struct harg_traits {
     using value = typename scalar_value<A>::type;
     using elem = hlsl_num_t<value>;
-    static constexpr hkind kind =
+    static constexpr int kind =
         std::is_void_v<elem> || std::is_same_v<typename scalar_lang<A>::type, glsl::lang_tag>
             ? hkind::none
             : hkind::scalar;
@@ -237,7 +240,7 @@ template <class A>
     requires(vec_size_v<A> >= 1)
 struct harg_traits<A> {
     using elem = vec_elem_t<A>;
-    static constexpr hkind kind =
+    static constexpr int kind =
         std::is_same_v<vec_lang_t<A>, hlsl::lang_tag> ? hkind::vec : hkind::none;
     static constexpr int rows = 1, cols = vec_size_v<A>;
     static constexpr bool literal = false;
@@ -246,7 +249,7 @@ template <class A>
     requires(bvec_size_v<A> >= 2)
 struct harg_traits<A> {
     using elem = bool;
-    static constexpr hkind kind =
+    static constexpr int kind =
         std::is_same_v<bvec_lang_t<A>, hlsl::lang_tag> ? hkind::vec : hkind::none;
     static constexpr int rows = 1, cols = bvec_size_v<A>;
     static constexpr bool literal = false;
@@ -254,7 +257,7 @@ struct harg_traits<A> {
 struct hbool_component {
     using value = bool;
     using elem = bool;
-    static constexpr hkind kind = hkind::scalar;
+    static constexpr int kind = hkind::scalar;
     static constexpr int rows = 1, cols = 1;
     static constexpr bool literal = false;
 };
@@ -265,7 +268,7 @@ struct harg_traits<bref<hlsl::lang_tag>> : hbool_component {};
 template <class T, int R, int C>
 struct harg_traits<hlsl::matrix<T, R, C>> {
     using elem = T;
-    static constexpr hkind kind = hkind::mat;
+    static constexpr int kind = hkind::mat;
     static constexpr int rows = R, cols = C;
     static constexpr bool literal = false;
 };
@@ -292,10 +295,24 @@ inline constexpr bool hplain_v =
 constexpr int hshape_vec(int n) { return 200 + n; }
 constexpr int hshape_mat(int r, int c) { return 300 + r * 10 + c; }
 inline constexpr int hshape_scalar = 100;
+// The kind, rows and columns of an argument as values. The functions below take
+// them as parameters: conditions on template arguments warn in MSVC (C4127)
+struct hdim {
+    int kind, rows, cols;
+};
 template <class A>
-inline constexpr int hshape_v = harg<A>::kind == hkind::scalar ? hshape_scalar
-                                : harg<A>::kind == hkind::vec  ? hshape_vec(harg<A>::cols)
-                                                               : hshape_mat(harg<A>::rows, harg<A>::cols);
+inline constexpr hdim hdim_v{harg<A>::kind, harg<A>::rows, harg<A>::cols};
+template <class... As>
+constexpr bool hall_args(const As&... a) {
+    return ((a.kind != hkind::none) && ...);
+}
+constexpr int hshape_of(const hdim& d) {
+    return d.kind == hkind::scalar ? hshape_scalar
+           : d.kind == hkind::vec  ? hshape_vec(d.cols)
+                                   : hshape_mat(d.rows, d.cols);
+}
+template <class A>
+inline constexpr int hshape_v = hshape_of(hdim_v<A>);
 template <int S>
 inline constexpr int hrows_v = S / 100 == 3 ? S / 10 % 10 : 1;
 template <int S>
@@ -303,46 +320,51 @@ inline constexpr int hcols_v = S / 100 == 1 ? 1 : S % 10;
 
 // The shape of a function call: the smallest width of its vectors, or rows
 // and columns of its matrices; vectors and matrices do not mix
-template <class... As>
-constexpr int hfn_shape() {
+template <class... Ds>
+constexpr int hfn_shape_of(const Ds&... ds) {
     int width = 9, rows = 9, cols = 9;
     bool vec = false, mat = false;
-    auto put = [&](hkind k, int r, int c) {
-        if (k == hkind::vec) {
+    auto put = [&](const hdim& d) {
+        if (d.kind == hkind::vec) {
             vec = true;
-            width = c < width ? c : width;
-        } else if (k == hkind::mat) {
+            width = d.cols < width ? d.cols : width;
+        } else if (d.kind == hkind::mat) {
             mat = true;
-            rows = r < rows ? r : rows;
-            cols = c < cols ? c : cols;
+            rows = d.rows < rows ? d.rows : rows;
+            cols = d.cols < cols ? d.cols : cols;
         }
     };
-    if (!(HlslArg<As> && ...)) return 0;
-    (put(harg<As>::kind, harg<As>::rows, harg<As>::cols), ...);
+    if (!hall_args(ds...)) return 0;
+    (put(ds), ...);
     if (vec && mat) return 0;
     return vec ? hshape_vec(width) : mat ? hshape_mat(rows, cols) : hshape_scalar;
+}
+template <class... As>
+constexpr int hfn_shape() {
+    return hfn_shape_of(hdim_v<As>...);
 }
 // The shape of a binary operator: one component spreads; of two vectors the
 // shorter, of two matrices the one the other contains; a vector next to a
 // matrix of one row or column (or a float4 next to a 2x2) the shorter, the
 // left one when they are as long
+constexpr int hop_shape_of(const hdim& x, const hdim& y) {
+    if (!hall_args(x, y)) return 0;
+    const int a = hshape_of(x), b = hshape_of(y);
+    const int n = x.rows * x.cols, m = y.rows * y.cols;
+    if (m == 1) return a;
+    if (n == 1) return b;
+    if (x.kind == y.kind) {
+        if (x.rows <= y.rows && x.cols <= y.cols) return a;
+        return x.rows >= y.rows && x.cols >= y.cols ? b : 0;
+    }
+    if (n == m) return a;
+    const hdim& mat = x.kind == hkind::mat ? x : y;
+    if (mat.rows != 1 && mat.cols != 1) return 0;
+    return n < m ? a : b;
+}
 template <class A, class B>
 constexpr int hop_shape() {
-    using X = harg<A>;
-    using Y = harg<B>;
-    if (!HlslArg<A> || !HlslArg<B>) return 0;
-    const int a = hshape_v<A>, b = hshape_v<B>;
-    if (hsingle_v<B>) return a;
-    if (hsingle_v<A>) return b;
-    if (X::kind == Y::kind) {
-        if (X::rows <= Y::rows && X::cols <= Y::cols) return a;
-        return X::rows >= Y::rows && X::cols >= Y::cols ? b : 0;
-    }
-    const int n = X::rows * X::cols, m = Y::rows * Y::cols;
-    if (n == m) return a;
-    const bool line = X::kind == hkind::mat ? X::rows == 1 || X::cols == 1
-                                            : Y::rows == 1 || Y::cols == 1;
-    return !line ? 0 : n < m ? a : b;
+    return hop_shape_of(hdim_v<A>, hdim_v<B>);
 }
 // Whether a value of shape b converts to shape a
 constexpr bool hassignable(int a, int b) {
@@ -1178,20 +1200,26 @@ namespace detail {
 // select(c, a, b): the smallest rows and columns of the three, a vector being
 // one row; b decides whether that is a vector or a matrix, a scalar b by the
 // rows. A vector condition takes no matrix for a, a matrix one no vector.
+constexpr int hselect_shape_of(const hdim& x, const hdim& y, const hdim& z) {
+    if (!hall_args(x, y, z)) return 0;
+    const bool one = z.kind == hkind::scalar;
+    if (x.kind != hkind::scalar && y.kind != hkind::scalar && x.kind != y.kind) return 0;
+    int r = 9, c = 9;
+    auto put = [&](const hdim& d) {
+        if (d.kind == hkind::scalar) return;
+        r = d.rows < r ? d.rows : r;
+        c = d.cols < c ? d.cols : c;
+    };
+    put(x);
+    put(y);
+    put(z);
+    if (r == 9 || (one && r == 1 && c == 1)) return hshape_scalar;
+    if (z.kind == hkind::vec || (one && r == 1)) return hshape_vec(c);
+    return hshape_mat(r, c);
+}
 template <class M, class A, class B>
 constexpr int hselect_shape() {
-    using X = harg<M>;
-    using Y = harg<A>;
-    using Z = harg<B>;
-    if (!HlslArg<M> || !HlslArg<A> || !HlslArg<B>) return 0;
-    if (X::kind != hkind::scalar && Y::kind != hkind::scalar && X::kind != Y::kind) return 0;
-    int r = 9, c = 9;
-    if (X::kind != hkind::scalar) r = X::rows, c = X::cols;
-    if (Y::kind != hkind::scalar) r = Y::rows < r ? Y::rows : r, c = Y::cols < c ? Y::cols : c;
-    if (Z::kind != hkind::scalar) r = Z::rows < r ? Z::rows : r, c = Z::cols < c ? Z::cols : c;
-    if (r == 9 || (Z::kind == hkind::scalar && r == 1 && c == 1)) return hshape_scalar;
-    if (Z::kind == hkind::vec || (Z::kind == hkind::scalar && r == 1)) return hshape_vec(c);
-    return hshape_mat(r, c);
+    return hselect_shape_of(hdim_v<M>, hdim_v<A>, hdim_v<B>);
 }
 // the first S of an argument: a vector is the first row, a matrix gives a
 // vector its first row
