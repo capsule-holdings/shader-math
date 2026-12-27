@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798367825191,
+  "lastUpdate": 1798367828284,
   "repoUrl": "https://github.com/capsule-holdings/shader-math",
   "entries": {
     "linux-x64-gcc": [
@@ -40137,6 +40137,160 @@ window.BENCHMARK_DATA = {
           {
             "name": "half4 a * b + c [scalar]",
             "value": 6.551,
+            "unit": "ns/elem"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "1418865+emuesuenu@users.noreply.github.com",
+            "name": "Hidenori Kondo",
+            "username": "emuesuenu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dadd1511d741bb29f400354b4af9227fedee2f42",
+          "message": "Add shader type names, literal suffixes, isnormal and opt-in shader syntax (#148)\n\nMore HLSL and GLSL source compiles as it is: type names, literal suffixes and `isnormal` by default, and the syntax C++ has no equivalent for through opt-in headers.\n\n## On by default\n\n- Other names of existing types: HLSL `dword3`, `min16float3`, `min10float3`, `min16int3`, `min12int3`, `min16uint3`; GLSL `f32vec3`, `f32mat3`, `i32vec3`, `u32vec3`\n- HLSL `isnormal`, and the suffix `1.5h`\n- GLSL `7s` and `7us`, after `using namespace shader_math::glsl::int16_literals;`. They have their own namespace because libstdc++'s `<chrono>` suffixes are templates too: next to them `1s` would be ambiguous in clang and an `int16_t` in gcc\n- `1.5H`, `7S`, `7US`, `1.5hf` and `1.5lf` with gcc only; clang rejects these suffixes\n\n## Opt-in\n\n- `hlsl_syntax_begin.hpp` / `glsl_syntax_begin.hpp` … `syntax_end.hpp` redefine a few words in between: `s.xxx`, HLSL `s % t`, `in`, `inout(float3) p`, `precise`, `highp`, `[unroll]`. Code that does not include them is not affected\n- HLSL `and(a, b)` / `or(a, b)` with `-fno-operator-names -DSHADER_MATH_NO_OPERATOR_NAMES` (gcc and clang)\n\nBetween the headers `float` is a class. It converts implicitly to a C++ `float` but not to `int` or `double`, because `c ? s : 1.0` would otherwise have no type. The cost is that `c ? s : dot(a, b)` has to be written `c ? s : float(dot(a, b))`, and `int i = s;` needs `int(s)`. The README lists the limits.\n\n## Tests\n\n- The conformance corpus has 50 new cases (1852 in total). `run.py --syntax` measures the opt-in headers\n- The values script now leaves out conditional baseline entries only for the compilers they are about\n- `shader_math_tests_operator_names` runs the full suite with `-fno-operator-names`\n\nChecked locally:\n\n| | Result |\n| --- | --- |\n| Unit tests: Apple Clang (also without half, with the software half, and with ASan and UBSan), g++ 13, g++ 14 (also scalar) | pass |\n| Conformance, `--strict`: Apple Clang, g++ 14 | no unexpected mismatches |\n| Values against DXC and glslang: Apple Clang, g++ 14 | all cases match |\n| 2,733 functions of published shaders with the opt-in `float` | 9 do not compile, 15 without it |\n\nMSVC (x64, AVX2 and arm64) is checked in CI.",
+          "timestamp": "2026-12-27T19:31:31+09:00",
+          "tree_id": "ff974d2e47c96f098e9bf8e11584bec91a7ec1f2",
+          "url": "https://github.com/capsule-holdings/shader-math/commit/dadd1511d741bb29f400354b4af9227fedee2f42"
+        },
+        "date": 1798367827817,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hlsl mul(float4x4, float4x4) [NEON]",
+            "value": 3.43,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [NEON]",
+            "value": 3.447,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [NEON]",
+            "value": 1.572,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [NEON]",
+            "value": 6.981,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [NEON]",
+            "value": 16.6,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [NEON]",
+            "value": 25.777,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [NEON]",
+            "value": 1.541,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [NEON]",
+            "value": 5.269,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [NEON]",
+            "value": 23.422,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [NEON]",
+            "value": 0.556,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [NEON]",
+            "value": 0.557,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [NEON]",
+            "value": 0.696,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [NEON]",
+            "value": 2.725,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4x4) [scalar]",
+            "value": 20.278,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [scalar]",
+            "value": 9.551,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [scalar]",
+            "value": 1.916,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [scalar]",
+            "value": 4.713,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [scalar]",
+            "value": 10.024,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [scalar]",
+            "value": 21.061,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [scalar]",
+            "value": 1.45,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [scalar]",
+            "value": 3.624,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [scalar]",
+            "value": 21.475,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [scalar]",
+            "value": 0.418,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [scalar]",
+            "value": 0.557,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [scalar]",
+            "value": 2.644,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [scalar]",
+            "value": 6.528,
             "unit": "ns/elem"
           }
         ]
