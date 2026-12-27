@@ -26,6 +26,8 @@ mode on `linux-x64-gcc` against `tests/conformance/known_mismatches.txt`.
 # Measure with a C++ compiler only (if Boost is not in a standard location, pass -I after --)
 python3 tests/conformance/run.py --cxx g++
 python3 tests/conformance/run.py --cxx clang++ --verbose -- -I<boost>/include
+# the opt-in shader syntax (syntax.hpp) instead of the plain library
+python3 tests/conformance/run.py --cxx g++ --syntax -- -fno-operator-names -DSHADER_MATH_NO_OPERATOR_NAMES
 
 # Check for regressions against the CI baseline (fails on any unexpected mismatch)
 python3 tests/conformance/run.py --cxx g++ --check tests/conformance/known_mismatches.txt

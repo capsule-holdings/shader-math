@@ -20,6 +20,7 @@ h_mix_scalar_from_mat
 h_mix_scalar_from_bool_vec
 h_mix_scalar_assign_vec
 h_mix_int_from_vec
+h_name_suffix_h_upper if defined(__clang__)
 
 # HLSL: language rejects, shader-math accepts
 h_ctor_single_scalar
@@ -31,9 +32,16 @@ h_mat_ctor_trunc
 g_swz_on_scalar
 g_swz_nested
 g_s_round if defined(_LIBCPP_VERSION)
-g_oos_double
+g_oos_double if defined(__clang__)
 g_mix_bool_from_vec
 g_mix_bool_from_bvec
+g_name_suffix_s_upper if defined(__clang__)
+g_name_suffix_us_upper if defined(__clang__)
+g_name_suffix_hf if defined(__clang__)
+g_name_suffix_hf_vec if defined(__clang__)
+g_name_suffix_hf_upper if defined(__clang__)
+g_name_suffix_lf if defined(__clang__)
+g_name_suffix_lf_upper if defined(__clang__)
 
 # GLSL: language rejects, shader-math accepts
 g_cast_c_style

@@ -148,6 +148,7 @@ if(SHADER_MATH_BUILD_TESTS)
         tests/test_double.cpp
         tests/test_implicit.cpp
         tests/test_combined.cpp
+        tests/test_syntax.cpp
         tests/test_funcs.cpp
         tests/test_global_shadow.cpp
         tests/test_pad_lanes.cpp
@@ -217,6 +218,17 @@ if(SHADER_MATH_BUILD_TESTS)
     target_compile_definitions(shader_math_tests_matrix_swizzle3 PRIVATE SHADER_MATH_MATRIX_SWIZZLE3)
     shader_math_warnings(shader_math_tests_matrix_swizzle3)
     add_test(NAME shader_math_tests_matrix_swizzle3 COMMAND shader_math_tests_matrix_swizzle3)
+
+    # The opt-in and() / or() / not(), which need -fno-operator-names (MSVC has
+    # no such switch).
+    if(NOT MSVC)
+        add_executable(shader_math_tests_operator_names ${SHADER_MATH_TEST_SOURCES})
+        target_link_libraries(shader_math_tests_operator_names PRIVATE shader_math)
+        target_compile_definitions(shader_math_tests_operator_names PRIVATE SHADER_MATH_NO_OPERATOR_NAMES)
+        target_compile_options(shader_math_tests_operator_names PRIVATE -fno-operator-names)
+        shader_math_warnings(shader_math_tests_operator_names)
+        add_test(NAME shader_math_tests_operator_names COMMAND shader_math_tests_operator_names)
+    endif()
 
     # Approximate-equivalence proof for the batch skinning backends (pure CPU,
     # no SDL): oracle bound + pairwise agreement + invariance properties.

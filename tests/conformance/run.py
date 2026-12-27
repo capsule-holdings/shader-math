@@ -8,11 +8,14 @@ agrees when shader-math accepts what the language accepts and rejects what
 it rejects. Values are not compared here (the interop harnesses do that).
 
   run.py [--cxx g++] [--include DIR] [--compare DIR] [--jobs N] [--verbose]
+         [--syntax]
          [--check FILE [--strict] | --update-known FILE]
          [-- extra C++ flags, e.g. -I<boost>]
       compile the C++ side against include/ (or DIR) and report agreement;
       --compare DIR also measures another header tree (e.g. an older
       checkout's include/) and lists the cases that changed;
+      --syntax measures the opt-in headers for shader syntax instead of the
+      plain library;
       --check FILE exits non-zero on any mismatch not listed in FILE (and
       with --strict, also on resolved or unknown entries in FILE);
       --update-known FILE writes the current mismatches to FILE
@@ -36,7 +39,7 @@ sys.dont_write_bytecode = True
 import cases  # noqa: E402
 
 EXPECTED = os.path.join(HERE, "expected.tsv")
-CATEGORIES = ["ctor", "swizzle", "operator", "intrinsic", "scalar", "matrix_fn", "int", "width", "pack", "double", "combined", "out_of_scope"]
+CATEGORIES = ["ctor", "swizzle", "operator", "intrinsic", "scalar", "matrix_fn", "int", "width", "pack", "double", "combined", "names", "out_of_scope"]
 
 
 def corpus():
@@ -54,13 +57,18 @@ def shader_source(lang, body):
             f"void f({cases.G_PARAMS}) {{ {body} }}\nvoid main() {{}}\n")
 
 
-def cpp_source(lang, body, include_header=True):
+def cpp_source(lang, body, include_header=True, syntax=False):
     inc = "#include <shader_math/shader_math.hpp>\n" if include_header else ""
+    begin = end = ""
+    if syntax:
+        inc += "#include <shader_math/syntax.hpp>\n"
+        begin = f"#include <shader_math/{lang}_syntax_begin.hpp>\n"
+        end = "#include <shader_math/syntax_end.hpp>\n"
     if lang == "hlsl":
-        return (f"{inc}using namespace hlsl;\n"
-                f"void f({cases.H_PARAMS}) {{ {body} }}\n")
-    return (f"{inc}using namespace glsl;\n"
-            f"void f({cases.G_CPP_PARAMS}) {{ {cases.G_CPP_PRELUDE} {body} }}\n")
+        return (f"{inc}using namespace hlsl;\n{begin}"
+                f"void f({cases.H_PARAMS}) {{ {body} }}\n{end}")
+    return (f"{inc}using namespace glsl;\n{begin}"
+            f"void f({cases.G_CPP_PARAMS}) {{ {cases.G_CPP_PRELUDE} {body} }}\n{end}")
 
 
 def first_error(text):
@@ -147,7 +155,8 @@ def measure(args, tmp, include, tag):
     for cid, lang, _, body in corpus():
         path = os.path.join(tmp, f"{cid}.{tag}.cpp")
         with open(path, "w") as f:
-            f.write(cpp_source(lang, body, include_header=pch_flags is None))
+            f.write(cpp_source(lang, body, include_header=pch_flags is None,
+                               syntax=args.syntax))
         items.append((cid, [args.cxx, "-std=c++20", "-fsyntax-only", "-I" + include,
                             *(pch_flags or []), *args.extra, path]))
     return run_all(args.jobs, items)
@@ -329,6 +338,8 @@ def main():
     ap.add_argument("--include", default=os.path.join(ROOT, "include"))
     ap.add_argument("--compare", metavar="DIR", help="another include/ to measure alongside")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--syntax", action="store_true",
+                    help="put the cases between the opt-in headers *_syntax_begin.hpp and syntax_end.hpp")
     ap.add_argument("--verbose", action="store_true", help="show the first error of mismatches")
     ap.add_argument("--check", metavar="FILE",
                     help="fail on mismatches not listed in FILE")

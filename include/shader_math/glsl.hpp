@@ -7,6 +7,7 @@
 //   not(b) works through operator! (`not` is a C++ alternative token).
 #pragma once
 
+#include "detail/literals.hpp"
 #include "matrix.hpp"
 
 namespace shader_math {
@@ -16,6 +17,10 @@ namespace glsl {
 using vec2 = detail::gvec<2>;
 using vec3 = detail::gvec<3>;
 using vec4 = detail::gvec<4>;
+using f32vec2 = vec2;
+using f32vec3 = vec3;
+using f32vec4 = vec4;
+using float32_t = float;
 using float64_t = double;
 using dvec2 = detail::gvec<2, double>;
 using dvec3 = detail::gvec<3, double>;
@@ -38,6 +43,14 @@ using ivec4 = detail::gvec<4, int>;
 using uvec2 = detail::gvec<2, uint>;
 using uvec3 = detail::gvec<3, uint>;
 using uvec4 = detail::gvec<4, uint>;
+using int32_t = int;
+using uint32_t = uint;
+using i32vec2 = ivec2;
+using i32vec3 = ivec3;
+using i32vec4 = ivec4;
+using u32vec2 = uvec2;
+using u32vec3 = uvec3;
+using u32vec4 = uvec4;
 // 16- and 64-bit integers (GL_EXT_shader_explicit_arithmetic_types); 16-bit
 // lanes compute in 32 bits and wrap, 64-bit lanes one at a time
 using int16_t = std::int16_t;
@@ -80,6 +93,18 @@ using mat3x4 = matrix<3, 4>;
 using mat4x2 = matrix<4, 2>;
 using mat4x3 = matrix<4, 3>;
 using mat4x4 = matrix<4, 4>;
+using f32mat2 = mat2;
+using f32mat3 = mat3;
+using f32mat4 = mat4;
+using f32mat2x2 = mat2x2;
+using f32mat2x3 = mat2x3;
+using f32mat2x4 = mat2x4;
+using f32mat3x2 = mat3x2;
+using f32mat3x3 = mat3x3;
+using f32mat3x4 = mat3x4;
+using f32mat4x2 = mat4x2;
+using f32mat4x3 = mat4x3;
+using f32mat4x4 = mat4x4;
 
 using dmat2 = matrix<2, 2, double>;
 using dmat3 = matrix<3, 3, double>;
@@ -105,6 +130,69 @@ using f64mat3x4 = dmat3x4;
 using f64mat4x2 = dmat4x2;
 using f64mat4x3 = dmat4x3;
 using f64mat4x4 = dmat4x4;
+
+// 1s and 2us (GL_EXT_shader_explicit_arithmetic_types), only after
+// `using namespace shader_math::glsl::int16_literals;`: next to <chrono> 1s would
+// be ambiguous or become an int16_t
+namespace int16_literals {
+SM_LITERALS_BEGIN
+template <char... Cs>
+    requires(detail::literal<Cs...>::is_uint16)
+constexpr int16_t operator""s() {
+    return static_cast<int16_t>(detail::literal<Cs...>::read_int());
+}
+template <char... Cs>
+    requires(detail::literal<Cs...>::is_uint16)
+constexpr uint16_t operator""us() {
+    return static_cast<uint16_t>(detail::literal<Cs...>::read_int());
+}
+SM_LITERALS_END
+}  // namespace int16_literals
+
+// clang only accepts the suffixes of the standard library, so these work with
+// gcc alone: 1S, 2US, 1.5hf, and 1.5lf for a double
+#if defined(__GNUC__) && !defined(__clang__)
+inline namespace literals {
+SM_LITERALS_BEGIN
+template <char... Cs>
+    requires(detail::literal<Cs...>::is_uint16)
+constexpr int16_t operator""S() {
+    return static_cast<int16_t>(detail::literal<Cs...>::read_int());
+}
+template <char... Cs>
+    requires(detail::literal<Cs...>::is_uint16)
+constexpr uint16_t operator""uS() {
+    return static_cast<uint16_t>(detail::literal<Cs...>::read_int());
+}
+template <char... Cs>
+    requires(detail::literal<Cs...>::is_uint16)
+constexpr uint16_t operator""Us() {
+    return static_cast<uint16_t>(detail::literal<Cs...>::read_int());
+}
+template <char... Cs>
+    requires(detail::literal<Cs...>::is_uint16)
+constexpr uint16_t operator""US() {
+    return static_cast<uint16_t>(detail::literal<Cs...>::read_int());
+}
+constexpr double operator""lf(long double v) { return static_cast<double>(v); }
+constexpr double operator""LF(long double v) { return static_cast<double>(v); }
+#if defined(SHADER_MATH_HAS_HALF)
+template <char... Cs>
+    requires(detail::literal<Cs...>::is_float)
+SHADER_MATH_INLINE detail::half_t operator""hf() {
+    constexpr double v = detail::literal<Cs...>::read_float();
+    return static_cast<detail::half_t>(v);
+}
+template <char... Cs>
+    requires(detail::literal<Cs...>::is_float)
+SHADER_MATH_INLINE detail::half_t operator""HF() {
+    constexpr double v = detail::literal<Cs...>::read_float();
+    return static_cast<detail::half_t>(v);
+}
+#endif
+SM_LITERALS_END
+}  // namespace literals
+#endif
 
 // Half matrices (GLSL f16matCxR); non-square shape correspondence with the
 // HLSL halfRxC aliases is the same as for float (f16mat4x3 == half3x4 math).
@@ -1829,6 +1917,17 @@ SHADER_MATH_INLINE matrix<Cn, Rn, T> inverse(const matrix<Cn, Rn, T>& m) {
     detail::inv_regs<Cn>(m.col_, o.col_);
     return o;
 }
+
+// not(b), which is the operator ! in C++. With -fno-operator-names (gcc, clang)
+// it is an ordinary name; the preprocessor cannot see that flag, so it takes
+// the macro as well.
+#if defined(SHADER_MATH_NO_OPERATOR_NAMES)
+template <class B>
+    requires(detail::bvec_size_v<B> >= 2)
+SHADER_MATH_INLINE auto not(const B& b) {
+    return not_(b);
+}
+#endif
 
 }  // namespace glsl
 }  // namespace shader_math

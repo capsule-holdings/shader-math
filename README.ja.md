@@ -43,6 +43,10 @@ void glsl_side() {
 - double ベクトルと行列: `hlsl::double1/2/3/4`、`hlsl::double1x1`〜`double4x4`、`glsl::dvec2/3/4`（`f64vec2/3/4`）、`glsl::dmat2`〜`dmat4x4`（`f64mat2`〜`f64mat4x4`）、`glsl::float64_t`（言語ごとに別型、言語間の変換は explicit）。
   HLSL は `double`・`float`・整数の間を双方向に暗黙変換し、double への `%` / `%=` をエラーとし、算術・比較・`abs` `sign` `min` `max` `clamp` `saturate` `rcp` `mad` `dot` `select` `mul` `transpose` `ext::inverse`・`fma`（double 専用、単一丸め）・`asdouble(lo, hi)` / 3 引数 `asuint(d, lo, hi)` を double 精度のまま計算し、その他の数学/超越関数と `determinant` は DXC と同じく `float` 経由で計算する。
   GLSL は `float` および全整数幅（16 / 32 / 64 ビット）から `double` への拡幅のみ暗黙変換し（`dmat3 = mat3`、`dvec`/`vec` や `dmat`/`mat` の混在演算）、縮小は明示のみ、超越関数（`sin`、`exp`、`pow` など）は double ベクトルをエラーとし（C++ のただの `double` は、`glsl::pow(1.0 - v.x, 5.0)` のようにリテラルとみなして float で計算する）、`floor` `ceil` `trunc` `round` `roundEven` `fract` `mod` `mix` `step` `smoothstep` `sqrt` `inversesqrt` `fma` `modf` `frexp` `ldexp` `determinant` `inverse`・幾何関数を double 精度のまま計算する。さらに `packDouble2x32` / `unpackDouble2x32` と `doubleBitsToInt64` / `doubleBitsToUint64` / `int64BitsToDouble` / `uint64BitsToDouble` を提供する
+- 同じ型の別名: HLSL の `dword3`、`min16float3`、`min10float3`（half）、`min16int3`、`min12int3`、`min16uint3`（16 ビット整数。DXC の
+  `-enable-16bit-types` と同じ扱い）、GLSL の `f32vec3`、`f32mat3`、`i32vec3`、`u32vec3`。それぞれスカラーとほかの大きさもある
+- リテラルの接尾辞: HLSL の `1.5h`（half）、GLSL の `7s` / `7us`（16 ビット整数）。clang が受け付けるのはこれだけで、gcc では
+  `1.5H` と GLSL の `7S`、`7US`、`1.5hf`、`1.5lf` も使える。`7s` と `7us` には `using namespace shader_math::glsl::int16_literals;` が要る（`<chrono>` に同じ接尾辞があるため）
 - 1 成分のベクトル（HLSL のみ）: `float1`、`double1`、`half1`、`int1`、`uint1`、`bool1` と 16 / 64 ビットのもの（`vector<T, 1>`）。ベクトルの
   綴りをしたスカラーで、要素型とは双方向に暗黙変換し、どの演算にもスカラーとして加わる（`float1 + float3` は `float3`）。
   `.x` / `.r`、`.xx`〜`.xxxx`、`[0]` で読める。スカラーの結果はスカラーのまま（`float1 + float1` は `float` で、代入で戻る）
@@ -173,6 +177,48 @@ shader_math::store(m, ptr);                // 行列はコンストラクタの�
 - `std::hash` / `std::equal_to` は -0 と +0 を同じキーとして扱い、NaN のキーは一致しない（float のキーと同じ）
 - `std::tuple_size` などは std の特殊化なので、構造化束縛や `std::hash` を使う翻訳単位ではこのヘッダーを必ず include する
 
+## シェーダーの構文（オプトイン）
+
+HLSL / GLSL には、そのままでは C++ で書けない構文がある。`hlsl_syntax_begin.hpp` / `glsl_syntax_begin.hpp` はいくつかの語をマクロで
+定義し直して書けるようにし、`syntax_end.hpp` は元に戻す。include しないコードには何も影響しない。
+
+```cpp
+#include <shader_math/syntax.hpp>
+using namespace shader_math::hlsl;
+
+#include <shader_math/hlsl_syntax_begin.hpp>
+float3 desaturate(in float3 c, float k) {
+    float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
+    return lerp(c, luma.xxx, k);
+}
+void bend(inout(float3) p, float t) {
+    [unroll] for (int i = 0; i < 2; i++) p.x += p.y % t;
+}
+#include <shader_math/syntax_end.hpp>
+```
+
+| シェーダーのコード | ヘッダーの間での扱い |
+| --- | --- |
+| `s.xxx`、HLSL の `s % t`、GLSL の `float(v)` | `float` が、これらを持つクラスになる。関数と演算子は `v.x` と同じように受け取る |
+| `in float3 c` | `in` は無視する |
+| `inout float3 p`、`out float s` | **`inout(float3) p`、`out(float) s` と書く**。参照になる。括弧が無いとコンパイルエラー |
+| `precise`、HLSL の `row_major` `column_major`、GLSL の `highp` `mediump` `lowp`、`precision highp float;` | 無視する |
+| `[unroll]` `[loop]` `[branch]` `[flatten]` | 無視する。`[unroll(4)]` はコンパイルエラー |
+
+- `syntax.hpp` はほかのヘッダーと同じ場所、どの名前空間にも入らない所で include する。begin と end の間では C++ のヘッダーを include
+  しない（C++ の標準ライブラリは `float` の再定義を認めない）
+- `c ? s : 1.0` は書けるが、相手がライブラリの返す `float`（`c ? s : dot(a, b)`）や `1.0f` のときは、C++ では共通の型が
+  決まらない。`c ? s : float(dot(a, b))` と書く。これはシェーダーとしても正しい
+- `int i = s;` と `double d = s;` は `int(s)`、`double(s)` と書く。`vector<float, 3>` と `matrix<float, 3, 3>` は使えない（`float3`、`float3x3` と書く）
+- 外側からは、こうした関数に普通の `float` を渡せて、結果も `float` に変換できる
+
+HLSL の `and(a, b)` / `or(a, b)` にはこれらのヘッダーは要らず、プログラム全体に次のコンパイラの指定が要る（gcc / clang）:
+`-fno-operator-names -DSHADER_MATH_NO_OPERATOR_NAMES`。GLSL の `not(b)` もこのとき本物の関数になる。
+
+C++ は `1.0 / 3.0` を double で計算するが、シェーダーは float で計算する。gcc の `-fsingle-precision-constant` を付けると、こうした
+リテラルが `float` になる（clang は無視する）。ライブラリはこの指定でコンパイルできるが、`syntax.hpp` はできない。
+また `half3 * 2.0` は `float3` になる（接尾辞の無いリテラルを half に合わせるのは、C++ がそれを `double` とみなす場合だけ）。
+
 ## SIMD
 
 - NEON（AArch64）と SSE2（x86-64）が第一級。その他アーキ（RISC-V 等）は同一 API の scalar 4-wide にフォールバックしてビルド可能
@@ -222,7 +268,7 @@ int ベクトルと half の組み合わせでは、これらの関数は glslan
 `max(1.0, 2.0)` のように double のみの呼び出しは `double` になる）。中身はベクトル版を
 1 レーンで実行するので、丸めや境界値の扱いはベクトルと同じ。`dot` / `length` / `distance` と、
 `modf` / `frexp` / `sincos`（出力引数もスカラー）、`select(bool, a, b)`、`mix(x, y, bool)` もスカラーで使える。
-`isnan` / `isinf` / `isfinite`、幾何関数の `normalize` / `reflect` / `refract` / `faceforward` もスカラーで使える。
+`isnan` / `isinf` / `isfinite` / `isnormal`、幾何関数の `normalize` / `reflect` / `refract` / `faceforward` もスカラーで使える。
 HLSL の `all` / `any` は数値のベクトル・行列・スカラーも取る（0 以外かを調べる。NaN は 0 以外）。`select` は
 スカラーの条件でベクトルを選べる（`select(c, v, w)`）。GLSL の `all` / `any` は bool ベクトルだけ
 スカラーの `round` だけは、libc++ / MSVC がグローバルに `::round(float)`（.5 は 0 から遠い方へ）を宣言しているので、
@@ -233,7 +279,7 @@ genType = スカラー / ベクトルだけなので `glsl` で `abs(mat3)` は�
 `abs` `sign` `floor` `ceil` `trunc` `round` `frac` `saturate` `sqrt` `rsqrt` `rcp` `exp` `exp2`
 `log` `log2` `sin` `cos` `tan` `asin` `acos` `atan` `sinh` `cosh` `tanh` `radians` `degrees`、
 `min` `max` `pow` `fmod`（行列 / スカラー）、`atan2`、`step`（`step(スカラー, 行列)` も可）、
-`lerp`（`t` は行列 / スカラー）、`clamp`、`smoothstep`、`mad`、`isnan` `isinf` `isfinite`
+`lerp`（`t` は行列 / スカラー）、`clamp`、`smoothstep`、`mad`、`isnan` `isinf` `isfinite` `isnormal`
 （`boolRxC` を返す）。形の違う行列は共通の部分に切り詰める。演算子では一方の形がもう一方を含む必要がある
 （`float2x3 + float3x2` は HLSL と同じくエラー）。
 
@@ -242,7 +288,7 @@ genType = スカラー / ベクトルだけなので `glsl` で `abs(mat3)` は�
   `sinh` `cosh` `tanh` `radians` `degrees` `modf` `isnan` `isinf`
 - 幾何（両言語共通）: `distance` `reflect` `refract` `faceforward`（`dot` `cross` `length`
   `normalize` と同じくスカラー / ベクトルを返す）
-- HLSL のみ: `lerp` `frac` `rcp` `rsqrt` `saturate` `atan2` `fmod` `mad` `isfinite` `sincos`
+- HLSL のみ: `lerp` `frac` `rcp` `rsqrt` `saturate` `atan2` `fmod` `mad` `isfinite` `isnormal` `sincos`
   `msad4` `AddUint64` `D3DCOLORtoUBYTE4`、バイトを詰める関数 `pack_u8` `pack_s8` `pack_clamp_u8` `pack_clamp_s8`
   `unpack_u8u32` `unpack_s8s32` `unpack_u8u16` `unpack_s8s16` `dot4add_u8packed` `dot4add_i8packed`、`dot2add`、
   `log10` `ldexp`（指数は float）`frexp`（指数を float で返す）`select`（HLSL 2021）`dst` `lit`
@@ -251,7 +297,7 @@ genType = スカラー / ベクトルだけなので `glsl` で `abs(mat3)` は�
   `mix(x, y, bvec)`（選択子が真の成分は y）、`frexp` / `ldexp`（指数は int ベクトル）（GLSL に
   `saturate` / `rcp` は無い → 定義していない。逆も同様で、言語に無い名前はコンパイルエラー）
 - 対象外: HLSL 2021 の
-  `and()` / `or()`（C++ の代替トークン `and` / `or` と同名で定義できない。bool ベクトルの
+  `and()` / `or()`（C++ の代替トークン `and` / `or` と同名なので、コンパイラの指定が要る。「シェーダーの構文」を参照。bool ベクトルの
   `&&` / `||` も HLSL 2021 と同じく使えない）
 
 意味論の注記:
@@ -273,7 +319,7 @@ genType = スカラー / ベクトルだけなので `glsl` で `abs(mat3)` は�
   （両言語とも `precise` 指定時以外は融合を保証しない）
 - `refract` は全反射（k < 0）でゼロベクトル。`reflect` / `refract` の法線は正規化済みを前提
 - `modf(x, ip)` の戻り値は x と同符号の小数部、`ip` に整数部。±inf は小数部 ±0
-- `isnan` / `isinf` / `isfinite` は `bool2/3/4` を返す（`-ffast-math` 下では NaN 判定が消えうる）
+- `isnan` / `isinf` / `isfinite` / `isnormal` は `bool2/3/4` を返す（`-ffast-math` 下では NaN 判定が消えうる）
 - Windows で `<windows.h>` を使う場合は `NOMINMAX` が必要（`min` / `max` マクロと衝突）
 
 ## 0.7 からの移行
@@ -309,7 +355,7 @@ GLSL:
 
 `using namespace hlsl` / `using namespace glsl` の下では、新しい名前が自前の宣言とぶつかることがある: double の型（`double3`、`dvec3`、
 `dmat3` など）、`int2x2`〜`uint4x4`（HLSL）、`float1`、`int1`、`float1x3` など（HLSL）、`int16_t2`〜`uint64_t4`（HLSL）、
-`i16vec2`〜`u64vec4`（GLSL）、`f32tof16` / `f16tof32`（HLSL）、`packHalf2x16`、`packUnorm4x8` など（GLSL）。
+`i16vec2`〜`u64vec4`（GLSL）、`f32tof16` / `f16tof32`、`dword3`、`min16float3`、`isnormal` など（HLSL）、`f32vec3`、`i32vec3` など（GLSL）、`packHalf2x16`、`packUnorm4x8` など（GLSL）。
 
 ## 0.6 からの移行
 

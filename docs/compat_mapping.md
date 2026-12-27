@@ -21,7 +21,10 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | half vector | `half2` to `half4` (when 16-bit types are enabled) | `f16vec2` to `f16vec4` (`GL_EXT_shader_explicit_arithmetic_types`) | ○ / ○ | Requires `_Float16` usable in C++ ("Types" in the README) |
 | half scalar | `half` | `float16_t` | ○ / △ | On ARM this is ambiguous with `::float16_t` from `arm_neon.h`, so write `glsl::float16_t` |
 | double vector | `double1` to `double4` | `dvec2` to `dvec4`, `f64vec2` to `f64vec4` | ○ / ○ | `sizeof(double3) == 32` (4 lanes). Distinct per language, explicit conversion across languages |
-| double scalar | `double` | `double`, `float64_t` | ○ / ○ | GLSL `1.0lf` literal suffix is invalid C++ (use plain `1.0` or `double(...)`) |
+| double scalar | `double` | `double`, `float64_t` | ○ / ○ | |
+| Minimum precision | `min16float3` `min10float3`, `min16int3` `min12int3` `min16uint3` | − | ○ / − | Other names of half and the 16-bit integers, as DXC treats them with `-enable-16bit-types`. DXC still tells `min16float` and `half` apart as overloads; here they are one type |
+| Sized names | `float32_t3` `int32_t3` `float16_t3x3`, `dword3` | `f32vec3` `f32mat3` `i32vec3` `u32vec3` `float32_t` `int32_t` | ○ / ○ | Other names of `float3`, `vec3`, … |
+| Literal suffixes | `1.5h` | `7s` `7us` | ○ / ○ | clang accepts only the suffixes of the C++ standard library. `1.5H`, `7S`, `7US`, `1.5hf` and `1.5lf` work with gcc only (△); elsewhere write `half(1.5)`, `float16_t(1.5)` and a plain `1.5`. `7s` and `7us` need `using namespace shader_math::glsl::int16_literals;`, because `<chrono>` has the same suffixes |
 | bool vector | `bool2` to `bool4` | `bvec2` to `bvec4` | ○ / ○ | Type of comparison results. No arithmetic (same in both languages) |
 | Matrix | `floatRxC` (R rows, C columns) | `matCxR` (C columns, R rows) | ○ / ○ | `float3x4` and `mat4x3` have the same shape. They are distinct types, and conversion is explicit |
 | double matrix | `doubleRxC` | `dmatCxR`, `f64matCxR` | ○ / ○ | HLSL covers all 1..4 × 1..4 shapes; GLSL covers 2..4 × 2..4 (`dmat3 = mat3` implicit widening) |
@@ -73,7 +76,7 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | `.stpq` | − | ○ | − / ○ | |
 | Compound assignment to a swizzle `v.yz += w` | ○ | ○ | ○ / ○ | |
 | Nested swizzle `v.xy.yx` | ○ | ○ | △ / △ | Opt-in via `SHADER_MATH_NESTED_SWIZZLE`. Reading 2- and 3-component swizzles only |
-| Swizzle on a scalar `s.xxx` | ○ | ○ | × / × | A C++ float has no members |
+| Swizzle on a scalar `s.xxx` | ○ | ○ | △ / △ | A C++ float has no members. Opt-in via `hlsl_syntax_begin.hpp` / `glsl_syntax_begin.hpp` ("Shader syntax" in the README) |
 | `++` / `--` on a swizzle (`v.x++`, `v.xy--`) | ○ | ○ | ○ / ○ | HLSL matrix elements `m._11++` are also allowed |
 | Index `v[i]` | ○ | ○ | ○ / ○ | |
 | Index on a swizzle `v.zyx[i]` | ○ | ○ | ○ / ○ | Read and write. DXC accepts `v.zyx[i] = s` but drops the write; shader-math writes it, as GLSL does |
@@ -99,7 +102,7 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | `==` `!=` | Per-component bool vector | bool that is true when all components are equal | ○ / ○ | Found with the meaning that matches the type, even without `using` |
 | `<` `<=` `>` `>=` | Per-component bool vector | Not available for vectors (`lessThan()` and others) | ○ / ○ | |
 | `if (a == b)` (vectors) | Error (`all()` / `any()`) | ○ (bool) | ○ / ○ | |
-| `&&` `\|\|` on bool vectors, condition of the ternary operator | Error (`and()` / `or()` / `select()`) | Error (`mix(x, y, b)`) | ○ / ○ | HLSL `and()` / `or()` have the same names as C++ alternative tokens, so they are × |
+| `&&` `\|\|` on bool vectors, condition of the ternary operator | Error (`and()` / `or()` / `select()`) | Error (`mix(x, y, b)`) | ○ / ○ | HLSL `and()` / `or()` have the same names as C++ alternative tokens, so they need `-fno-operator-names -DSHADER_MATH_NO_OPERATOR_NAMES` (△, gcc and clang) |
 | `!` on bool and numeric vectors, matrices | ○ | Error (`not()`) | ○ / ○ | GLSL `not(b)` is read as `!(b)` by C++, so `!b` compiles there too (△) |
 | `*` between matrices | Per component (float2x3 with float3x2 is an error) | Matrix product (inner dimensions must match) | ○ / ○ | In HLSL, the matrix product is `mul()` |
 | `*` between a matrix and a vector | Error (`mul()`) | `m * v` / `v * m` | ○ / ○ | |
@@ -138,7 +141,7 @@ matrices is HLSL only (GLSL functions take only genType).
 | `frexp(x, out e)` (exponent is float) | `frexp(x, out ivec e)` | ○ / ○ | GLSL uses int exponents; works for float, double and half |
 | `ldexp(x, e)` (exponent is float) | `ldexp(x, ivec e)` | ○ / ○ | Same as above |
 | `isnan` `isinf` | Same names | ○ / ○ | Scalars are also allowed. Under `-ffast-math`, NaN checks may be removed |
-| `isfinite` | − | ○ / − | HLSL classifies a `double` after converting it to float, as DXC does (`isfinite(1e200)` is false) |
+| `isfinite` `isnormal` | − | ○ / − | HLSL classifies a `double` after converting it to float, as DXC does (`isfinite(1e200)` is false) |
 | `sincos(x, out s, out c)` | − | ○ / − | |
 | `dot` `cross` `length` `distance` `normalize` `reflect` `refract` `faceforward` | Same names | ○ / ○ | Scalar versions are also allowed. `refract` returns zero on total internal reflection |
 | `transpose` `determinant` | Same names | ○ / ○ | |
@@ -156,7 +159,7 @@ matrices is HLSL only (GLSL functions take only genType).
 Differences caused by C++ syntax:
 
 - `out` / `inout` parameters are taken by reference (`ip` in `modf(x, ip)` must be an lvalue)
-- GLSL `1.0lf` double literals are invalid C++ syntax (use plain `1.0` or `double(...)`)
+- GLSL `1.0lf` double literals compile with gcc only (elsewhere use plain `1.0` or `double(...)`)
 
 ## Integer vectors
 
@@ -207,8 +210,11 @@ Constructs that are errors in the language but compile, because C++ cannot disti
 | `vec3{1, 2, 3}`, `float3{1, 2, 3}` | Both | C++ brace initialization (exists in neither language) |
 
 Constructs that cannot be written because of C++ syntax: swizzles on scalars (`s.xxx`), `and()` /
-`or()`, GLSL `1.0lf` double literal suffix, HLSL scalar `s % t` (write `fmod`), `v.x` passed to
+`or()`, the literal suffixes `1.0lf`, `1.0hf`, `1.0H`, `7S`, `7US` (except with gcc), HLSL scalar `s % t` (write `fmod`), `v.x` passed to
 variadic arguments, and `out` / `inout` (taken by reference; pass a swizzle or a component with `ext::ref(v.xyz)`).
+The opt-in syntax headers add the scalar swizzles, `s % t`, `in`, `inout(T) p`, the precision qualifiers and `[unroll]`, and
+compiler options add `and()` / `or()` ("Shader syntax" in the README). What stays impossible: `: SV_Position`, `^^`, GLSL array
+constructors (`float[]` with arguments), `1.#INF`, assigning arrays, and `?:` with a vector condition.
 
 ### Arguments that need converting
 
@@ -237,6 +243,7 @@ the element type before computing, so this difference does not occur there.
 | Fixing behavior the languages leave unspecified | Always | Round-to-even in `glsl::round`, NaN handling in `min` / `max`, precision of `rcp` / `rsqrt` |
 | Internal members | Always (public) | `q_` `comp_` `row_` `col_` `flat_` `m_` and the constructors from registers. Public because of union constraints. Not intended for users |
 | Output, `std::format`, structured bindings, `std::hash`, `load` / `store` | `#include <shader_math/std.hpp>` | |
+| Shader syntax C++ lacks (`s.xxx`, `in`, `inout(T)`, `highp`, `[unroll]`) | `#include <shader_math/hlsl_syntax_begin.hpp>` / `glsl_syntax_begin.hpp` … `syntax_end.hpp` | Macros, so only between the headers |
 | Nested swizzles, multi-component matrix access | `SHADER_MATH_NESTED_SWIZZLE` / `SHADER_MATH_MATRIX_SWIZZLE(3)` | Features that exist in the languages. Opt-in because of compile time |
 | Forcing the scalar backend, suppressing the global aliases `hlsl` / `glsl` | `SHADER_MATH_FORCE_SCALAR` / `SHADER_MATH_NO_ALIAS` | |
 
@@ -283,13 +290,13 @@ GPU ABI. Shader compilers also differ from each other (Slang's CPU `round`, DXC'
 
 | Category | Examples |
 | --- | --- |
-| Other numeric types | GLSL `1.0lf` literal suffix, 16- / 64-bit integer matrices, 8-bit integers (GLSL `int8_t`, `u8vec4`, `unpack8`) |
+| Other numeric types | 16- / 64-bit integer matrices, 8-bit integers (GLSL `int8_t`, `u8vec4`, `unpack8`) |
 | GPU-only | Derivatives (`ddx` / `dFdx`), textures, wave / subgroup, atomics, `clip` / `discard` |
 | Qualifiers and layout | `precise`, semantics, `cbuffer` / `uniform` packing (`sizeof(float3) == 16` is not the GPU ABI) |
 
 ## Conformance rate (2026-12-27)
 
-The fraction of the 1802 cases in `tests/conformance/` (HLSL 1006, GLSL 796) for which shader-math accepts and rejects
+The fraction of the 1852 cases in `tests/conformance/` (HLSL 1035, GLSL 817) for which shader-math accepts and rejects
 the same code as the language. The values exclude the out-of-scope categories. The int / uint and double cases were
 added with those features; the earlier columns cover the float / half cases only. The group of 616 systematic cases of operands and arguments of mixed types,
 widths and kinds was added after the others and is where most of the remaining mismatches were found. The 26 cases of functions on
@@ -314,17 +321,20 @@ the last group represents the mismatches found by [generated combinations](#gene
 | GLSL integers in functions (14) | − | − | 100.0% |
 | HLSL combinations (105) | − | − | 100.0% |
 | GLSL combinations (100) | − | − | 100.0% |
-| HLSL total (1005) | − | − | 98.6% |
-| GLSL total (795) | − | − | 99.0% |
+| HLSL type names and suffixes (29) | − | − | 96.6% |
+| GLSL type names and suffixes (21) | − | − | 66.7% |
+| HLSL total (1034) | − | − | 98.5% |
+| GLSL total (816) | − | − | 98.2% |
 
-With the opt-in swizzle macros (`SHADER_MATH_NESTED_SWIZZLE`, `SHADER_MATH_MATRIX_SWIZZLE`) the totals are 98.8% (HLSL)
-and 99.1% (GLSL). They stay opt-in because nested swizzles alone raise the front-end time about 2.4x. What remains then
+With the opt-in swizzle macros (`SHADER_MATH_NESTED_SWIZZLE`, `SHADER_MATH_MATRIX_SWIZZLE`) the totals are 98.7% (HLSL)
+and 98.3% (GLSL). They stay opt-in because nested swizzles alone raise the front-end time about 2.4x. What remains then
 cannot be told apart or written in C++ (swizzles on scalars, `!b` and `not(b)`, functional casts that go through the same
 constructor as the C-style ones), or is left out on purpose (implicit vector → scalar and
 `bool(v)`).
 
-Measured with Apple Clang. With g++ 14.2 (libstdc++) the totals without the macros are 98.7% and 99.1%: the scalar `round(s)`
-of both languages, ambiguous here because of libc++'s global overload, matches as well. The remaining mismatches correspond to the × and △ entries in
+Measured with Apple Clang. With g++ 14.2 (libstdc++) the totals without the macros are 98.7% and 99.1%: the literal suffixes that clang
+rejects (`1.5hf`, `7S`, …; 8 cases) all work, and so does the scalar `round(s)` of both languages, ambiguous here because of libc++'s
+global overload. The remaining mismatches correspond to the × and △ entries in
 the tables above. To measure again, run `python3 tests/conformance/run.py --cxx <compiler>`.
 
 ### Generated combinations

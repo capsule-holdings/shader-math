@@ -48,10 +48,11 @@ The standard steps are in `README.md` ("Build and test") and `CMakeLists.txt`. I
   Details in the DXC section of `docs/slang_compat.md`.
 - Running a test binary directly prints the backend name (for example `SSE2+FMA`, `NEON+FP16`) and
   `N checks, 0 failures`. The count grows as tests are added, so do not compare it against a fixed number.
-- `ctest` on a default build runs 8 tests: the SIMD suite and its scalar twin (`shader_math_tests_scalar`),
+- `ctest` on a default build runs 9 tests: the SIMD suite and its scalar twin (`shader_math_tests_scalar`),
   the codegen check (Release and non-MSVC only; skipped without objdump), `sandbox`, `skin_batch_check`,
   and `shader_math_tests_nested` / `shader_math_tests_matrix_swizzle` / `shader_math_tests_matrix_swizzle3`,
-  which are built with the opt-in macros.
+  which are built with the opt-in macros, and `shader_math_tests_operator_names` (not on MSVC), the full suite with
+  `-fno-operator-names`.
 - Every CI job builds with `-DSHADER_MATH_WARNINGS_AS_ERRORS=ON` (`-Wall -Wextra -Wpedantic -Werror` on
   gcc/clang, `/W4 /WX` on MSVC). Use it locally as well.
 - Benchmarks: `./build/shader_math_bench` and `./build/shader_math_bench_scalar` (`--markdown` prints a

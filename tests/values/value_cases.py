@@ -88,7 +88,7 @@ def fn_cases(emit, fns, types, n, ret=None, tag=""):
 # ---------------------------- HLSL -------------------------------------------
 fn_cases(H, "abs acos asin atan ceil cos cosh degrees exp exp2 floor frac log log10 log2 radians rcp round rsqrt saturate "
          "sin sinh sqrt tan tanh trunc".split(), H_FLOAT, 1)
-fn_cases(H, ["isnan", "isinf", "isfinite"], [t for t in H_FLOAT if not rows_cols(t)], 1, h_bool)
+fn_cases(H, ["isnan", "isinf", "isfinite", "isnormal"], [t for t in H_FLOAT if not rows_cols(t)], 1, h_bool)
 fn_cases(H, ["any", "all"], H_FLOAT[:8] + ["float3x3", "int3", "uint", "bool", "bool3", "bool4"], 1, lambda t: "bool")
 fn_cases(H, "atan2 fmod max min pow step ldexp".split(), H_FLOAT, 2)
 fn_cases(H, "clamp lerp mad smoothstep".split(), H_FLOAT, 3)

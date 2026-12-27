@@ -157,6 +157,13 @@ A three-layer approach: concepts + not declaring the overloads + the equivalent 
 - `if (a == b)` (hlsl) → error, because bvec does not convert to bool (as in the language specification)
 - Duplicate swizzle write `v.xx = ...` → fails the requires clause
 - No implicit conversion between hlsl and glsl matrices
+- Shader syntax that C++ lacks is opt-in and only between two headers (`hlsl_syntax_begin.hpp` … `syntax_end.hpp`), because it
+  takes macros, one of them for `float`. The class behind that word (`detail::shader_float`) converts implicitly to `float`
+  but not to `int` or `double`: C++ gives `c ? s : 1.0` no type when both sides convert to each other. For `float` one of
+  `m[0][1] = s` and `c ? s : dot(a, b)` had to go; the second has a workaround that is valid shader code. `inout` is
+  function-like so that a forgotten pair of parentheses is an error instead of a copy
+- The suffixes `7s` / `7us` are in a namespace of their own: libstdc++ defines the chrono ones as templates too, and `1s`
+  would be ambiguous (clang) or an `int16_t` (gcc)
 - Tests verify "does not compile" itself with requires expressions + static_assert
 
 ### SIMD / toolchain
@@ -231,7 +238,7 @@ macOS and Windows ARM64 are not available on Blacksmith, so they use GitHub-host
 
 - **Implemented**: inverse trigonometric / hyperbolic / geometric (`distance` `reflect` `refract` `faceforward`) /
   `atan2` (GLSL `atan(y, x)`) / `fmod` (HLSL, trunc-based) and `mod` (GLSL, floor-based) /
-  `mad` and `fma` / `isnan` `isinf` `isfinite` / `modf` / `sincos` / `radians` `degrees`.
+  `mad` and `fma` / `isnan` `isinf` `isfinite` `isnormal` / `modf` / `sincos` / `radians` `degrees`.
   `fmod` / `mod` differ in meaning in the same way as `*`, so they are separated by language, and the other language's name is a compile error.
 - **Implemented**: component-wise functions (the 23 functions from `abs` to `tan` + `roundEven`; for vectors;
   language-specific names: HLSL `lerp`/`frac`/`rcp`/`rsqrt`/`saturate` ⇔ GLSL `mix`/`fract`/`inversesqrt`.

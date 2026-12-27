@@ -3,6 +3,10 @@
 // matrices, and the packed-byte functions. What must not compile is in
 // tests/conformance; most values are compared with DXC / glslang by
 // tests/values, which cannot run the 64-bit adds and matrix comparisons.
+#include <chrono>
+#include <cstdint>
+#include <limits>
+#include <string>
 #include <type_traits>
 
 #include <shader_math/shader_math.hpp>
@@ -312,6 +316,81 @@ static void test_sized_names() {
 #endif
 }
 
+static void test_min_precision_and_dword() {
+    using namespace shader_math::hlsl;
+    static_assert(std::is_same_v<dword3, uint3> && std::is_same_v<dword2x4, uint2x4> && std::is_same_v<dword1, uint1>);
+    static_assert(std::is_same_v<min16int3, int16_t3> && std::is_same_v<min12int, int16_t>);
+    static_assert(std::is_same_v<min16uint4, uint16_t4>);
+#if defined(SHADER_MATH_HAS_HALF)
+    static_assert(std::is_same_v<min16float3, half3> && std::is_same_v<min10float, half>);
+    static_assert(std::is_same_v<min16float4x4, half4x4>);
+#endif
+    namespace gl = shader_math::glsl;
+    static_assert(std::is_same_v<gl::f32vec3, gl::vec3> && std::is_same_v<gl::f32mat3x4, gl::mat3x4>);
+    static_assert(std::is_same_v<gl::i32vec2, gl::ivec2> && std::is_same_v<gl::u32vec4, gl::uvec4>);
+    static_assert(std::is_same_v<gl::int32_t, int> && std::is_same_v<gl::float32_t, float>);
+}
+
+static void test_isnormal() {
+    namespace hl = shader_math::hlsl;
+    const float inf = std::numeric_limits<float>::infinity();
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float tiny = std::numeric_limits<float>::min();
+    const hl::float4 a(1.0f, 0.0f, inf, nan), b(tiny, tiny / 2.0f, -tiny, -inf);
+    const hl::bool4 ra = hl::isnormal(a), rb = hl::isnormal(b);
+    CHECK(ra[0] && !ra[1] && !ra[2] && !ra[3]);
+    CHECK(rb[0] && !rb[1] && rb[2] && !rb[3]);
+    CHECK(hl::isnormal(a.x) && !hl::isnormal(a.y) && hl::isnormal(2.5f) && hl::isnormal(3) && !hl::isnormal(0));
+    CHECK(is<hl::bool2>(hl::isnormal(a.xy)) && is<hl::bool3>(hl::isnormal(hl::int3(1, 0, 2))));
+#if defined(SHADER_MATH_HAS_HALF)
+    const hl::bool3 rh = hl::isnormal(hl::half3(hl::float3(0x1p-14f, 0x1p-15f, 65504.0f)));
+    CHECK(rh[0] && !rh[1] && rh[2]);
+#endif
+}
+
+static void test_literal_suffixes() {
+    {
+        using namespace shader_math::glsl;
+        using namespace shader_math::glsl::int16_literals;
+        CHECK(is<std::int16_t>(7s) && 7s == 7 && 0x7Fs == 127 && 017s == 15 && 40000s == -25536);
+        CHECK(is<std::uint16_t>(7us) && 0xFFFFus == 65535 && 0us == 0);
+        CHECK(i16vec3(1s, 2s, 3s) * 2s == i16vec3(2s, 4s, 6s));
+#if defined(__GNUC__) && !defined(__clang__)
+        CHECK(is<std::int16_t>(0x7FS) && 0x7FS == 127);
+        CHECK(is<std::uint16_t>(1US) && 1US == 1 && 2uS == 2 && 3Us == 3);
+        CHECK(is<double>(0.1lf) && 0.1lf == 0.1 && 2.5LF == 2.5);
+#if defined(SHADER_MATH_HAS_HALF)
+        CHECK(is<shader_math::glsl::float16_t>(1.5hf) && static_cast<float>(1.5hf) == 1.5f);
+        CHECK(static_cast<float>(1e2HF) == 100.0f && is<f16vec3>(f16vec3(1.0hf) * 0.5hf));
+#endif
+#endif
+    }
+#if defined(SHADER_MATH_HAS_HALF)
+    using namespace shader_math::hlsl;
+    CHECK(is<half>(1.5h) && static_cast<float>(1.5h) == 1.5f && static_cast<float>(-.5h) == -0.5f);
+    CHECK(static_cast<float>(1.h) == 1.0f && static_cast<float>(1.25e2h) == 125.0f && static_cast<float>(5.e-1h) == 0.5f);
+    CHECK(1000.0h == static_cast<half>(1000.0f) && 0.1h == static_cast<half>(0.1f));
+    CHECK(3.14159265358979323846h == static_cast<half>(3.14159265f));
+    CHECK(static_cast<float>(65504.0h) == 65504.0f && static_cast<float>(0.000000059604644775390625h) == 0x1p-24f);
+    const half3 h(float3(1.0f, 2.0f, 3.0f));
+    CHECK(is<half3>(h * 2.0h) && is<float3>(float3(h) * 2.0h));
+#if defined(__GNUC__) && !defined(__clang__)
+    CHECK(is<half>(1.5H) && 1.5H == 1.5h);
+#endif
+#endif
+}
+
+// the suffixes of <chrono> keep their meaning
+static void test_literals_next_to_chrono() {
+    using namespace shader_math::glsl;
+    using namespace shader_math::hlsl;
+    using namespace std::chrono_literals;
+    using namespace std::string_literals;
+    CHECK(is<std::chrono::seconds>(1s) && is<std::chrono::hours>(24h) && is<std::chrono::microseconds>(5us));
+    CHECK(1.5h == std::chrono::minutes(90));
+    CHECK("a"s.size() == 1);
+}
+
 static void test_glsl_common_type() {
     using namespace shader_math::glsl;
     const vec3 a(1.5f, -2.0f, 3.0f);
@@ -418,6 +497,10 @@ void test_combined() {
     test_packed_bytes();
     test_compound_hlsl();
     test_sized_names();
+    test_min_precision_and_dword();
+    test_isnormal();
+    test_literal_suffixes();
+    test_literals_next_to_chrono();
     test_glsl_double_arguments();
     test_ref_arguments();
     test_conditional_swizzles<shader_math::hlsl::float2, shader_math::hlsl::float3, shader_math::hlsl::float4,
