@@ -171,9 +171,13 @@ inline constexpr bool arg_elem_v = std::is_same_v<U, T> || implicit_elem_v<U, T,
 // of elements Us: int when they all convert to int (glslang takes int for
 // uint16 as well), else uint when they all convert to uint; void when neither
 template <class Lg, class... Us>
-using field_elem_t =
-    std::conditional_t<(arg_elem_v<Us, std::int32_t, Lg> && ...), std::int32_t,
-                       std::conditional_t<(arg_elem_v<Us, std::uint32_t, Lg> && ...), std::uint32_t, void>>;
+struct field_elem {
+    using type =
+        std::conditional_t<(arg_elem_v<Us, std::int32_t, Lg> && ...), std::int32_t,
+                           std::conditional_t<(arg_elem_v<Us, std::uint32_t, Lg> && ...), std::uint32_t, void>>;
+};
+template <class Lg, class... Us>
+using field_elem_t = typename field_elem<Lg, Us...>::type;
 // The type mixed operands compute in: HLSL takes float when either is float,
 // half for half with an integer of any width, else the wider integer, unsigned
 // when either is (uint16 + int is a uint);

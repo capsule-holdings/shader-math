@@ -669,9 +669,15 @@ SHADER_MATH_INLINE void hassign(A& a, const V& v) {
     a = hconv<helem_t<A>, hshape_v<A>>(v);
 }
 template <class A, class B>
-concept HlslCompound = (HlslLvalue<A> || (hplain_v<A> && !std::is_const_v<A> && HlslArg<A> &&
-                                          (!HlslScalar<B> || (!hplain_v<B> && is_half_elem_v<A>)))) &&
-                       HlslArg<B> && hassignable(hshape_v<A>, hshape_v<B>);
+concept HlslCompound =
+    (HlslLvalue<A> ||
+     (hplain_v<A> && !std::is_const_v<A> && HlslArg<A> &&
+      (!HlslScalar<B> || (!hplain_v<B> && (is_half_elem_v<A> || (std::is_same_v<A, double> &&
+                                                                 is_half_elem_v<helem_t<B>>)))))) &&
+    HlslArg<B> && hassignable(hshape_v<A>, hshape_v<B>);
+// The type a += b computes in. A double on the left is a variable, not a literal
+template <class A, class B>
+using hcompound_elem_t = std::conditional_t<std::is_same_v<A, double>, double, hop_elem_t<A, B>>;
 
 SHADER_MATH_INLINE std::uint32_t half_to_bits(float x) {
     return half_bits::from_f32(x);
@@ -781,31 +787,62 @@ void operator||(const A&, const B&) = delete;
         return a;                                                                        \
     }
 #define SM_HLSL_BOTH(sym) [](const auto& x, const auto& y) { return x sym y; }
+#define SM_HLSL_COMPOUND_ELEM detail::hcompound_elem_t<A, B>
 #define SM_HLSL_NUM (!std::is_same_v<detail::helem_t<A>, bool>)
 #define SM_HLSL_INTS (detail::hint_v<A> && detail::hint_v<B>)
-SM_HLSL_COMPOUND(+, SM_HLSL_NUM, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(+))
-SM_HLSL_COMPOUND(-, SM_HLSL_NUM, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(-))
-SM_HLSL_COMPOUND(*, SM_HLSL_NUM, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(*))
-SM_HLSL_COMPOUND(/, SM_HLSL_NUM, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(/))
-SM_HLSL_COMPOUND(%, (SM_HLSL_NUM && !std::is_same_v<detail::hop_elem_t<A, B>, double>),
-                 detail::SM_HLSL_COMMON, detail::hrem_fn{})
+// b[i] has its own &= |= ^=, which older g++ finds ambiguous with these
+#define SM_HLSL_BITS (SM_HLSL_INTS && !std::is_same_v<A, detail::bref<lang_tag>>)
+SM_HLSL_COMPOUND(+, SM_HLSL_NUM, SM_HLSL_COMPOUND_ELEM, SM_HLSL_BOTH(+))
+SM_HLSL_COMPOUND(-, SM_HLSL_NUM, SM_HLSL_COMPOUND_ELEM, SM_HLSL_BOTH(-))
+SM_HLSL_COMPOUND(*, SM_HLSL_NUM, SM_HLSL_COMPOUND_ELEM, SM_HLSL_BOTH(*))
+SM_HLSL_COMPOUND(/, SM_HLSL_NUM, SM_HLSL_COMPOUND_ELEM, SM_HLSL_BOTH(/))
+SM_HLSL_COMPOUND(%, (SM_HLSL_NUM && !std::is_same_v<SM_HLSL_COMPOUND_ELEM, double>), SM_HLSL_COMPOUND_ELEM,
+                 detail::hrem_fn{})
 // s %= v.x, which is no C++ operation on floats
 template <class A, class B>
-    requires(detail::hplain_v<A> && !std::is_const_v<A> && detail::HlslScalar<A> && detail::HlslScalar<B> &&
+    requires(detail::hplain_v<A> && !std::is_const_v<A> && !std::is_same_v<A, double> &&
+             !std::is_same_v<A, bool> && detail::HlslScalar<A> && detail::HlslScalar<B> &&
              !detail::HlslCompound<A, B> && detail::HlslRem<A, B>)
 SHADER_MATH_INLINE A& operator%=(A& a, const B& b) {
     a = detail::hcast<A>(a % b);
     return a;
 }
-SM_HLSL_COMPOUND(&, SM_HLSL_INTS, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(&))
-SM_HLSL_COMPOUND(|, SM_HLSL_INTS, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(|))
-SM_HLSL_COMPOUND(^, SM_HLSL_INTS, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(^))
+SM_HLSL_COMPOUND(&, SM_HLSL_BITS, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(&))
+SM_HLSL_COMPOUND(|, SM_HLSL_BITS, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(|))
+SM_HLSL_COMPOUND(^, SM_HLSL_BITS, detail::SM_HLSL_COMMON, SM_HLSL_BOTH(^))
 SM_HLSL_COMPOUND(<<, (SM_HLSL_NUM && SM_HLSL_INTS), detail::hshift_t<A>, SM_HLSL_BOTH(<<))
 SM_HLSL_COMPOUND(>>, (SM_HLSL_NUM && SM_HLSL_INTS), detail::hshift_t<A>, SM_HLSL_BOTH(>>))
 #undef SM_HLSL_COMPOUND
+#undef SM_HLSL_COMPOUND_ELEM
+// b[i] |= v: the first component of a vector or matrix
+#define SM_HLSL_BIT_COMPOUND(sym)                                                        \
+    template <class B>                                                                   \
+        requires(detail::HlslArg<B> && !detail::BoolArg<B, lang_tag> && detail::hint_v<B>) \
+    SHADER_MATH_INLINE detail::bref<lang_tag> operator sym##=(detail::bref<lang_tag> a, const B& b) { \
+        a sym##= detail::hat<detail::helem_t<B>>(b, 0);                                 \
+        return a;                                                                        \
+    }
+SM_HLSL_BIT_COMPOUND(&)
+SM_HLSL_BIT_COMPOUND(|)
+SM_HLSL_BIT_COMPOUND(^)
+#undef SM_HLSL_BIT_COMPOUND
+// arithmetic on a bool variable does not compile (C++ would convert v.x and add)
+#define SM_HLSL_NO_BOOL(sym)                                                             \
+    template <class B>                                                                   \
+        requires(detail::HlslArg<B> && !detail::hplain_v<B>)                             \
+    void operator sym##=(bool&, const B&) = delete;
+SM_HLSL_NO_BOOL(+)
+SM_HLSL_NO_BOOL(-)
+SM_HLSL_NO_BOOL(*)
+SM_HLSL_NO_BOOL(/)
+SM_HLSL_NO_BOOL(%)
+SM_HLSL_NO_BOOL(<<)
+SM_HLSL_NO_BOOL(>>)
+#undef SM_HLSL_NO_BOOL
 #undef SM_HLSL_BOTH
 #undef SM_HLSL_NUM
 #undef SM_HLSL_INTS
+#undef SM_HLSL_BITS
 #undef SM_HLSL_COMMON
 
 #define SM_HLSL_STEP(sym)                                                                \
@@ -1184,14 +1221,14 @@ SHADER_MATH_INLINE auto dst(const A& a0, const B& b0) {
 }
 // lit(n_dot_l, n_dot_h, m) = (1, diffuse, specular, 1); specular is 0 when
 // either dot product is negative
-template <class S0, class S1, class S2, class T = float>
+template <class S0, class S1, class S2, class T = detail::hfloat_t<S0, S1, S2>>
     requires(detail::HlslScalar<S0> && detail::HlslScalar<S1> && detail::HlslScalar<S2>)
 SHADER_MATH_INLINE detail::hvec<4, T> lit(const S0& n_dot_l, const S1& n_dot_h, const S2& m) {
     const float l = detail::hat<float>(n_dot_l, 0);
     const float h = detail::hat<float>(n_dot_h, 0);
     const float diffuse = l < 0.0f ? 0.0f : l;
     const float specular = (l < 0.0f || h < 0.0f) ? 0.0f : std::pow(h, detail::hat<float>(m, 0));
-    return detail::hvec<4, T>(1.0f, diffuse, specular, 1.0f);
+    return detail::hvec<4, T>(detail::hvec<4, float>(1.0f, diffuse, specular, 1.0f));
 }
 
 // ---- select -------------------------------------------------------------------------

@@ -1389,7 +1389,15 @@ for tag, body in [
         ("rem_comp", "float r = s % ia.x;"), ("rem_comp_assign", "float r = s; r %= a.y;"),
         ("half_comp_assign", "half r = hs; r *= a.x;"), ("bool_comp_or", "bool3 r = bb; r[1] |= ka;"),
         ("bool_swz_fill", "bool3 r = bb; r.xy = bb.z;"),
+        ("bool_elem_or_vec", "bool3 r = bb; r[1] |= ia;"), ("bool_elem_and_mat", "bool3 r = bb; r[0] &= im;"),
+        # a double variable stays double next to anything
+        ("dvar_add_ints", "double r = ds; r += ia;"), ("dvar_mul_vec", "double r = ds; r *= a;"),
+        ("dvar_sub_mat", "double r = ds; r -= m;"), ("dvar_add_half", "double r = ds; r += h.x;"),
+        ("delem_add_vec", "double3 r = da; r[1] += a;"), ("delem_mat_add", "double3x3 r = dm; r[1][2] += ia;"),
+        ("lit_half", "half4 r = lit(hs, h.x, h.y);"), ("lit_mixed", "float4 r = lit(hs, a.x, h.y);"),
         # rejected
+        ("dvar_rem", "double r = ds; r %= a;"), ("delem_rem", "double3 r = da; r[1] %= ia;"),
+        ("bool_var_add", "bool r = bb.x; r += a.x;"), ("bool_var_shift", "bool r = bb.x; r <<= ia.x;"),
         ("fma_mixed", "double3 r = fma(a, da, da);"), ("lerp_ints", "float3 r = lerp(ia, ib, 0.5);"),
         ("cross_scalar", "float3 r = cross(a, s);"), ("mat_plus_vec", "float3x3 r = m + a;"),
         ("pack_float", "uint r = pack_u8(a4);"), ("pack_vec3", "uint r = pack_u8(ua);")]:
@@ -1429,7 +1437,21 @@ for tag, body in [
         ("half_bits", "int16_t r = halfBitsToInt16(hs);"), ("half_from_bits", "float16_t r = int16BitsToHalf(sa.x);"),
         ("half_ubits", "u16vec2 r = halfBitsToUint16(h.xy);"), ("half_from_ubits", "f16vec2 r = uint16BitsToHalf(sb.xy);"),
         ("pack_half_int", "uint r = packHalf2x16(ia.xy);"),
+        # mix by a bool, of bools and of scalars; int parameters given 16 bits
+        ("mix_bvecs", "bvec3 r = mix(bb, bvec3(a), bb.zyx);"), ("mix_bools", "bool r = mix(bb.x, bb.y, bb.z);"),
+        ("mix_comp_bool", "float r = mix(ia.x, a.y, bb.z);"), ("mix_comp_i64_bool", "double r = mix(la.x, a.y, bb.z);"),
+        ("field_extract_i16", "ivec3 r = bitfieldExtract(ia, int16_t(3), uint16_t(5));"),
+        ("field_insert_i16", "uvec3 r = bitfieldInsert(ua, ua.zyx, int16_t(3), 5);"),
+        ("field_extract_narrow", "i16vec3 r = bitfieldExtract(sa, int16_t(3), int16_t(5));"),
+        ("field_insert_narrow", "u16vec3 r = bitfieldInsert(sb, sb.zyx, int16_t(3), int16_t(5));"),
+        ("frexp_uint_scalar", "uint e; float r = frexp(s, e);"), ("frexp_float_elem", "vec3 e = a; float r = frexp(s, e[1]);"),
+        ("modf_int_scalar", "float q; float r = modf(ka, q);"), ("modf_int_elem", "vec3 q = a; float r = modf(ia.x, q[1]);"),
+        ("radians_elem", "float r = radians(ia[0]);"), ("sign_u16_elem", "int r = sign(sb[1]);"),
+        ("half_elem_sub", "f16vec3 r = h; r[1] -= sa.x;"),
+        ("u64_add_i64_elem", "u64vec3 r = lb; r += la.x;"), ("double_mul_uint_elem", "dvec3 r = da; r *= ua.x;"),
+        ("mat_sub_int_elem", "mat3 r = m; r -= ia.x;"), ("half_elem_add_i64", "f16vec3 r = h; r[1] += la.x;"),
         # rejected
+        ("mix_scalar_bvec", "vec3 r = mix(a, s, bb);"), ("mix_half_float_bool", "float r = mix(h.x, a.x, bb.x);"),
         ("max_half_float", "vec3 r = max(h, a);"), ("max_i16_u16", "ivec3 r = max(sa, sb);"),
         ("pow_i64", "dvec3 r = pow(a, la);"), ("sin_double", "dvec3 r = sin(da);"),
         ("sign_uint", "ivec3 r = sign(ua);"), ("abs_uint", "ivec3 r = abs(ua);"),

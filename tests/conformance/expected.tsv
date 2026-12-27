@@ -971,6 +971,20 @@ h_gen_rem_comp_assign	ok
 h_gen_half_comp_assign	ok	
 h_gen_bool_comp_or	ok	
 h_gen_bool_swz_fill	ok	
+h_gen_bool_elem_or_vec	ok	
+h_gen_bool_elem_and_mat	ok	
+h_gen_dvar_add_ints	ok	
+h_gen_dvar_mul_vec	ok	
+h_gen_dvar_sub_mat	ok	
+h_gen_dvar_add_half	ok	
+h_gen_delem_add_vec	ok	
+h_gen_delem_mat_add	ok	
+h_gen_lit_half	ok	
+h_gen_lit_mixed	ok	
+h_gen_dvar_rem	err	modulo cannot be used with doubles, cast to float first
+h_gen_delem_rem	err	modulo cannot be used with doubles, cast to float first
+h_gen_bool_var_add	err	operator cannot be used with a bool lvalue
+h_gen_bool_var_shift	err	operator cannot be used with a bool lvalue
 h_gen_fma_mixed	err	no matching function for call to 'fma'
 h_gen_lerp_ints	ok	
 h_gen_cross_scalar	ok	
@@ -1730,6 +1744,27 @@ g_gen_half_from_bits	ok
 g_gen_half_ubits	ok	
 g_gen_half_from_ubits	ok	
 g_gen_pack_half_int	ok	
+g_gen_mix_bvecs	ok	
+g_gen_mix_bools	ok	
+g_gen_mix_comp_bool	ok	
+g_gen_mix_comp_i64_bool	ok	
+g_gen_field_extract_i16	ok	
+g_gen_field_insert_i16	ok	
+g_gen_field_extract_narrow	ok	
+g_gen_field_insert_narrow	ok	
+g_gen_frexp_uint_scalar	ok	
+g_gen_frexp_float_elem	ok	
+g_gen_modf_int_scalar	ok	
+g_gen_modf_int_elem	ok	
+g_gen_radians_elem	ok	
+g_gen_sign_u16_elem	ok	
+g_gen_half_elem_sub	ok	
+g_gen_u64_add_i64_elem	ok	
+g_gen_double_mul_uint_elem	ok	
+g_gen_mat_sub_int_elem	ok	
+g_gen_half_elem_add_i64	err	g_gen_half_elem_add_i64.comp:4: 'assign' : cannot convert from ' temp int64_t' to ' temp float16_t'
+g_gen_mix_scalar_bvec	err	g_gen_mix_scalar_bvec.comp:4: 'mix' : no matching overloaded function found
+g_gen_mix_half_float_bool	err	g_gen_mix_half_float_bool.comp:4: 'mix' : ambiguous best function under implicit type conversion
 g_gen_max_half_float	err	g_gen_max_half_float.comp:4: 'max' : ambiguous best function under implicit type conversion
 g_gen_max_i16_u16	err	g_gen_max_i16_u16.comp:4: 'max' : ambiguous best function under implicit type conversion
 g_gen_pow_i64	err	g_gen_pow_i64.comp:4: 'pow' : no matching overloaded function found
