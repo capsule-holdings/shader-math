@@ -18,7 +18,6 @@ h_mix_scalar_from_mat
 h_mix_scalar_from_bool_vec
 h_mix_scalar_assign_vec
 h_mix_int_from_vec
-h_mix_bool_ternary_swz
 
 # HLSL: language rejects, shader-math accepts
 h_ctor_single_scalar
@@ -29,10 +28,11 @@ h_mat_ctor_trunc
 # GLSL: language accepts, shader-math rejects
 g_swz_on_scalar
 g_swz_nested
-g_v_not
 g_oos_double
 g_mix_bool_from_vec
 g_mix_bool_from_bvec
 
 # GLSL: language rejects, shader-math accepts
 g_cast_c_style
+g_logical_not_bvec
+g_mix_bvec_not_op

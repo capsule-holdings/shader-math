@@ -411,7 +411,7 @@ MSVC and Apple Clang are checked only at the CI runners' default versions.
   (`v.wzyx.xy`) and writing to a nested swizzle are not available (write `float4(v.wzyx).xy`). Because the member declarations
   multiply combinatorially, enabling it makes the front-end time of a translation unit that uses every vector type about 3.2x
   (measured with `bench/compile_time.py`: 3.2x on both gcc and clang). This is why it is disabled by default
-- GLSL's `not()` is `not_()` because `not` is a C++ alternative token (for `!`)
+- GLSL's `not(b)` works because C++ reads it as `!(b)`; `!b` on a `bvec`, which GLSL rejects, therefore compiles too
 - `v.x` is a proxy type (when passing it directly to variadic arguments, write `float(v.x)`)
 - The covered types are float, double and half (vectors and matrices), 16- / 32- / 64-bit int / uint vectors, and HLSL's 32-bit int / uint and bool matrices (all 1..4 × 1..4 shapes).
   16- / 64-bit integer matrices, 8-bit integers (GLSL's `int8_t`, `u8vec4`, …) and GPU-only features (textures, derivatives, atomics) are out of scope

@@ -69,6 +69,28 @@ using uint64_t2 = vector<uint64_t, 2>;
 using uint64_t3 = vector<uint64_t, 3>;
 using uint64_t4 = vector<uint64_t, 4>;
 
+// HLSL 6.2 names of the 32- and 64-bit types
+using float32_t = float;
+using float32_t1 = float1;
+using float32_t2 = float2;
+using float32_t3 = float3;
+using float32_t4 = float4;
+using float64_t = double;
+using float64_t1 = double1;
+using float64_t2 = double2;
+using float64_t3 = double3;
+using float64_t4 = double4;
+using int32_t = int;
+using int32_t1 = int1;
+using int32_t2 = int2;
+using int32_t3 = int3;
+using int32_t4 = int4;
+using uint32_t = uint;
+using uint32_t1 = uint1;
+using uint32_t2 = uint2;
+using uint32_t3 = uint3;
+using uint32_t4 = uint4;
+
 // Half vectors (HLSL half). Language-level packing: sizeof(half3) == 8
 // (4 x binary16), just as sizeof(float3) == 16 — language compatibility, not
 // a GPU ABI. Absent entirely on compilers without a half scalar type.
@@ -78,6 +100,12 @@ using half1 = vector<half, 1>;
 using half2 = vector<half, 2>;
 using half3 = vector<half, 3>;
 using half4 = vector<half, 4>;
+// On ARM, arm_neon.h declares a global float16_t: write hlsl::float16_t there
+using float16_t = half;
+using float16_t1 = half1;
+using float16_t2 = half2;
+using float16_t3 = half3;
+using float16_t4 = half4;
 #endif
 
 using float1x1 = matrix<float, 1, 1>;
@@ -186,6 +214,90 @@ using uint4x1 = matrix<uint, 4, 1>;
 using uint4x2 = matrix<uint, 4, 2>;
 using uint4x3 = matrix<uint, 4, 3>;
 using uint4x4 = matrix<uint, 4, 4>;
+
+// HLSL 6.2 names of the matrices
+using float32_t1x1 = float1x1;
+using float32_t1x2 = float1x2;
+using float32_t1x3 = float1x3;
+using float32_t1x4 = float1x4;
+using float32_t2x1 = float2x1;
+using float32_t2x2 = float2x2;
+using float32_t2x3 = float2x3;
+using float32_t2x4 = float2x4;
+using float32_t3x1 = float3x1;
+using float32_t3x2 = float3x2;
+using float32_t3x3 = float3x3;
+using float32_t3x4 = float3x4;
+using float32_t4x1 = float4x1;
+using float32_t4x2 = float4x2;
+using float32_t4x3 = float4x3;
+using float32_t4x4 = float4x4;
+using float64_t1x1 = double1x1;
+using float64_t1x2 = double1x2;
+using float64_t1x3 = double1x3;
+using float64_t1x4 = double1x4;
+using float64_t2x1 = double2x1;
+using float64_t2x2 = double2x2;
+using float64_t2x3 = double2x3;
+using float64_t2x4 = double2x4;
+using float64_t3x1 = double3x1;
+using float64_t3x2 = double3x2;
+using float64_t3x3 = double3x3;
+using float64_t3x4 = double3x4;
+using float64_t4x1 = double4x1;
+using float64_t4x2 = double4x2;
+using float64_t4x3 = double4x3;
+using float64_t4x4 = double4x4;
+using int32_t1x1 = int1x1;
+using int32_t1x2 = int1x2;
+using int32_t1x3 = int1x3;
+using int32_t1x4 = int1x4;
+using int32_t2x1 = int2x1;
+using int32_t2x2 = int2x2;
+using int32_t2x3 = int2x3;
+using int32_t2x4 = int2x4;
+using int32_t3x1 = int3x1;
+using int32_t3x2 = int3x2;
+using int32_t3x3 = int3x3;
+using int32_t3x4 = int3x4;
+using int32_t4x1 = int4x1;
+using int32_t4x2 = int4x2;
+using int32_t4x3 = int4x3;
+using int32_t4x4 = int4x4;
+using uint32_t1x1 = uint1x1;
+using uint32_t1x2 = uint1x2;
+using uint32_t1x3 = uint1x3;
+using uint32_t1x4 = uint1x4;
+using uint32_t2x1 = uint2x1;
+using uint32_t2x2 = uint2x2;
+using uint32_t2x3 = uint2x3;
+using uint32_t2x4 = uint2x4;
+using uint32_t3x1 = uint3x1;
+using uint32_t3x2 = uint3x2;
+using uint32_t3x3 = uint3x3;
+using uint32_t3x4 = uint3x4;
+using uint32_t4x1 = uint4x1;
+using uint32_t4x2 = uint4x2;
+using uint32_t4x3 = uint4x3;
+using uint32_t4x4 = uint4x4;
+#if defined(SHADER_MATH_HAS_HALF)
+using float16_t1x1 = half1x1;
+using float16_t1x2 = half1x2;
+using float16_t1x3 = half1x3;
+using float16_t1x4 = half1x4;
+using float16_t2x1 = half2x1;
+using float16_t2x2 = half2x2;
+using float16_t2x3 = half2x3;
+using float16_t2x4 = half2x4;
+using float16_t3x1 = half3x1;
+using float16_t3x2 = half3x2;
+using float16_t3x3 = half3x3;
+using float16_t3x4 = half3x4;
+using float16_t4x1 = half4x1;
+using float16_t4x2 = half4x2;
+using float16_t4x3 = half4x3;
+using float16_t4x4 = half4x4;
+#endif
 
 }  // namespace hlsl
 
@@ -1327,10 +1439,15 @@ template <class A>
 inline constexpr bool hbits32_v = is_bits32_v<helem_t<A>> || std::is_same_v<std::remove_cvref_t<A>, double>;
 template <class A>
 using hbits32_t = std::conditional_t<is_bits32_v<helem_t<A>>, helem_t<A>, float>;
+template <class A>
+inline constexpr bool hbits16_v = is_bits16_v<helem_t<A>> || std::is_same_v<std::remove_cvref_t<A>, int>;
+template <class A>
+using hbits16_t = std::conditional_t<is_bits16_v<helem_t<A>>, helem_t<A>, std::int16_t>;
 }  // namespace detail
 namespace hlsl {
 // asint / asuint / asfloat: the same bits as another 32-bit type; asint16 /
-// asuint16 / asfloat16 likewise for 16 bits
+// asuint16 / asfloat16 likewise for 16 bits. A plain int is taken for a 16-bit
+// one, which C++ promotes in every operation (asfloat16(asuint16(h) >> 1))
 #define SM_HLSL_BITCAST(name, U, cond, From)                                             \
     template <class A>                                                                   \
         requires(detail::HlslCall<A> && cond)                                            \
@@ -1341,10 +1458,10 @@ namespace hlsl {
 SM_HLSL_BITCAST(asint, int, detail::hbits32_v<A>, detail::hbits32_t<A>)
 SM_HLSL_BITCAST(asuint, uint, detail::hbits32_v<A>, detail::hbits32_t<A>)
 SM_HLSL_BITCAST(asfloat, float, detail::hbits32_v<A>, detail::hbits32_t<A>)
-SM_HLSL_BITCAST(asint16, int16_t, detail::is_bits16_v<detail::helem_t<A>>, detail::helem_t<A>)
-SM_HLSL_BITCAST(asuint16, uint16_t, detail::is_bits16_v<detail::helem_t<A>>, detail::helem_t<A>)
+SM_HLSL_BITCAST(asint16, int16_t, detail::hbits16_v<A>, detail::hbits16_t<A>)
+SM_HLSL_BITCAST(asuint16, uint16_t, detail::hbits16_v<A>, detail::hbits16_t<A>)
 #if defined(SHADER_MATH_HAS_HALF)
-SM_HLSL_BITCAST(asfloat16, detail::half_t, detail::is_bits16_v<detail::helem_t<A>>, detail::helem_t<A>)
+SM_HLSL_BITCAST(asfloat16, detail::half_t, detail::hbits16_v<A>, detail::hbits16_t<A>)
 #endif
 #undef SM_HLSL_BITCAST
 

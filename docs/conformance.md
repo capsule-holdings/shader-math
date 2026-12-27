@@ -95,6 +95,6 @@ the constructs DXC compiles to DXIL only (`tests/values/not_run.txt`).
 - Statements that need an opt-in macro (nested swizzles and multi-component matrix swizzles) are also counted as
   mismatches. To measure with them enabled, pass
   `-- -DSHADER_MATH_NESTED_SWIZZLE -DSHADER_MATH_MATRIX_SWIZZLE`.
-- Things that cannot be expressed in C++ (swizzles on scalars such as `s.xxx`, `not()`, calls whose only arguments
+- Things that cannot be expressed in C++ (swizzles on scalars such as `s.xxx`, the `!b` that `not(b)` brings along, calls whose only arguments
   are `1.0`, which becomes double, and the fact that GLSL rejects the C-style cast `(vec3)v`) are also counted as
   mismatches.

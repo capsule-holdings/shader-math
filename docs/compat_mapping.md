@@ -76,13 +76,14 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | Swizzle on a scalar `s.xxx` | ○ | ○ | × / × | A C++ float has no members |
 | `++` / `--` on a swizzle (`v.x++`, `v.xy--`) | ○ | ○ | ○ / ○ | HLSL matrix elements `m._11++` are also allowed |
 | Index `v[i]` | ○ | ○ | ○ / ○ | |
+| Index on a swizzle `v.zyx[i]` | ○ | ○ | ○ / ○ | Read and write. DXC accepts `v.zyx[i] = s` but drops the write; shader-math writes it, as GLSL does |
 | Matrix index `m[i]` | ○ (row) | ○ (column) | ○ / ○ | |
 | `m._m00` / `m._11` | ○ | − | ○ / − | |
 | Multiple matrix components `m._m00_m11` | ○ | − | △ / − | Opt-in via `SHADER_MATH_MATRIX_SWIZZLE` (2 components) / `SHADER_MATH_MATRIX_SWIZZLE3` (3 components) |
 | `.length()` | − | ○ (component count; column count for matrices) | − / ○ | |
 | Reading bool vector components `b.x` / `b[i]` | ○ | ○ | ○ / ○ | |
 | Writing bool vector components `b.x = true`, `b.x = c.y`, `b[i] = true` | ○ | ○ | ○ / ○ | Assign a bool or another component. HLSL also takes numbers (`b.x = 1`) |
-| Bool vector swizzles `b.xy`, `b.zy = c.xy` | ○ | ○ | ○ / ○ | Read, write, and `.stpq` in GLSL. Two different ones do not work as the branches of `?:` (△): convert one, `bool2(b.xy)` |
+| Bool vector swizzles `b.xy`, `b.zy = c.xy` | ○ | ○ | ○ / ○ | Read, write, and `.stpq` in GLSL. Two different ones work as the branches of `?:` |
 | Passing `v.x` to variadic arguments | − | − | △ | `v.x` is a proxy type, so pass `float(v.x)` to `printf` and similar functions |
 
 ## Operators
@@ -99,7 +100,7 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | `<` `<=` `>` `>=` | Per-component bool vector | Not available for vectors (`lessThan()` and others) | ○ / ○ | |
 | `if (a == b)` (vectors) | Error (`all()` / `any()`) | ○ (bool) | ○ / ○ | |
 | `&&` `\|\|` on bool vectors, condition of the ternary operator | Error (`and()` / `or()` / `select()`) | Error (`mix(x, y, b)`) | ○ / ○ | HLSL `and()` / `or()` have the same names as C++ alternative tokens, so they are × |
-| `!` on bool and numeric vectors, matrices | ○ | Error (`not()`) | ○ / ○ | GLSL `not()` is a C++ keyword, so use `not_()` (△) |
+| `!` on bool and numeric vectors, matrices | ○ | Error (`not()`) | ○ / ○ | GLSL `not(b)` is read as `!(b)` by C++, so `!b` compiles there too (△) |
 | `*` between matrices | Per component (float2x3 with float3x2 is an error) | Matrix product (inner dimensions must match) | ○ / ○ | In HLSL, the matrix product is `mul()` |
 | `*` between a matrix and a vector | Error (`mul()`) | `m * v` / `v * m` | ○ / ○ | |
 | `mul(a, b)` (9 forms) | ○ | − | ○ / − | With mismatched inner dimensions (`mul(v4, m3)`, `mul(m3, m23)`) the longer side is truncated, as in DXC |
@@ -145,7 +146,7 @@ matrices is HLSL only (GLSL functions take only genType).
 | − | `matrixCompMult` `outerProduct` | − / ○ | In HLSL, the component-wise product is `*` |
 | `all` `any` (numeric and bool vectors, matrices, scalars) | `all` `any` (bvec only) | ○ / ○ | For numeric values, nonzero is true (NaN is also true). HLSL also accepts a scalar bool (`all(c)`) |
 | − | `lessThan` `lessThanEqual` `greaterThan` `greaterThanEqual` `equal` `notEqual` | − / ○ | |
-| − | `not` | − / △ | `not_()` (C++ keyword) |
+| − | `not` | − / ○ | `not_()` is the older name |
 | `dst` `lit` | − | ○ / − | `lit` takes scalar arguments and returns `float4` |
 | `msad4` `AddUint64` `D3DCOLORtoUBYTE4` | − | ○ / − | `msad4` follows DXC's DXIL output (its SPIR-V output shifts the source the wrong way) |
 | `pack_u8` `pack_s8` `pack_clamp_u8` `pack_clamp_s8` `unpack_u8u32` `unpack_s8s32` `unpack_u8u16` `unpack_s8s16` | − | ○ / − | `uint8_t4_packed` and `int8_t4_packed` are `uint` |
@@ -179,7 +180,7 @@ Differences caused by C++ syntax:
 | `dot` | ○ | − (floats only) | ○ / ○ | Wraps |
 | Float functions on int | `sqrt(i)` → float3 | `sqrt(i)` → ambiguous (error) | ○ / ○ | |
 | Bit casts | `asint` `asuint` `asfloat` | `floatBitsToInt` `floatBitsToUint` `intBitsToFloat` `uintBitsToFloat` | ○ / ○ | Vectors and scalars. GLSL converts the argument implicitly (`intBitsToFloat(i16vec3)`, `uintBitsToFloat(ivec3)`) |
-| 16-bit casts | `asint16` `asuint16` `asfloat16` | `float16BitsToInt16` `float16BitsToUint16` `int16BitsToFloat16` `uint16BitsToFloat16` | ○ / ○ | Between `int16_t`, `uint16_t` and half |
+| 16-bit casts | `asint16` `asuint16` `asfloat16` | `float16BitsToInt16` `float16BitsToUint16` `int16BitsToFloat16` `uint16BitsToFloat16` | ○ / ○ | Between `int16_t`, `uint16_t` and half. An int is taken for a 16-bit integer (`asfloat16(asuint16(h) >> 1)`) |
 | `frexp` / `ldexp` | float exponent | int exponent | ○ / ○ | |
 | Bit counts and positions | `countbits` `firstbithigh` `firstbitlow` (uint) | `bitCount` `findMSB` `findLSB` (int of the argument's width) | ○ / ○ | 16, 32 and 64 bits, counted at the lane's width. On signed integers, the highest bit that differs from the sign bit; -1 where none. HLSL also takes float and half (converted to int) |
 | Bit reversal | `reversebits` (same integer type) | `bitfieldReverse` (int or uint) | ○ / ○ | HLSL: 16, 32 and 64 bits; float and half give int. GLSL: a 16-bit argument converts to int |
@@ -287,7 +288,7 @@ GPU ABI. Shader compilers also differ from each other (Slang's CPU `round`, DXC'
 
 ## Conformance rate (2026-12-27)
 
-The fraction of the 1774 cases in `tests/conformance/` (HLSL 992, GLSL 782) for which shader-math accepts and rejects
+The fraction of the 1802 cases in `tests/conformance/` (HLSL 1006, GLSL 796) for which shader-math accepts and rejects
 the same code as the language. The values exclude the out-of-scope categories. The int / uint and double cases were
 added with those features; the earlier columns cover the float / half cases only. The group of 616 systematic cases of operands and arguments of mixed types,
 widths and kinds was added after the others and is where most of the remaining mismatches were found. The 26 cases of functions on
@@ -306,22 +307,22 @@ the last group represents the mismatches found by [generated combinations](#gene
 | GLSL packing (15) | − | − | 100.0% |
 | HLSL double (51) | − | − | 100.0% |
 | GLSL double (42) | − | − | 100.0% |
-| HLSL mixed operands (369) | − | − | 98.1% |
-| GLSL mixed operands (247) | − | − | 99.2% |
+| HLSL mixed operands (369) | − | − | 98.4% |
+| GLSL mixed operands (247) | − | − | 98.8% |
 | HLSL integers in functions (12) | − | − | 100.0% |
 | GLSL integers in functions (14) | − | − | 100.0% |
-| HLSL combinations (91) | − | − | 100.0% |
-| GLSL combinations (86) | − | − | 100.0% |
-| HLSL total (991) | − | − | 98.5% |
-| GLSL total (781) | − | − | 99.1% |
+| HLSL combinations (105) | − | − | 100.0% |
+| GLSL combinations (100) | − | − | 100.0% |
+| HLSL total (1005) | − | − | 98.6% |
+| GLSL total (795) | − | − | 99.0% |
 
-With the opt-in swizzle macros (`SHADER_MATH_NESTED_SWIZZLE`, `SHADER_MATH_MATRIX_SWIZZLE`) the totals are 98.7% (HLSL)
-and 99.2% (GLSL). They stay opt-in because nested swizzles alone raise the front-end time about 2.4x. What remains then
-cannot be told apart or written in C++ (swizzles on scalars, `not()`, functional casts that go through the same
-constructor as the C-style ones, two different swizzles in `?:`), or is left out on purpose (implicit vector → scalar and
+With the opt-in swizzle macros (`SHADER_MATH_NESTED_SWIZZLE`, `SHADER_MATH_MATRIX_SWIZZLE`) the totals are 98.8% (HLSL)
+and 99.1% (GLSL). They stay opt-in because nested swizzles alone raise the front-end time about 2.4x. What remains then
+cannot be told apart or written in C++ (swizzles on scalars, `!b` and `not(b)`, functional casts that go through the same
+constructor as the C-style ones), or is left out on purpose (implicit vector → scalar and
 `bool(v)`).
 
-Measured with Apple Clang. With g++ 14.2 (libstdc++) the totals without the macros are 98.6% and 99.2%: the scalar `round(s)`
+Measured with Apple Clang. With g++ 14.2 (libstdc++) the totals without the macros are 98.7% and 99.1%: the scalar `round(s)`
 of both languages, ambiguous here because of libc++'s global overload, matches as well. The remaining mismatches correspond to the × and △ entries in
 the tables above. To measure again, run `python3 tests/conformance/run.py --cxx <compiler>`.
 
@@ -335,7 +336,7 @@ left 642 and 227; the rest was fixed from what this set showed.
 
 | | Generated | Differ before | Differ now |
 | --- | --- | --- | --- |
-| HLSL | 52,216 | 6,039 (11.6%) | 471 (0.9%) |
+| HLSL | 52,216 | 6,039 (11.6%) | 477 (0.9%) |
 | GLSL | 51,739 | 1,693 (3.3%) | 198 (0.4%) |
 
 Not counted are the differences C++ leaves no choice about: operations on plain scalars and literals alone (`s * i` on
@@ -344,8 +345,9 @@ of HLSL `modf`, `frexp` and `sincos` whose output is larger than the input and o
 (`int4 e; modf(a2, e)`): DXC's front end lets them pass, but using the result gives invalid or undefined code or crashes
 DXC, so shader-math rejects them. What is left:
 
-- `?:` whose branches have different types, or whose condition is a vector (most of the HLSL ones). The operator
-  cannot be overloaded; use `select`
+- `?:` whose branches have different element types or sizes, or whose condition is a vector (most of the HLSL ones). The
+  operator cannot be overloaded; use `select`. Two swizzles of the same type do work (`c ? v.xy : v.yx`),
+  unless each repeats a component where the other does not (`c ? v.xxy : v.xyy`)
 - A plain `double` variable next to vectors counts as an unsuffixed literal, which has the same type in C++
   (`max(half3, d)`, GLSL `vec3 + d`, HLSL `v % d`). On the left of a compound assignment it can only be a variable, and
   stays a double (HLSL `d += a`)
@@ -353,3 +355,20 @@ DXC, so shader-math rejects them. What is left:
   literal, which shader-math accepts
 - GLSL functions whose arguments are all plain scalars, one of them half and one an integer or a double, and the 8-bit
   `unpack8`
+- The 16-bit bit casts take an int (`asfloat16(i)`), because C++ computes 16-bit operands in int
+
+### Shaders in use
+
+The bodies of the functions in published shaders were compiled as they are, with only the syntax C++ does not have
+rewritten around them (`out` parameters, semantics, `cbuffer`, `uniform`) and stand-ins for textures. They are not part
+of the repository. Counted without duplicates:
+
+| | Functions | Compile |
+| --- | --- | --- |
+| HLSL: DirectXTK12, MiniEngine (DirectX-Graphics-Samples), FidelityFX FSR | 1,237 | 1,195 |
+| GLSL: webgl-noise, three.js, glTF-Sample-Renderer, filament, FidelityFX FSR | 1,018 | 879 |
+
+Two kinds of errors come from shader-math: swizzles on scalars (`luma.xxx`, 6 lines), which C++ cannot express, and `?:` with a
+bool vector as the condition (3 lines), which HLSL 2021 rejects too. The other functions use declarations that the shader
+gets from its build (uniforms, wave intrinsics), so only the rest of their bodies was checked. No function
+used a nested swizzle (`v.xyz.xy`).
