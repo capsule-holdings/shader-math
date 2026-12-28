@@ -1189,11 +1189,12 @@ SHADER_MATH_INLINE auto round(const A& a) {
         [](const auto& x) { return detail::core::round(x); }, a);
 }
 
-// libc++ declares sin(x) ... for every integer type as a template, which
+// libc++ declares sin(x) ... for bool and every integer type as a template, which
 // neither wins nor loses against the ones above; plain functions win
 #define SM_HLSL_INT_SCALAR(name, R, I) \
     SHADER_MATH_INLINE R name(I a) { return ::shader_math::hlsl::name(static_cast<float>(a)); }
 #define SM_HLSL_INT_SCALARS(name, R)               \
+    SM_HLSL_INT_SCALAR(name, R, bool)              \
     SM_HLSL_INT_SCALAR(name, R, short)             \
     SM_HLSL_INT_SCALAR(name, R, unsigned short)    \
     SM_HLSL_INT_SCALAR(name, R, int)               \
