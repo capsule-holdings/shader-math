@@ -153,6 +153,12 @@ static void test_int16() {
     const int16_t3 back = int3(70000, -70000, 5);
     CHECK(back.x == 4464 && back.y == -4464 && back.z == 5);  // modulo 2^16
     CHECK_EQF(sqrt(int16_t2(9, 16)).y, 4.0f);
+    // scalars of bool, which libc++'s own templates of these names take too
+    const bool yes = true;
+    static_assert(std::is_same_v<decltype(ceil(yes)), float> && std::is_same_v<decltype(sin(yes)), float>);
+    CHECK_EQF(ceil(yes), 1.0f);
+    CHECK_EQF(exp2(yes), 2.0f);
+    CHECK_EQF(sqrt(!yes), 0.0f);
     int16_t3 v(1, 2, 3);
     v.yz = int16_t2(-1, -2);
     v.x += 5;
