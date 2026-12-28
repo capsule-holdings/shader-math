@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798486628605,
+  "lastUpdate": 1798486631681,
   "repoUrl": "https://github.com/capsule-holdings/shader-math",
   "entries": {
     "linux-x64-gcc": [
@@ -47067,6 +47067,160 @@ window.BENCHMARK_DATA = {
           {
             "name": "half4 a * b + c [scalar]",
             "value": 6.539,
+            "unit": "ns/elem"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "1418865+emuesuenu@users.noreply.github.com",
+            "name": "Hidenori Kondo",
+            "username": "emuesuenu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "76c91d0c7a631a6dd15b7d18d49fdb0f32ddf05d",
+          "message": "Compare the values on more random inputs (#163)\n\nThe value comparison used one fixed round of 44 input sets. `run.py --seeds 1,2` now repeats it on other random inputs, with the kernels and the C++ code compiled once, and the DXC and GLSL interop jobs do so on every push. The library is unchanged.\n\nSeeds 1 to 24 were compared for this. **They showed no error in shader-math**, only the precision and the limits of the reference, which `rules.py` now describes:\n\n- lavapipe computes `exp` and `pow` as `exp2` of a product, so its error grows with the exponent. The tolerances of `exp`, `sinh`, `cosh` and `pow` grow with it too, instead of being wider everywhere. The logarithm of a value next to 1 gets an absolute tolerance of 2e-7.\n- Not compared: `ldexp` where `exp2(e)` is a denormal, `sinh` / `cosh` of a half where `exp(x)` alone overflows, and `sqrt` of a tiny negative double, which lavapipe takes for 0.\n- `D3DCOLORtoUBYTE4` may differ by one from the SPIR-V: DXC multiplies by 255.001953 for DXIL, as shader-math does, and by 255.002 for SPIR-V.\n- The allowed rounding error of a sum of products now counts a literal argument of `reflect` and is never below the result's own. The first CI run of this PR failed without that: `reflect(h, 2.0)` differed in the last bit of a half, which depends on the CPU lavapipe runs on.\n\nThe documentation gets that last difference, and one that was missing: with libc++ and MSVC an unqualified scalar `atan2(a, b)` calls the C library's function, as `pow` does.\n\n## Checked\n\n- shader-math against the true values on the 24 inputs (Apple Clang, `float` and `half`, 15 functions): below 1 ulp, except `ldexp` where the result is next to the denormals\n- The new tolerances still notice an error of 64 ulp in every value tried, for `exp`, `cosh`, `pow`, `log2`, `ldexp`, `sqrt` and `floor`\n- As in CI, with g++ 14, DXC, glslang and lavapipe in a container: every case matches on the three rounds, and with the stored values of the T4 and WARP",
+          "timestamp": "2026-12-29T04:29:53+09:00",
+          "tree_id": "c0864545696d280f1ebd6b9f9ff4a5186ee2f9d4",
+          "url": "https://github.com/capsule-holdings/shader-math/commit/76c91d0c7a631a6dd15b7d18d49fdb0f32ddf05d"
+        },
+        "date": 1798486630498,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hlsl mul(float4x4, float4x4) [NEON]",
+            "value": 3.427,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [NEON]",
+            "value": 3.439,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [NEON]",
+            "value": 1.57,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [NEON]",
+            "value": 7.006,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [NEON]",
+            "value": 16.599,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [NEON]",
+            "value": 25.769,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [NEON]",
+            "value": 1.541,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [NEON]",
+            "value": 5.26,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [NEON]",
+            "value": 23.419,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [NEON]",
+            "value": 0.557,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [NEON]",
+            "value": 0.557,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [NEON]",
+            "value": 0.696,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [NEON]",
+            "value": 2.723,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4x4) [scalar]",
+            "value": 20.699,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [scalar]",
+            "value": 9.55,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [scalar]",
+            "value": 1.939,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [scalar]",
+            "value": 4.799,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [scalar]",
+            "value": 10.007,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [scalar]",
+            "value": 20.829,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [scalar]",
+            "value": 1.457,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [scalar]",
+            "value": 3.626,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [scalar]",
+            "value": 21.492,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [scalar]",
+            "value": 0.418,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [scalar]",
+            "value": 0.557,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [scalar]",
+            "value": 2.642,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [scalar]",
+            "value": 6.555,
             "unit": "ns/elem"
           }
         ]
