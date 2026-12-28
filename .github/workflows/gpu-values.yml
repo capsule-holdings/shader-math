@@ -1,0 +1,43 @@
+# Checks that the GPU runner (NVIDIA Tesla T4) is usable through Vulkan, the
+# first step to running tests/values on a real GPU instead of lavapipe.
+# Manual only: the runner is billed per minute. Its runner group accepts only
+# this file on main, so a pull request cannot start it from another workflow.
+name: gpu-values
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  vulkan:
+    # GitHub-hosted larger runner, "NVIDIA GPU-Optimized Image for AI and HPC"
+    runs-on: linux-gpu-t4
+    timeout-minutes: 15
+    steps:
+      - name: Driver
+        run: |
+          cat /etc/os-release
+          nvidia-smi
+      - name: Install vulkan-tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends vulkan-tools
+      # what is missing, if the image has a compute-only driver
+      - name: Vulkan driver files and packages
+        run: |
+          ls -l /usr/share/vulkan/icd.d /etc/vulkan/icd.d || true
+          ldconfig -p | grep -E 'libGLX_nvidia|libnvidia-(glcore|vulkan|gl)' || true
+          dpkg -l | grep -i nvidia || true
+          apt-cache search --names-only '^libnvidia-gl' || true
+      # a software device (lavapipe) must not pass for the GPU
+      - name: Vulkan sees the NVIDIA GPU
+        run: |
+          vulkaninfo --summary | tee summary.txt
+          if ! grep -Eq 'deviceName *= .*(NVIDIA|Tesla)' summary.txt; then
+            echo "::error::no NVIDIA device in vulkaninfo"
+            exit 1
+          fi
