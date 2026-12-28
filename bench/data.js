@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798496519607,
+  "lastUpdate": 1798496522309,
   "repoUrl": "https://github.com/capsule-holdings/shader-math",
   "entries": {
     "linux-x64-gcc": [
@@ -48111,6 +48111,220 @@ window.BENCHMARK_DATA = {
           {
             "name": "half4 a * b + c [scalar]",
             "value": 8.945,
+            "unit": "ns/elem"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "1418865+emuesuenu@users.noreply.github.com",
+            "name": "Hidenori Kondo",
+            "username": "emuesuenu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f41071582aae81ed3e4b1136c15eb79fd1afef91",
+          "message": "Compute transcendental functions with SIMD (#165)\n\n`sin`, `exp`, `log`, `pow`, `atan2` and the other transcendental functions called libm for each lane. For vectors of three and four components they now run on two double lanes at a time (`detail/simd_math.hpp`): range reduction, a polynomial and one rounding.\n\n- **Speed** (Apple Silicon, `float4`): `sin` 7.4 → 4.8 ns, `tan` 10.2 → 5.1, `exp` 6.7 → 3.3, `log2` 8.2 → 4.5, `pow` 16.2 → 9.6, `atan2` 10.3 → 8.0. With `float3`, `atan2` and `sinh` are no faster than before.\n- **Accuracy**: at most about 0.51 ulp over a sample of the whole float range, where Apple's libm reaches 0.72. `tests/test_transcendental.cpp` compares every function with the double libm, special values included.\n- Scalars, two components, the scalar backend and special arguments (zeros, infinities, NaN, angles of 2^20 and more) still call libm.\n- A NEON mask test (`all_n` / `any_n`) no longer goes through memory.\n\nA y of -0 with a negative x gives +pi in `hlsl::atan2`, as in DXIL, also with MSVC, which drops an addition of 0.\n\nChecked: the test suite on every CI backend and compiler, and the value comparison of all HLSL and GLSL cases with DXC, glslang and the stored T4 values. The test allows 2.5 ulp, because glibc and UCRT reach 1.8 where libm is still called.",
+          "timestamp": "2026-12-29T07:14:35+09:00",
+          "tree_id": "38990c78ed87dcb6afb070cf6173f5fa865dc055",
+          "url": "https://github.com/capsule-holdings/shader-math/commit/f41071582aae81ed3e4b1136c15eb79fd1afef91"
+        },
+        "date": 1798496521309,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hlsl mul(float4x4, float4x4) [NEON]",
+            "value": 3.444,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [NEON]",
+            "value": 3.443,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [NEON]",
+            "value": 1.572,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [NEON]",
+            "value": 7.027,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [NEON]",
+            "value": 16.537,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [NEON]",
+            "value": 25.579,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [NEON]",
+            "value": 1.541,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [NEON]",
+            "value": 5.266,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [NEON]",
+            "value": 23.421,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [NEON]",
+            "value": 0.556,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [NEON]",
+            "value": 0.418,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [NEON]",
+            "value": 0.696,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [NEON]",
+            "value": 14.324,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [NEON]",
+            "value": 13.563,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [NEON]",
+            "value": 18.128,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [NEON]",
+            "value": 36.53,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [NEON]",
+            "value": 31.538,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [NEON]",
+            "value": 20.123,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [NEON]",
+            "value": 2.73,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4x4) [scalar]",
+            "value": 20.503,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [scalar]",
+            "value": 9.517,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [scalar]",
+            "value": 1.913,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [scalar]",
+            "value": 4.696,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [scalar]",
+            "value": 10.027,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [scalar]",
+            "value": 20.83,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [scalar]",
+            "value": 1.456,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [scalar]",
+            "value": 3.615,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [scalar]",
+            "value": 21.69,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [scalar]",
+            "value": 0.557,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [scalar]",
+            "value": 0.557,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [scalar]",
+            "value": 1.946,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [scalar]",
+            "value": 15.676,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [scalar]",
+            "value": 20.169,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [scalar]",
+            "value": 22.363,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [scalar]",
+            "value": 39.902,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [scalar]",
+            "value": 101.024,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [scalar]",
+            "value": 20.243,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [scalar]",
+            "value": 6.534,
             "unit": "ns/elem"
           }
         ]
