@@ -253,8 +253,15 @@ if(SHADER_MATH_BUILD_TESTS)
                          --cxx ${CMAKE_CXX_COMPILER} --gpu-refs --seeds 1,2 ${ARGN} --
                          "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>"
                  COMMAND_EXPAND_LISTS)
-        # it uses every CPU by itself
-        set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON)
+        # random expressions (random_cases.txt)
+        add_test(NAME ${name}_random
+                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/random_cases.py
+                         --lang ${lang} --runner $<TARGET_FILE:${name}_runner>
+                         --cxx ${CMAKE_CXX_COMPILER} --seeds 1,2 ${ARGN} --
+                         "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>"
+                 COMMAND_EXPAND_LISTS)
+        # they use every CPU by themselves
+        set_tests_properties(${name} ${name}_random PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON)
     endfunction()
 
     # Slang cross-compilation check: the same math_cases.hlsli is built with
@@ -516,7 +523,7 @@ if(SHADER_MATH_BUILD_TESTS)
                              $<TARGET_FILE:shader_math_dxc_cpp_matrix_swizzle>
                              dxc ${SM_DXC_MATRIX_SWIZZLE_SPV})
             shader_math_value_test(dxc_interop_values_check hlsl --dxc ${DXC_EXECUTABLE})
-            set_tests_properties(dxc_interop_values_check PROPERTIES
+            set_tests_properties(dxc_interop_values_check dxc_interop_values_check_random PROPERTIES
                                  ENVIRONMENT "LD_LIBRARY_PATH=${SM_DXC_ROOT}/lib")
             set_tests_properties(dxc_interop_check dxc_interop_half_check
                                  dxc_interop_matrix_swizzle_check PROPERTIES

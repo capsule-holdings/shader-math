@@ -107,6 +107,26 @@ like and in how `float` rounds to `half`. Where DXC's DXIL and SPIR-V compute di
 `atan2`, `f32tof16`, `D3DCOLORtoUBYTE4`; [slang_compat.md](slang_compat.md)), shader-math follows the DXIL, and the
 comparison with the SPIR-V expects that difference.
 
+### Random expressions
+
+`tests/values/random_cases.txt` holds about 1,000 random cases for each language: one function call, operator, compound
+assignment or constructor each, whose operands mix types, widths, swizzles, literals and casts. `random_cases.py` compares
+them on the 20 sets of ordinary inputs, and on those of two further seeds; the interop CI jobs run it for HLSL through
+SPIR-V and for GLSL.
+
+```bash
+# compare the stored cases
+python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner build/dxc_interop_values_check_runner --cxx g++
+# look for differences in 500 new ones, made from the seed 7
+python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner build/dxc_interop_values_check_runner --cxx g++ --new 7 --count 500
+```
+
+The stored cases are the ones that both sides accept and that agree, with SSE2, AVX2, NEON and the scalar backend. About 1 to 2 % of the
+new cases that compile differ, so look at each one. Known reasons are results that the languages leave undefined (`clamp` with
+min > max, a negative `float` converted to `uint`, integers beyond `half`), sums that cancel out, and lavapipe's precision.
+The tolerance is wider than that of `run.py` (relative 4e-6 for `float` and 1e-2 for `half`, absolute below 1): this check is for wrong types,
+components and conversions, not for the last bits.
+
 ### The values of a real GPU
 
 `tests/values/gpu` holds what an NVIDIA Tesla T4 computed for these cases on three routes: HLSL through DXIL and D3D12,
