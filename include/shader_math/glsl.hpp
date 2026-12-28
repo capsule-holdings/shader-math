@@ -774,13 +774,13 @@ SHADER_MATH_INLINE void imulExtended(const X& x, const Y& y, int& msb, int& lsb)
 template <class A>
     requires(detail::VecArg<A, float, 2, lang_tag>)
 SHADER_MATH_INLINE uint packUnorm2x16(const A& a) {
-    const vec2 v = detail::to_vec(a);
+    const detail::gvec<2, detail::lazy_t<float, A>> v = detail::to_vec(a);
     return detail::int_lane::unorm(v[0], 65535.0f) | (detail::int_lane::unorm(v[1], 65535.0f) << 16);
 }
 template <class A>
     requires(detail::VecArg<A, float, 2, lang_tag>)
 SHADER_MATH_INLINE uint packSnorm2x16(const A& a) {
-    const vec2 v = detail::to_vec(a);
+    const detail::gvec<2, detail::lazy_t<float, A>> v = detail::to_vec(a);
     const auto lo = static_cast<uint>(detail::int_lane::snorm(v[0], 32767.0f)) & 0xFFFFu;
     const auto hi = static_cast<uint>(detail::int_lane::snorm(v[1], 32767.0f)) & 0xFFFFu;
     return lo | (hi << 16);
@@ -788,7 +788,7 @@ SHADER_MATH_INLINE uint packSnorm2x16(const A& a) {
 template <class A>
     requires(detail::VecArg<A, float, 4, lang_tag>)
 SHADER_MATH_INLINE uint packUnorm4x8(const A& a) {
-    const vec4 v = detail::to_vec(a);
+    const detail::gvec<4, detail::lazy_t<float, A>> v = detail::to_vec(a);
     uint r = 0u;
     for (int i = 0; i < 4; ++i) r |= detail::int_lane::unorm(v[i], 255.0f) << (8 * i);
     return r;
@@ -796,7 +796,7 @@ SHADER_MATH_INLINE uint packUnorm4x8(const A& a) {
 template <class A>
     requires(detail::VecArg<A, float, 4, lang_tag>)
 SHADER_MATH_INLINE uint packSnorm4x8(const A& a) {
-    const vec4 v = detail::to_vec(a);
+    const detail::gvec<4, detail::lazy_t<float, A>> v = detail::to_vec(a);
     uint r = 0u;
     for (int i = 0; i < 4; ++i)
         r |= (static_cast<uint>(detail::int_lane::snorm(v[i], 127.0f)) & 0xFFu) << (8 * i);
@@ -805,49 +805,49 @@ SHADER_MATH_INLINE uint packSnorm4x8(const A& a) {
 template <class A>
     requires(detail::VecArg<A, float, 2, lang_tag>)
 SHADER_MATH_INLINE uint packHalf2x16(const A& a) {
-    const vec2 v = detail::to_vec(a);
+    const detail::gvec<2, detail::lazy_t<float, A>> v = detail::to_vec(a);
     return static_cast<uint>(detail::half_bits::from_f32(v[0])) |
            (static_cast<uint>(detail::half_bits::from_f32(v[1])) << 16);
 }
 template <class P>
     requires detail::ScalarArg<P, uint, lang_tag>
-SHADER_MATH_INLINE vec2 unpackUnorm2x16(const P& p0) {
+SHADER_MATH_INLINE detail::gvec<2, detail::lazy_t<float, P>> unpackUnorm2x16(const P& p0) {
     const auto p = static_cast<uint>(p0);
-    return vec2(static_cast<float>(p & 0xFFFFu) / 65535.0f, static_cast<float>(p >> 16) / 65535.0f);
+    return {static_cast<float>(p & 0xFFFFu) / 65535.0f, static_cast<float>(p >> 16) / 65535.0f};
 }
 template <class P>
     requires detail::ScalarArg<P, uint, lang_tag>
-SHADER_MATH_INLINE vec2 unpackSnorm2x16(const P& p0) {
+SHADER_MATH_INLINE detail::gvec<2, detail::lazy_t<float, P>> unpackSnorm2x16(const P& p0) {
     const auto p = static_cast<uint>(p0);
     auto f = [](uint h) {
         const float v = static_cast<float>(static_cast<std::int16_t>(static_cast<std::uint16_t>(h))) / 32767.0f;
         return v < -1.0f ? -1.0f : v;
     };
-    return vec2(f(p & 0xFFFFu), f(p >> 16));
+    return {f(p & 0xFFFFu), f(p >> 16)};
 }
 template <class P>
     requires detail::ScalarArg<P, uint, lang_tag>
-SHADER_MATH_INLINE vec4 unpackUnorm4x8(const P& p0) {
+SHADER_MATH_INLINE detail::gvec<4, detail::lazy_t<float, P>> unpackUnorm4x8(const P& p0) {
     const auto p = static_cast<uint>(p0);
-    return vec4(static_cast<float>(p & 0xFFu) / 255.0f, static_cast<float>((p >> 8) & 0xFFu) / 255.0f,
-                static_cast<float>((p >> 16) & 0xFFu) / 255.0f, static_cast<float>(p >> 24) / 255.0f);
+    return {static_cast<float>(p & 0xFFu) / 255.0f, static_cast<float>((p >> 8) & 0xFFu) / 255.0f,
+            static_cast<float>((p >> 16) & 0xFFu) / 255.0f, static_cast<float>(p >> 24) / 255.0f};
 }
 template <class P>
     requires detail::ScalarArg<P, uint, lang_tag>
-SHADER_MATH_INLINE vec4 unpackSnorm4x8(const P& p0) {
+SHADER_MATH_INLINE detail::gvec<4, detail::lazy_t<float, P>> unpackSnorm4x8(const P& p0) {
     const auto p = static_cast<uint>(p0);
     auto f = [](uint b) {
         const float v = static_cast<float>(static_cast<std::int8_t>(static_cast<std::uint8_t>(b))) / 127.0f;
         return v < -1.0f ? -1.0f : v;
     };
-    return vec4(f(p & 0xFFu), f((p >> 8) & 0xFFu), f((p >> 16) & 0xFFu), f(p >> 24));
+    return {f(p & 0xFFu), f((p >> 8) & 0xFFu), f((p >> 16) & 0xFFu), f(p >> 24)};
 }
 template <class P>
     requires detail::ScalarArg<P, uint, lang_tag>
-SHADER_MATH_INLINE vec2 unpackHalf2x16(const P& p0) {
+SHADER_MATH_INLINE detail::gvec<2, detail::lazy_t<float, P>> unpackHalf2x16(const P& p0) {
     const auto p = static_cast<uint>(p0);
-    return vec2(detail::half_bits::to_f32(static_cast<unsigned short>(p & 0xFFFFu)),
-                detail::half_bits::to_f32(static_cast<unsigned short>(p >> 16)));
+    return {detail::half_bits::to_f32(static_cast<unsigned short>(p & 0xFFFFu)),
+            detail::half_bits::to_f32(static_cast<unsigned short>(p >> 16))};
 }
 
 // packInt2x16 / packUint2x16 / packInt4x16 / packUint4x16 / packInt2x32 /
@@ -858,13 +858,13 @@ SHADER_MATH_INLINE vec2 unpackHalf2x16(const P& p0) {
     template <class A>                                                                   \
         requires detail::VecArg<A, T, N, lang_tag>                                       \
     SHADER_MATH_INLINE R name(const A& a) {                                              \
-        return detail::pack_lanes<R>(detail::gvec<N, T>(detail::to_vec(a)));             \
+        return detail::pack_lanes<R>(detail::gvec<N, detail::lazy_t<T, A>>(detail::to_vec(a))); \
     }
 #define SM_GLSL_UNPACK(name, P, T, N)                                                    \
     template <class S>                                                                   \
         requires detail::ScalarArg<S, P, lang_tag>                                       \
-    SHADER_MATH_INLINE detail::gvec<N, T> name(const S& s) {                             \
-        return detail::unpack_lanes<T, N, lang_tag>(static_cast<P>(s));                  \
+    SHADER_MATH_INLINE detail::gvec<N, detail::lazy_t<T, S>> name(const S& s) {          \
+        return detail::unpack_lanes<detail::lazy_t<T, S>, N, lang_tag>(static_cast<P>(s)); \
     }
 SM_GLSL_PACK(packInt2x16, int16_t, 2, int)
 SM_GLSL_PACK(packUint2x16, uint16_t, 2, uint)
@@ -912,21 +912,21 @@ template <class S, class V = typename detail::scalar_value<S>::type>
     requires(!detail::VecLike<S> && std::is_integral_v<V> && !std::is_same_v<V, bool>)
 SHADER_MATH_INLINE auto unpack16(const S& s) {
     if constexpr (sizeof(V) == 8 && std::is_signed_v<V>)
-        return ::shader_math::glsl::unpackInt4x16(static_cast<int64_t>(static_cast<V>(s)));
+        return ::shader_math::glsl::unpackInt4x16(static_cast<detail::lazy_t<int64_t, S>>(static_cast<V>(s)));
     else if constexpr (sizeof(V) == 8)
-        return ::shader_math::glsl::unpackUint4x16(static_cast<uint64_t>(static_cast<V>(s)));
+        return ::shader_math::glsl::unpackUint4x16(static_cast<detail::lazy_t<uint64_t, S>>(static_cast<V>(s)));
     else if constexpr (std::is_same_v<V, uint>)
         return ::shader_math::glsl::unpackUint2x16(static_cast<V>(s));
     else
-        return ::shader_math::glsl::unpackInt2x16(static_cast<int>(static_cast<V>(s)));
+        return ::shader_math::glsl::unpackInt2x16(static_cast<detail::lazy_t<int, S>>(static_cast<V>(s)));
 }
 template <class S, class V = typename detail::scalar_value<S>::type>
     requires(!detail::VecLike<S> && std::is_integral_v<V> && sizeof(V) == 8)
 SHADER_MATH_INLINE auto unpack32(const S& s) {
     if constexpr (std::is_signed_v<V>)
-        return ::shader_math::glsl::unpackInt2x32(static_cast<int64_t>(static_cast<V>(s)));
+        return ::shader_math::glsl::unpackInt2x32(static_cast<detail::lazy_t<int64_t, S>>(static_cast<V>(s)));
     else
-        return ::shader_math::glsl::unpackUint2x32(static_cast<uint64_t>(static_cast<V>(s)));
+        return ::shader_math::glsl::unpackUint2x32(static_cast<detail::lazy_t<uint64_t, S>>(static_cast<V>(s)));
 }
 
 // packDouble2x32 / unpackDouble2x32 (GLSL 8.4): low 32 bits in x, high in y
@@ -934,12 +934,12 @@ template <class A>
     requires detail::VecArg<A, uint, 2, lang_tag>
 SHADER_MATH_INLINE double packDouble2x32(const A& a) {
     return detail::bitcast_lane<double>(
-        detail::pack_lanes<uint64_t>(detail::gvec<2, uint>(detail::to_vec(a))));
+        detail::pack_lanes<uint64_t>(detail::gvec<2, detail::lazy_t<uint, A>>(detail::to_vec(a))));
 }
 template <class S>
     requires detail::ScalarArg<S, double, lang_tag>
-SHADER_MATH_INLINE uvec2 unpackDouble2x32(const S& s) {
-    return detail::unpack_lanes<uint, 2, lang_tag>(
+SHADER_MATH_INLINE detail::gvec<2, detail::lazy_t<uint, S>> unpackDouble2x32(const S& s) {
+    return detail::unpack_lanes<detail::lazy_t<uint, S>, 2, lang_tag>(
         detail::bitcast_lane<uint64_t>(static_cast<double>(s)));
 }
 

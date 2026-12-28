@@ -1618,6 +1618,15 @@ concept MixedVec3 =
     !(std::is_same_v<vec_elem_t<A>, vec_elem_t<B>> &&
       std::is_same_v<vec_elem_t<A>, vec_elem_t<C>>) &&
     !std::is_void_v<common3_elem_t<A, B, C>>;
+// T, dependent on Arg: a function template whose body names a vector type of its
+// own (gvec<4, uint16_t>) instantiates it, swizzles included, wherever the header
+// is read. With gvec<4, lazy_t<uint16_t, A>> only a call does.
+template <class T, class Arg>
+struct lazy {
+    using type = T;
+};
+template <class T, class Arg>
+using lazy_t = typename lazy<T, Arg>::type;
 // GLSL functions with float and double overloads: a half argument converts to
 // either, so half next to float or a 32- / 64-bit integer is ambiguous
 // (max(vec3, f16vec3)). The operators, pow and atan take it.
@@ -2865,7 +2874,8 @@ struct SHADER_MATH_MAY_ALIAS bswzn {
 };
 
 // The mask register and the component accessors share one union, with the
-// members of the float vectors of the same width and language.
+// members of the float vectors of the same width and language. Lg is a template
+// parameter so that the headers do not instantiate the members of every width.
 template <int W, class Lang>
 struct bvec_store;
 #define SM_SW1(name, i0) ::shader_math::detail::bswz<N, i0, Lg> name;
@@ -2873,10 +2883,10 @@ struct bvec_store;
 #define SM_SW3(name, i0, i1, i2) ::shader_math::detail::bswzn<N, Lg, i0, i1, i2> name;
 #define SM_SW4(name, i0, i1, i2, i3) ::shader_math::detail::bswzn<N, Lg, i0, i1, i2, i3> name;
 #define SM_BVEC_STORE(W, LANG, MEMBERS)                                 \
-    template <>                                                         \
-    struct bvec_store<W, LANG> {                                        \
+    template <class Lg>                                                 \
+        requires std::is_same_v<Lg, LANG>                               \
+    struct bvec_store<W, Lg> {                                          \
         static constexpr int N = W;                                     \
-        using Lg = LANG;                                                \
         union {                                                         \
             mreg m_;                                                    \
             MEMBERS                                                     \
