@@ -124,7 +124,8 @@ python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner bu
 The stored cases are the ones that both sides accept and that agree, with SSE2, AVX2, NEON and the scalar backend. About 1 to 2 % of the
 new cases that compile differ, so look at each one. Known reasons are results that the languages leave undefined (`clamp` with
 min > max, a negative `float` converted to `uint`, integers beyond `half`), sums that cancel out, and lavapipe's precision.
-The tolerance is wider than that of `run.py` (relative 4e-6 for `float` and 1e-2 for `half`, absolute below 1): this check is for wrong types,
+The tolerance is wider than that of `run.py` (relative 4e-6 for `float` and 1e-2 for `half`, absolute below 1; sums of products in `half`
+follow the rule of `run.py`): this check is for wrong types,
 components and conversions, not for the last bits.
 
 ### The values of a real GPU

@@ -227,6 +227,19 @@ def tolerance_of(c):
     return max([TOLERANCE.get(k, 0.0) for k in kinds] + looser), bool(kinds & set("fhd"))
 
 
+def half_sum(c):
+    """rules.py's bound of the intermediate values, given the inputs, of a sum of products in half; None for other cases.
+
+    What it rounds to, and whether it overflows on the way, is left to the implementation.
+    """
+    if "h" not in {t.kind for t, _ in c.params + c.locals} and not re.search(r"\b(?:half\d?|f16vec\d|float16_t)\(", c.body):
+        return None
+    rule = rules.Rule(c)
+    (_, name), = c.locals
+    expr = rule.expr[name]
+    return (lambda inp: rule.scale(expr, inp)) if rule.is_sum(expr) or rules.calls("faceforward", expr) else None
+
+
 def same(kind, r, v, tolerance, floating):
     if r == v:
         return True
@@ -245,8 +258,13 @@ def compare(todo, ref, cpp, values, label, show, strict):
         tolerance, floating = tolerance_of(c)
         tolerance /= 2 if strict else 1
         (t, _), = c.locals
-        w = run.WORDS.get(t.kind, 1)
+        w, size, usual = run.WORDS.get(t.kind, 1), half_sum(c), tolerance
         for s in range(run.EDGE_FROM):
+            if size:
+                scale = size([[values[s, t.kind, a, k] for k in range(run.elements(t))] for a, (t, _) in enumerate(c.params)])
+                if scale > math.sqrt(run.FMAX["h"]) / 4:
+                    continue
+                tolerance = max(usual, rules.SUM_ULPS * rules.EPS["h"] * scale)
             r, v = ([run.from_words(t.kind, side[c.cid][s][i * w:i * w + w]) for i in range(run.elements(t))]
                     for side in (ref, cpp))
             if not all(same(t.kind, x, y, tolerance, floating) for x, y in zip(r, v)):
