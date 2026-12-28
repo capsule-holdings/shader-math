@@ -1441,7 +1441,7 @@ SHADER_MATH_INLINE detail::hvec<4, T> lit(const S0& n_dot_l, const S1& n_dot_h, 
     const float h = detail::hat<float>(n_dot_h, 0);
     const float diffuse = l < 0.0f ? 0.0f : l;
     const float specular = (l < 0.0f || h < 0.0f) ? 0.0f : std::pow(h, detail::hat<float>(m, 0));
-    return detail::hvec<4, T>(detail::hvec<4, float>(1.0f, diffuse, specular, 1.0f));
+    return detail::hvec<4, T>(detail::hvec<4, detail::lazy_t<float, S0>>(1.0f, diffuse, specular, 1.0f));
 }
 
 // ---- select -------------------------------------------------------------------------
@@ -1753,7 +1753,7 @@ SHADER_MATH_INLINE auto AddUint64(const A& a0, const B& b0) {
 }
 // D3DCOLORtoUBYTE4(c): c.zyxw scaled to 0..255 as ints
 template <class I = int>
-SHADER_MATH_INLINE detail::hvec<4, I> D3DCOLORtoUBYTE4(const float4& c) {
+SHADER_MATH_INLINE detail::hvec<4, I> D3DCOLORtoUBYTE4(const detail::hvec<4, detail::lazy_t<float, I>>& c) {
     using T = std::conditional_t<sizeof(I) == 4, float, I>;
     return detail::hvec<4, I>(detail::hvec<4, T>(c[2], c[1], c[0], c[3]) * 255.001953f);
 }
