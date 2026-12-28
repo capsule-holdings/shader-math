@@ -274,8 +274,9 @@ Values:
 - Contraction of the user's own scalar expressions (`-ffp-contract`) depends on the compiler (clang contracts by
   default; gcc does not in ISO mode)
 - An unqualified scalar `pow(s, t)` under `using namespace` calls the C library's global `::pow` with libc++ and MSVC,
-  which computes `pow(-2, 3)` as -8 instead of NaN. Calls with a vector argument or a component (`pow(v.x, t)`), and
-  qualified ones, do not
+  which computes `pow(-2, 3)` as -8 instead of NaN. So does `atan2(s, t)`, which is then -π for a `y` of -0 and a negative
+  `x`, and 0 or ±π for two zeros, where `hlsl::atan2` gives +π and π/2. Calls with a vector argument or a component
+  (`pow(v.x, t)`), qualified ones, and those between the opt-in syntax headers do not
 - Transcendental functions use each platform's libm (glibc / Apple / UCRT), so results differ by some ulps. They also
   differ from GPUs
 - With ARMv8.2 FEAT_FP16, half is rounded to fp16 after every operation. Otherwise it is widened to f32, computed, and
