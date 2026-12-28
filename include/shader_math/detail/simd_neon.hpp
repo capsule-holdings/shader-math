@@ -88,20 +88,14 @@ struct ops {
         vst1q_u32(t, m);
         return t[i] != 0u;
     }
+    // 16 bits of each of the first n lanes
+    static SHADER_MATH_INLINE std::uint64_t mask_bits(mreg m, int n) {
+        return vget_lane_u64(vreinterpret_u64_u16(vmovn_u32(m)), 0) & (~std::uint64_t{0} >> (64 - 16 * n));
+    }
     static SHADER_MATH_INLINE bool all_n(mreg m, int n) {
-        unsigned t[4];
-        vst1q_u32(t, m);
-        for (int i = 0; i < n; ++i)
-            if (t[i] == 0u) return false;
-        return true;
+        return mask_bits(m, n) == ~std::uint64_t{0} >> (64 - 16 * n);
     }
-    static SHADER_MATH_INLINE bool any_n(mreg m, int n) {
-        unsigned t[4];
-        vst1q_u32(t, m);
-        for (int i = 0; i < n; ++i)
-            if (t[i] != 0u) return true;
-        return false;
-    }
+    static SHADER_MATH_INLINE bool any_n(mreg m, int n) { return mask_bits(m, n) != 0; }
 };
 
 // 32-bit integer lanes, signed (iops) or unsigned (uops), in one register type

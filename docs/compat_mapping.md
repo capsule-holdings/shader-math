@@ -129,7 +129,7 @@ matrices is HLSL only (GLSL functions take only genType).
 | `sqrt` | Same name | ○ / ○ | |
 | `rsqrt` | `inversesqrt` | ○ / ○ | Exact version that does not use approximation instructions |
 | `rcp` | − | ○ / − | Exact 1/x |
-| `exp` `exp2` `log` `log2` `pow` | Same names | ○ / ○ | Calls libm per lane. `pow` of a negative base or a NaN is NaN (the compilers emit `exp2(y * log2(x))`), except for the exponent 2, which DXC compiles to `x * x` |
+| `exp` `exp2` `log` `log2` `pow` | Same names | ○ / ○ | Three and four components are computed with SIMD in double precision; scalars, two components and special arguments by libm. `pow` of a negative base or a NaN is NaN (the compilers emit `exp2(y * log2(x))`), except for the exponent 2, which DXC compiles to `x * x` |
 | `log10` | − | ○ / − | |
 | `sin` `cos` `tan` `asin` `acos` `atan` `sinh` `cosh` `tanh` | Same names | ○ / ○ | In GLSL, `glsl::sin(d)` of a plain C++ `double` computes in float, because `d` is taken for a literal or a value computed with one; `exp`, `log`, `pow` and the others without a `double` form do the same. An unqualified `sin(d)` calls the C function |
 | − | `asinh` `acosh` `atanh` | − / ○ | |
@@ -277,8 +277,9 @@ Values:
   which computes `pow(-2, 3)` as -8 instead of NaN. So does `atan2(s, t)`, which is then -π for a `y` of -0 and a negative
   `x`, and 0 or ±π for two zeros, where `hlsl::atan2` gives +π and π/2. Calls with a vector argument or a component
   (`pow(v.x, t)`), qualified ones, and those between the opt-in syntax headers do not
-- Transcendental functions use each platform's libm (glibc / Apple / UCRT), so results differ by some ulps. They also
-  differ from GPUs
+- Transcendental functions of scalars and of two components use each platform's libm (glibc / Apple / UCRT), so results
+  differ by some ulps between platforms, and in the last bit from those of three and four components, which are computed with
+  SIMD (within 0.52 ulp). They also differ from GPUs
 - With ARMv8.2 FEAT_FP16, half is rounded to fp16 after every operation. Otherwise it is widened to f32, computed, and
   converted back (rounded twice)
 - Under `-ffast-math`, NaN checks and the NaN rules of `min` / `max` may break (DXC's DXIL is also fast-math)

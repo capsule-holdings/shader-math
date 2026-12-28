@@ -321,7 +321,7 @@ genType = スカラー / ベクトルだけなので `glsl` で `abs(mat3)` は�
 - `min` / `max` は片方が NaN ならもう片方を返す（IEEE の minNum / maxNum。D3D の規則）。そのため `saturate(NaN) = 0`、
   `clamp(NaN, lo, hi) = lo`。全 backend で同じ（GLSL は未定義なので、この挙動でも仕様の範囲内）
 - `rcp` / `rsqrt` / `inversesqrt` は近似命令（`rcpps` / `rsqrtps`）を使わない正確版
-- 超越関数は per-lane で libm を呼ぶ（SIMD 多項式近似はしない）。底が負の `pow` はシェーダーと同じく NaN（シェーダーは `exp2(y * log2(x))` で計算する）。指数が 2 のときだけは例外
+- 3・4 要素のベクトルの超越関数は、SIMD の倍精度で計算して最後に 1 回だけ丸める（誤差は 0.52 ulp 以内）。スカラー、2 要素、scalar バックエンド、特別な引数（0、無限大、NaN、2^20 以上の sin など）は libm を呼ぶ。底が負の `pow` はシェーダーと同じく NaN（シェーダーは `exp2(y * log2(x))` で計算する）。指数が 2 のときだけは例外
 - `select(c, a, b)` は c が真の成分で a、`mix(x, y, bvec)` は真の成分で y（引数の順が逆）
 - `lerp` は `x + s*(y - x)`（DXC の DXIL と同じ）、`mix` は `x*(1 - a) + y*a`（GLSL の定義式。`mix(x, y, 1) = y` が
   x と y の大きさに関係なく正確）。違いは丸めだけ

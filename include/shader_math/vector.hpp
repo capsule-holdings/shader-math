@@ -2194,9 +2194,9 @@ SHADER_MATH_INLINE auto rsqrt_impl(const A& a) {
     return vec_t<A>(vops<T>::div(vops<T>::splat(T(1.0f)), vops<T>::sqrt(to_vec(a).q_)));
 }
 
-// ---- transcendental functions: per-lane libm --------------------------------
-// No SIMD polynomial approximations: correctness and cross-checkability first.
-// half computes in f32 and narrows.
+// ---- transcendental functions -----------------------------------------------
+// detail/simd_math.hpp for three and four lanes on the SIMD backends, libm
+// otherwise and for the few arguments simd_math leaves out. half computes in f32 and narrows.
 template <int N, class T, class Lg, class F>
 SHADER_MATH_INLINE fvec<N, T, Lg> map_lanes(const fvec<N, T, Lg>& v, F&& f) {
     float t[4];
@@ -2215,27 +2215,72 @@ SHADER_MATH_INLINE fvec<N, T, Lg> map_lanes2(const fvec<N, T, Lg>& a, const fvec
     return fvec<N, T, Lg>(from_f32_regs<T>(ops::load4(ta)));
 }
 
-#define SM_VEC_LIBM_FN(name, call)                                   \
-    template <class A>                                               \
-        requires NonDoubleFloatVec<A>                                \
-    SHADER_MATH_INLINE auto name(const A& a) {                       \
-        const vec_t<A> v = to_vec(a);                                \
-        return map_lanes(v, [](float x) { return call; });           \
-    }
+// fn(v): simd_math's kernel where all lanes r meet the condition, and libm lane
+// by lane where one does not. Two lanes stay with libm: it is about as fast
+// there, and scalars, for which it is faster, run as two lanes.
+#if defined(SHADER_MATH_HAS_SIMD_MATH)
+SHADER_MATH_INLINE mreg lanes_between(freg lo, freg r, freg hi) {
+    return ops::m_and(ops::cmp_lt(lo, r), ops::cmp_lt(r, hi));
+}
+// positive and finite; finite; |r| < limit
+SHADER_MATH_INLINE mreg lanes_positive(freg r) {
+    return lanes_between(ops::zero(), r, ops::splat(std::numeric_limits<float>::infinity()));
+}
+SHADER_MATH_INLINE mreg lanes_below(freg r, float limit) { return ops::cmp_lt(ops::abs(r), ops::splat(limit)); }
+#  define SM_VEC_LIBM_FN(fn, name, condition)                                              \
+      template <class A>                                                                   \
+          requires NonDoubleFloatVec<A>                                                    \
+      SHADER_MATH_INLINE auto fn(const A& a) {                                             \
+          using T = vec_elem_t<A>;                                                         \
+          constexpr int N = vec_size_v<A>;                                                 \
+          const vec_t<A> v = to_vec(a);                                                    \
+          [[maybe_unused]] const auto libm = [](float x) { return std::name(x); };         \
+          if constexpr (N > 2) {                                                           \
+              const freg r = to_f32_regs<T>(v.q_);                                         \
+              condition                                                                    \
+              return vec_t<A>(from_f32_regs<T>(simd_math::name##_regs(r)));                 \
+          } else {                                                                         \
+              return map_lanes(v, libm);                                                   \
+          }                                                                                \
+      }
+#else
+#  define SM_VEC_LIBM_FN(fn, name, condition)                                              \
+      template <class A>                                                                   \
+          requires NonDoubleFloatVec<A>                                                    \
+      SHADER_MATH_INLINE auto fn(const A& a) {                                             \
+          const vec_t<A> v = to_vec(a);                                                    \
+          return map_lanes(v, [](float x) { return std::name(x); });                       \
+      }
+#endif
+#define SM_ALWAYS
+#define SM_WHERE(mask) \
+    if (!ops::all_n(mask, N)) return map_lanes(v, libm); else
+#define SM_POSITIVE SM_WHERE(lanes_positive(r))
+#define SM_BELOW(limit) SM_WHERE(lanes_below(r, limit))
 
-SM_VEC_LIBM_FN(exp, std::exp(x))
-SM_VEC_LIBM_FN(exp2, std::exp2(x))
-SM_VEC_LIBM_FN(log, std::log(x))
-SM_VEC_LIBM_FN(log2, std::log2(x))
-SM_VEC_LIBM_FN(sin, std::sin(x))
-SM_VEC_LIBM_FN(cos, std::cos(x))
-SM_VEC_LIBM_FN(tan, std::tan(x))
-SM_VEC_LIBM_FN(asin, std::asin(x))
-SM_VEC_LIBM_FN(acos, std::acos(x))
-SM_VEC_LIBM_FN(atan, std::atan(x))
-SM_VEC_LIBM_FN(sinh, std::sinh(x))
-SM_VEC_LIBM_FN(cosh, std::cosh(x))
-SM_VEC_LIBM_FN(tanh, std::tanh(x))
+SM_VEC_LIBM_FN(exp, exp, SM_ALWAYS)
+SM_VEC_LIBM_FN(exp2, exp2, SM_ALWAYS)
+SM_VEC_LIBM_FN(log, log, SM_POSITIVE)
+SM_VEC_LIBM_FN(log2, log2, SM_POSITIVE)
+SM_VEC_LIBM_FN(sin, sin, SM_BELOW(simd_math::reduce_max))
+SM_VEC_LIBM_FN(cos, cos, SM_BELOW(simd_math::reduce_max))
+SM_VEC_LIBM_FN(tan, tan, SM_BELOW(simd_math::reduce_max))
+SM_VEC_LIBM_FN(asin, asin, SM_ALWAYS)
+SM_VEC_LIBM_FN(acos, acos, SM_ALWAYS)
+SM_VEC_LIBM_FN(atan, atan, SM_ALWAYS)
+SM_VEC_LIBM_FN(sinh, sinh, SM_ALWAYS)
+SM_VEC_LIBM_FN(cosh, cosh, SM_ALWAYS)
+SM_VEC_LIBM_FN(tanh, tanh, SM_ALWAYS)
+// language-specific cores (exposed under their names by hlsl.hpp / glsl.hpp only)
+SM_VEC_LIBM_FN(log10_impl, log10, SM_POSITIVE)  // hlsl::log10
+SM_VEC_LIBM_FN(asinh_impl, asinh, SM_BELOW(1e30f))  // glsl::asinh
+SM_VEC_LIBM_FN(acosh_impl, acosh,  // glsl::acosh, for 1 and more
+               SM_WHERE(lanes_between(ops::splat(0.99999994f), r, ops::splat(1e30f))))
+SM_VEC_LIBM_FN(atanh_impl, atanh, SM_BELOW(1.0f))  // glsl::atanh
+#undef SM_ALWAYS
+#undef SM_WHERE
+#undef SM_POSITIVE
+#undef SM_BELOW
 #undef SM_VEC_LIBM_FN
 
 // pow(x, y) as shaders compute it, exp2(y * log2(x)): NaN for a negative x or
@@ -2251,7 +2296,17 @@ template <class A, class B>
 SHADER_MATH_INLINE auto pow(const A& a, const B& b) {
     const vec_t<A> av = to_vec(a);
     const vec_t<A> bv = to_vec(b);
-    return map_lanes2(av, bv, [](float x, float y) { return pow_lane(x, y); });
+#if defined(SHADER_MATH_HAS_SIMD_MATH)
+    using T = vec_elem_t<A>;
+    constexpr int N = vec_size_v<A>;
+    if constexpr (N > 2) {
+        const freg x = to_f32_regs<T>(av.q_), y = to_f32_regs<T>(bv.q_);
+        const mreg finite = lanes_below(y, std::numeric_limits<float>::infinity());
+        if (ops::all_n(ops::m_and(lanes_positive(x), finite), N))
+            return vec_t<A>(from_f32_regs<T>(simd_math::pow_regs(x, y)));
+    }
+#endif
+    return map_lanes2(av, bv, [](float s, float t) { return pow_lane(s, t); });
 }
 // GLSL's pow and atan have no scalar second argument, and no double overload
 // to make half next to float ambiguous
@@ -2267,26 +2322,8 @@ SHADER_MATH_INLINE auto pow(const A& a, const B& b) {
 template <class A, class S>
     requires(NonDoubleFloatVec<A> && !is_glsl_v<vec_lang_t<A>> && ScalarOf<S, A>)
 SHADER_MATH_INLINE auto pow(const A& a, const S& s) {
-    using T = vec_elem_t<A>;
-    const vec_t<A> av = to_vec(a);
-    const float y = static_cast<float>(static_cast<T>(s));
-    return map_lanes(av, [y](float x) { return pow_lane(x, y); });
+    return pow(a, vec_t<A>(static_cast<vec_elem_t<A>>(s)));
 }
-
-// language-specific unary libm cores (exposed under their names by hlsl.hpp /
-// glsl.hpp only)
-#define SM_VEC_LIBM_IMPL(name, call)                                 \
-    template <class A>                                               \
-        requires NonDoubleFloatVec<A>                                \
-    SHADER_MATH_INLINE auto name(const A& a) {                       \
-        const vec_t<A> v = to_vec(a);                                \
-        return map_lanes(v, [](float x) { return call; });           \
-    }
-SM_VEC_LIBM_IMPL(log10_impl, std::log10(x))  // hlsl::log10
-SM_VEC_LIBM_IMPL(asinh_impl, std::asinh(x))  // glsl::asinh
-SM_VEC_LIBM_IMPL(acosh_impl, std::acosh(x))  // glsl::acosh
-SM_VEC_LIBM_IMPL(atanh_impl, std::atanh(x))  // glsl::atanh
-#undef SM_VEC_LIBM_IMPL
 
 // x * 2^e, rounded once like std::ldexp: the product is exact as a double
 SHADER_MATH_INLINE float ldexp_lane(float x, int e) {
@@ -2303,7 +2340,8 @@ template <class A, class B>
 SHADER_MATH_INLINE auto ldexp_impl(const A& a, const B& b) {
     const vec_t<A> av = to_vec(a);
     const vec_t<A> bv = to_vec(b);
-    return map_lanes2(av, bv, [](float x, float e) { return x * std::exp2(e); });
+    using T = vec_elem_t<A>;
+    return vec_t<A>(from_f32_regs<T>(ops::mul(to_f32_regs<T>(av.q_), to_f32_regs<T>(exp2(bv).q_))));
 }
 
 // std::frexp on lanes that are normal numbers or zeros (false otherwise)
@@ -2363,6 +2401,21 @@ SHADER_MATH_INLINE fvec<N, T, Lg> frexp_impl(const A& a, fvec<N, T, Lg>& e) {
     return fvec<N, T, Lg>(vops<T>::load4(m));
 }
 
+#if defined(SHADER_MATH_HAS_SIMD_MATH)
+// std::atan2 on the first N lanes; false when one is NaN, as it is for two
+// zeros and for two infinities, which are left to the caller
+template <int N>
+SHADER_MATH_INLINE bool atan2_regs([[maybe_unused]] freg y, [[maybe_unused]] freg x,
+                                   [[maybe_unused]] freg& r) {
+    if constexpr (N > 2) {
+        r = simd_math::atan2_regs(y, x);
+        return ops::all_n(ops::cmp_eq(r, r), N);
+    } else {
+        return false;
+    }
+}
+#endif
+
 // DXC lowers atan2 to DXIL as atan(y / x) and a quadrant chosen with y >= 0 and
 // x == 0: a y of -0 counts as positive, two zeros give pi/2, two infinities NaN
 SHADER_MATH_INLINE float atan2_dxil_lane(float y, float x) {
@@ -2375,6 +2428,16 @@ template <class A, class B>
 SHADER_MATH_INLINE auto atan2_dxil_impl(const A& y, const B& x) {
     const vec_t<A> yv = to_vec(y);
     const vec_t<A> xv = to_vec(x);
+#if defined(SHADER_MATH_HAS_SIMD_MATH)
+    // a y of -0 becomes +0 where x < 0 (not by adding 0, which MSVC drops)
+    using T = vec_elem_t<A>;
+    const freg yr = to_f32_regs<T>(yv.q_), xr = to_f32_regs<T>(xv.q_);
+    const freg zero = ops::zero();
+    const mreg clear = ops::m_and(ops::cmp_lt(xr, zero), ops::cmp_eq(yr, zero));
+    freg r = zero;
+    if (atan2_regs<vec_size_v<A>>(ops::sel(clear, zero, yr), xr, r))
+        return vec_t<A>(from_f32_regs<T>(r));
+#endif
     return map_lanes2(yv, xv, [](float a, float b) { return atan2_dxil_lane(a, b); });
 }
 
@@ -2384,6 +2447,12 @@ template <class A, class B>
 SHADER_MATH_INLINE auto atan2_impl(const A& y, const B& x) {
     const vec_t<A> yv = to_vec(y);
     const vec_t<A> xv = to_vec(x);
+#if defined(SHADER_MATH_HAS_SIMD_MATH)
+    using T = vec_elem_t<A>;
+    freg r = ops::zero();
+    if (atan2_regs<vec_size_v<A>>(to_f32_regs<T>(yv.q_), to_f32_regs<T>(xv.q_), r))
+        return vec_t<A>(from_f32_regs<T>(r));
+#endif
     return map_lanes2(yv, xv, [](float a, float b) { return std::atan2(a, b); });
 }
 
@@ -2535,8 +2604,21 @@ SHADER_MATH_INLINE fvec<N, T, Lg> modf(const A& a, fvec<N, T, Lg>& ip) {
 template <class A, int N, class T, class Lg>
     requires(NonDoubleFloatVec<A> && std::is_same_v<vec_t<A>, fvec<N, T, Lg>>)
 SHADER_MATH_INLINE void sincos_impl(const A& a, fvec<N, T, Lg>& s, fvec<N, T, Lg>& c) {
-    s = sin(a);
-    c = cos(a);
+#if defined(SHADER_MATH_HAS_SIMD_MATH)
+    if constexpr (N > 2) {
+        const freg r = to_f32_regs<T>(to_vec(a).q_);
+        if (ops::all_n(lanes_below(r, simd_math::reduce_max), N)) {
+            freg sr = ops::zero(), cr = ops::zero();
+            simd_math::sincos_regs(r, sr, cr);
+            s = fvec<N, T, Lg>(from_f32_regs<T>(sr));
+            c = fvec<N, T, Lg>(from_f32_regs<T>(cr));
+            return;
+        }
+    }
+#endif
+    const vec_t<A> v = to_vec(a);  // s or c can be a
+    s = sin(v);
+    c = cos(v);
 }
 
 // ---- geometric functions (same meaning in both languages) ------------------

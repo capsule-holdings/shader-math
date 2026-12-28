@@ -153,6 +153,7 @@ if(SHADER_MATH_BUILD_TESTS)
         tests/test_global_shadow.cpp
         tests/test_pad_lanes.cpp
         tests/test_random.cpp
+        tests/test_transcendental.cpp
         tests/test_proxy_alias.cpp
         tests/test_std.cpp
         tests/test_stpq.cpp)
