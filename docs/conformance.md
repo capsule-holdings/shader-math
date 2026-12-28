@@ -97,8 +97,9 @@ values each reason left out. Not covered: the constructs DXC compiles to DXIL on
 `--dxil` compiles the HLSL cases to DXIL instead, and `d3d12_batch_runner` runs them on D3D12: on WARP, or with `--vendor`
 on a GPU. The `gpu-values` workflow, started by hand, compares through DXIL and SPIR-V on an NVIDIA GPU. CI does not
 require agreement there: on WARP about 9 % of the HLSL cases differ, mostly in the precision of `sin`, `atan` and the
-like and in how `float` rounds to `half`. DXC also lowers `frexp` and `modf` differently: through DXIL `frexp` returns
-the mantissa without its sign, and `modf` of an infinity returns NaN.
+like and in how `float` rounds to `half`. Where DXC's DXIL and SPIR-V compute different values (`frexp`, `modf`,
+`f32tof16`; [slang_compat.md](slang_compat.md)), shader-math follows the DXIL, and the comparison with the SPIR-V expects
+that difference.
 
 ## Reading the results
 

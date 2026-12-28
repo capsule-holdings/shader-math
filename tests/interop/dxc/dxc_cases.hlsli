@@ -9,6 +9,19 @@ float4 case_exact_frexp(float4 a)
     return m + e * 0.25f;
 }
 
+// 1 where the fraction of an infinity is NaN
+float4 case_exact_modf_inf(float4 a)
+{
+    float4 ip;
+    float4 fr = modf(a * 3.0e38f * 1000.0f, ip);
+    return select(isnan(fr), 1.0f, 0.0f) + select(isinf(ip), 2.0f, 0.0f);
+}
+
+float4 case_bits_f32tof16_rounding(float4 a, float4 b)
+{
+    return asfloat(f32tof16(a * 3.1f) | (f32tof16(b * 1000.1f) << 16));
+}
+
 // HLSL round sends halves to even. Slang's CPU target uses ::roundf (halves
 // away from zero), so exact halves are checked against DXC only.
 float4 case_exact_round_ties(float4 a)

@@ -397,7 +397,8 @@ static void test_funcs_geometry_hlsl() {
     CHECK_EQF(ip[1], -2.0f);
     const float inf = std::numeric_limits<float>::infinity();
     float2 ipi;
-    CHECK_EQF(modf(float2(inf, -inf), ipi)[0], 0.0f);
+    CHECK(isnan(modf(float2(inf, -inf), ipi))[0]);  // inf - inf, as in DXC's DXIL
+    CHECK_EQF(ipi[0], inf);
     CHECK_EQF(ipi[1], -inf);
 
     float3 s;
@@ -432,7 +433,7 @@ static void test_funcs_compat_gaps() {
         const float4 m = frexp(float4(8.0f, -0.375f, 1.0f, 0.0f), e);
         CHECK_EQF(m[0], 0.5f);   // 8 = 0.5 * 2^4
         CHECK_EQF(e[0], 4.0f);
-        CHECK_EQF(m[1], -0.75f);  // -0.375 = -0.75 * 2^-1
+        CHECK_EQF(m[1], 0.75f);  // |-0.375| = 0.75 * 2^-1: DXC's DXIL drops the sign
         CHECK_EQF(e[1], -1.0f);
         CHECK_EQF(m[3], 0.0f);
         CHECK_EQF(e[3], 0.0f);
@@ -523,6 +524,12 @@ static void test_funcs_scalar() {
         float e = 0.0f;
         CHECK_EQF(frexp(8.0f, e), 0.5f);
         CHECK_EQF(e, 4.0f);
+        CHECK_EQF(frexp(-7.5f, e), 0.9375f);
+        CHECK_EQF(e, 3.0f);
+        CHECK_EQF(frexp(std::numeric_limits<float>::infinity(), e), 0.5f);
+        CHECK_EQF(e, 129.0f);
+        CHECK_EQF(frexp(-std::numeric_limits<float>::denorm_min(), e), 0.5f);
+        CHECK_EQF(e, -148.0f);
         float s = 0.0f, c = 0.0f;
         sincos(0.0f, s, c);
         CHECK_EQF(s, 0.0f);

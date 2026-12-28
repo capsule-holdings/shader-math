@@ -255,6 +255,12 @@ static void test_int_pack() {
         CHECK(f32tof16(1.0f) == 0x3C00u);
         const uint2 b = f32tof16(float2(65504.0f, -0.0f));
         CHECK(b.x == 0x7BFFu && b.y == 0x8000u);
+        // toward zero, as D3D12 does
+        const float inf = std::numeric_limits<float>::infinity();
+        CHECK(all(f32tof16(float4(-2.27708888f, 1e9f, -1e-9f, 1.0f)) == uint4(49293u, 0x7BFFu, 0x8000u, 0x3C00u)));
+        CHECK(all(f32tof16(float2(inf, -inf)) == uint2(0x7C00u, 0xFC00u)));
+        CHECK(f32tof16(5.9e-8f) == 0u && f32tof16(6.0e-8f) == 1u);  // around the smallest half
+        CHECK((f32tof16(std::numeric_limits<float>::quiet_NaN()) & 0x7FFFu) == 0x7FFFu);
         CHECK_EQF(f16tof32(0x3C00u), 1.0f);
         const float2 f = f16tof32(uint2(0x12343C00u, 0x7C00u));  // the low 16 bits only
         CHECK_EQF(f.x, 1.0f);
