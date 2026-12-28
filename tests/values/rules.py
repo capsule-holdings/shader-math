@@ -14,6 +14,7 @@
 import math
 import os
 import re
+import struct
 
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "not_run.txt")) as f:
     NOT_RUN = {ln.strip() for ln in f if ln.strip() and ln[0] != "#"}
@@ -192,6 +193,10 @@ class Rule:
         for a, *_ in self.args("frexp", e, t, i, inp):
             if self.spirv and "+" in e and a is not None and a < 0:
                 return "DXC's SPIR-V keeps the sign of frexp's mantissa; its DXIL agrees with C++"
+        for a in self.args("atan2", e, t, i, inp) if self.spirv else ():
+            zero = FTINY["h"] / 2 if "h" in self.kinds else 0  # what can become one as a half
+            if None not in a and abs(a[0]) <= zero and a[1] < 0:
+                return "DXC's SPIR-V keeps the sign of a zero y in atan2; its DXIL agrees with C++"
         for a, *_ in [*self.args("sin cos tan sincos", e, t, i, inp)]:
             if a is not None and finite(a) and abs(a) > 1e5:
                 return "lavapipe's sine loses its period for huge arguments"
@@ -215,7 +220,12 @@ class Rule:
             if kind == "h" and b is not None and finite(b) and b < -14:
                 return "exp2(e) is a denormal half, with few bits"
         for a in self.args("atan atan2", e, t, i, inp):
-            if len(a) == 2 and (a[0] == a[1] == 0 or a[0] is not None and a[1] is not None and not finite(*a)):
+            if len(a) != 2 or None in a:
+                continue
+            if DXIL:  # two zeros and two infinities have the values of its atan(y / x)
+                if not all(map(math.isinf, a)) and (not finite(*a) or a[0] and abs(a[1]) > FMAX[kind] / 8):
+                    return "the GPU divides by multiplying with the reciprocal, which underflows"
+            elif a[0] == a[1] == 0 or not finite(*a):
                 return "atan2 of two zeros or infinities is undefined"
         for x, y in self.args("pow", e, t, i, inp):
             if x is None or y is None:
@@ -257,7 +267,8 @@ class Rule:
         kind = t.kind
         if kind in INT_RANGE and (any(map(isnan, near)) or "BitsTo" in e and any(map(isnan, [x for v in inp for x in v]))):
             return "the bits of a NaN, or a NaN converted to an integer"
-        if self.spirv and kind in INT_RANGE and "%" in e and any(x < 0 for x in near):
+        wraps = "+=" in e and sum(x for x in near if finite(x)) >= 2 ** 31  # r += b; r %= 3 with a sum that wraps
+        if self.spirv and kind in INT_RANGE and "%" in e and (wraps or any(x < 0 for x in near)):
             return "Vulkan leaves % of a negative operand undefined; DXIL agrees with C++"
         if kind in INT_RANGE and ("<<" in e or ">>" in e):
             bits = {"s": 16, "t": 16, "l": 64, "m": 64}.get(kind, 32)
@@ -281,6 +292,8 @@ class Rule:
             k = "h" if self.kinds & FMAX.keys() == {"h"} else kind
             if a is not None and b is not None and not (finite(a, b) and b != 0 and abs(a / b) < 0.1 / EPS[k]):
                 return "x - y * floor(x / y) is inexact for huge quotients"
+            if k == "h" and a is not None and b and abs(b * math.floor(a / b)) > FMAX["h"]:
+                return ORDER  # y * floor(x / y) as a half; the GPU does not round it
         return None
 
     def same_on_gpu(self, t, i, e, r, v, inp):
@@ -291,6 +304,9 @@ class Rule:
             return False
         if kind == "h" and self.lang == "glsl" and abs(r) == FMAX["h"] and v == math.copysign(math.inf, r):
             return True  # rounded toward zero
+        if self.spirv and kind == "f" and "(half" in self.c.body and v == (
+                struct.unpack("<e", struct.pack("<e", r))[0] if abs(r) <= FMAX["h"] else math.copysign(math.inf, r)):
+            return True  # NVIDIA's Vulkan driver leaves out the conversion to half and back
         if not finite(r, v):
             return False
         k = "h" if "h" in self.kinds and not self.widens(e) else kind

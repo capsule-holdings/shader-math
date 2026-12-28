@@ -131,17 +131,20 @@ Differences found with DXC:
 - **Outputs larger than the input**: DXC's front end accepts `int4 e; modf(a2, e);` (also `frexp` and `sincos`) when the
   output has another element type than the function computes in, and rejects it when the types are the same. The code it generates
   is invalid SPIR-V, or DXIL that stores undefined values, and some calls crash DXC. shader-math rejects both.
-- **`frexp`, `modf` and `f32tof16` in DXIL and in SPIR-V**: DXC compiles these differently for the two, and HLSL in
+- **`frexp`, `modf`, `atan2` and `f32tof16` in DXIL and in SPIR-V**: DXC compiles these differently for the two, and HLSL in
   shader-math follows the DXIL, as run on D3D12 (WARP and an NVIDIA GPU). Code that runs through SPIR-V on Vulkan can
-  get the other value. GLSL's `frexp`, `modf` and `packHalf2x16` are not affected.
+  get the other value. GLSL's `frexp`, `modf`, `atan` and `packHalf2x16` are not affected.
 
   | | DXIL and shader-math | SPIR-V |
   |---|---|---|
   | `frexp(-7.5, e)` | 0.9375: the mantissa is `(bits & 0x007fffff) \| 0x3f000000`, without the sign | -0.9375, like C's `frexp` |
   | `modf(inf, ip)` | NaN: `x - trunc(x)` | 0 |
+  | `atan2(-0.0, x)`, x < 0 | +π: the quadrant is chosen with `y >= 0` | -π, like C's `atan2` |
+  | `atan2(0, 0)` | π/2, from `x == 0 && y >= 0` | undefined |
+  | `atan2(±inf, ±inf)` | NaN: `atan(y / x)` | undefined |
   | `f32tof16(x)` | rounded toward zero (65504 above half's range), NaN is 0x7FFF | rounded to the nearest (infinity above the range) |
 
-  `case_exact_frexp`, `case_exact_modf_inf` and `case_bits_f32tof16_rounding` are compared with the DXIL only.
+  `case_exact_frexp`, `case_exact_modf_inf`, `case_near_atan2_zero` and `case_bits_f32tof16_rounding` are compared with the DXIL only.
 - **`++` / `--` on swizzles and matrix elements (SPIR-V)**: The SPIR-V output of DXC v1.9.2609 generates invalid
   SPIR-V for `v.yz--` and `m._12++` and fails with an error (`OpStore Pointer ... is not a logical pointer`). The
   single-component `v.x++` and the DXIL output have no problem. These forms are checked only in the DXIL comparison

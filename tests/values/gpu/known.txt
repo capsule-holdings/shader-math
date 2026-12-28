@@ -1,18 +1,1 @@
 # Cases where shader-math differs from the GPU's values beyond the tolerances of rules.py
-glsl-spirv g_mix_mod_half_i16
-hlsl-dxil h_gen_atan2_mat
-hlsl-dxil h_mix_atan2_half_trunc
-hlsl-dxil h_mix_atan2_scalar
-hlsl-dxil h_mix_atan2_trunc
-hlsl-dxil h_mix_atan2_trunc_first
-hlsl-dxil h_v_atan2
-hlsl-dxil hv_atan2_float2x2
-hlsl-dxil hv_atan2_float2x3
-hlsl-dxil hv_atan2_float3
-hlsl-dxil hv_atan2_float3x3
-hlsl-dxil hv_atan2_float4
-hlsl-dxil hv_atan2_float4x3
-hlsl-dxil hv_atan2_float4x4
-hlsl-dxil hv_atan2_half3x3
-hlsl-spirv h_int_compound
-hlsl-spirv h_mix_max_mat_half

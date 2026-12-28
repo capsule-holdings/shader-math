@@ -30,6 +30,7 @@
     X(near_lit, case_near_lit())                               \
     X(exact_frexp, case_exact_frexp(IN_A))                     \
     X(exact_modf_inf, case_exact_modf_inf(IN_A))               \
+    X(near_atan2_zero, case_near_atan2_zero(IN_A))             \
     X(bits_f32tof16_rounding, case_bits_f32tof16_rounding(IN_A, IN_B)) \
     X(exact_step_writes, case_exact_step_writes(IN_A))         \
     X(exact_matrix_dim1_dxil, case_exact_matrix_dim1_dxil(IN_A, IN_B))

@@ -17,6 +17,13 @@ float4 case_exact_modf_inf(float4 a)
     return select(isnan(fr), 1.0f, 0.0f) + select(isinf(ip), 2.0f, 0.0f);
 }
 
+// the quadrant of a zero y: DXIL ignores its sign
+float4 case_near_atan2_zero(float4 a)
+{
+    float4 z = a * 0.0f;
+    return atan2(z, -abs(a) - 0.5f) + atan2(-z, -abs(a) - 0.5f) * 2.0f + atan2(z, z) * 4.0f;
+}
+
 float4 case_bits_f32tof16_rounding(float4 a, float4 b)
 {
     return asfloat(f32tof16(a * 3.1f) | (f32tof16(b * 1000.1f) << 16));

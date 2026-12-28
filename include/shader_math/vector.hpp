@@ -2363,7 +2363,22 @@ SHADER_MATH_INLINE fvec<N, T, Lg> frexp_impl(const A& a, fvec<N, T, Lg>& e) {
     return fvec<N, T, Lg>(vops<T>::load4(m));
 }
 
-// hlsl::atan2(y, x) / glsl::atan(y, x): note the y-first argument order
+// DXC lowers atan2 to DXIL as atan(y / x) and a quadrant chosen with y >= 0 and
+// x == 0: a y of -0 counts as positive, two zeros give pi/2, two infinities NaN
+SHADER_MATH_INLINE float atan2_dxil_lane(float y, float x) {
+    if (y == 0.0f && x <= 0.0f) return x == 0.0f ? 1.57079633f : 3.14159265f;
+    if (std::isinf(y) && std::isinf(x)) return std::numeric_limits<float>::quiet_NaN();
+    return std::atan2(y, x);
+}
+template <class A, class B>
+    requires SameNonDoubleFloatVec<A, B>
+SHADER_MATH_INLINE auto atan2_dxil_impl(const A& y, const B& x) {
+    const vec_t<A> yv = to_vec(y);
+    const vec_t<A> xv = to_vec(x);
+    return map_lanes2(yv, xv, [](float a, float b) { return atan2_dxil_lane(a, b); });
+}
+
+// glsl::atan(y, x): note the y-first argument order
 template <class A, class B>
     requires SameNonDoubleFloatVec<A, B>
 SHADER_MATH_INLINE auto atan2_impl(const A& y, const B& x) {

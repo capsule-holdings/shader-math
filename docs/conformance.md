@@ -98,7 +98,7 @@ values each reason left out. Not covered: the constructs DXC compiles to DXIL on
 on a GPU. The `gpu-values` workflow, started by hand, compares through DXIL and SPIR-V on an NVIDIA GPU. CI does not
 require agreement there: on WARP about 9 % of the HLSL cases differ, mostly in the precision of `sin`, `atan` and the
 like and in how `float` rounds to `half`. Where DXC's DXIL and SPIR-V compute different values (`frexp`, `modf`,
-`f32tof16`; [slang_compat.md](slang_compat.md)), shader-math follows the DXIL, and the comparison with the SPIR-V expects
+`atan2`, `f32tof16`; [slang_compat.md](slang_compat.md)), shader-math follows the DXIL, and the comparison with the SPIR-V expects
 that difference.
 
 ### The values of a real GPU
@@ -106,7 +106,7 @@ that difference.
 `tests/values/gpu` holds what an NVIDIA Tesla T4 computed for these cases on three routes: HLSL through DXIL and D3D12,
 HLSL through SPIR-V and Vulkan, and GLSL through SPIR-V and Vulkan. The interop CI jobs compare shader-math with them on
 every push, with `--gpu-refs`; that needs no GPU. A GPU is less precise than lavapipe, so `rules.py` has tolerances of
-its own for it, and `gpu/known.txt` lists the cases that differ beyond them. A case that is not listed there fails the job.
+its own for it, and `gpu/known.txt` lists the cases that differ beyond them (none at present). A case that is not listed there fails the job.
 [gpu/README.md](../tests/values/gpu/README.md) tells when and how to take the values again.
 
 ## Reading the results

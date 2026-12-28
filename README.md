@@ -330,7 +330,8 @@ Semantic notes:
   exact regardless of the magnitudes of x and y). They differ only in rounding
 - `hlsl::fmod` and `glsl::mod` **have different meanings**: `fmod` is based on trunc and the result has the sign of x
   (`fmod(-7, 3) = -1`); `mod` is based on floor and the result has the sign of y (`mod(-7, 3) = 2`)
-- The two-argument arctangent is `atan2(y, x)` in HLSL and `atan(y, x)` in GLSL. In both, y comes first
+- The two-argument arctangent is `atan2(y, x)` in HLSL and `atan(y, x)` in GLSL. In both, y comes first.
+  With a zero y and a negative x, HLSL returns +π whatever the sign of the zero, as DXC's DXIL does; GLSL returns -π for -0
 - `mad` / `fma` are fused (single rounding) if the backend has FMA, and are a multiply plus an add otherwise
   (neither language guarantees fusion unless `precise` is specified)
 - `refract` returns the zero vector on total internal reflection (k < 0). `reflect` / `refract` assume the normal is normalized
@@ -365,6 +366,9 @@ HLSL:
 - HLSL's implicit conversions apply, including the ones that lose data: `float3 v = v4;` drops a component without an error
 - `sign` returns ints, as in HLSL; it returned the type of its argument. `sign(v) / 2` is therefore an integer division, and
   `auto s = sign(v)` is an `int3`
+
+- `frexp` returns the mantissa without the sign of x, the fraction of `modf(±inf, ip)` is NaN (it was ±0), and `atan2` ignores the
+  sign of a zero y (`atan2(-0.0, -1.0)` is +π; it was -π), gives π/2 for two zeros and NaN for two infinities, as DXC's DXIL does
 
 GLSL:
 
