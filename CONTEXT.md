@@ -256,7 +256,8 @@ macOS and Windows ARM64 are not available on Blacksmith, so they use GitHub-host
   `fmod` / `mod` differ in meaning in the same way as `*`, so they are separated by language, and the other language's name is a compile error.
 - **Implemented**: component-wise functions (the 23 functions from `abs` to `tan` + `roundEven`; for vectors;
   language-specific names: HLSL `lerp`/`frac`/`rcp`/`rsqrt`/`saturate` ⇔ GLSL `mix`/`fract`/`inversesqrt`.
-  Transcendental functions use per-lane libm; rounding is per-lane only on SSE2 and native on the other backends).
+  Transcendental functions of 3 and 4 lanes run on two double lanes at a time (detail/simd_math.hpp), so that they are
+  no less accurate than libm; the others and the scalar backend use libm. Rounding is per-lane only on SSE2 and native on the other backends).
   The two-row register packing optimization (4x4 with AVX1+FMA3).
 - **Implemented**: component-wise intrinsics for matrices (HLSL only; `abs(m)` `lerp(a, b, t)` `isnan(m)` etc.
   The vector version is applied to each row). GLSL's generic functions take only genType, so they are not provided on the `glsl` side.

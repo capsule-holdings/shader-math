@@ -45,6 +45,11 @@
 #include "detail/simd_int_widths.hpp"
 // 64-bit IEEE double lanes, sharing the backend's 32-bit comparison mask
 #include "detail/simd_double.hpp"
+// sin, exp, pow and the like on the float lanes; the scalar backend calls libm
+#if !defined(SHADER_MATH_ISA_SCALAR)
+#  include "detail/simd_math.hpp"
+#  define SHADER_MATH_HAS_SIMD_MATH 1
+#endif
 
 // Contract check: the selected backend must satisfy the full interface,
 // whether or not every function is currently used somewhere.

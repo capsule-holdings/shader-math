@@ -21,6 +21,7 @@ void test_syntax();
 void test_funcs();
 void test_pad_lanes();
 void test_random();
+void test_transcendental();
 void test_proxy_alias();
 void test_std();
 void test_stpq();
@@ -61,6 +62,7 @@ int main() {
     test_funcs();
     test_pad_lanes();
     test_random();
+    test_transcendental();
     test_proxy_alias();
     test_std();
     test_stpq();

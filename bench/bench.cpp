@@ -160,6 +160,25 @@ int main(int argc, char** argv) {
                             out[i] = h::lerp(v[i], v[(i + 1) % kCount], 0.25f);
                         keep(out[0]);
                     })});
+    std::vector<h::float4> pos(kCount);  // positive, for log and pow
+    for (int i = 0; i < kCount; ++i) pos[i] = h::abs(v[i]) + 0.125f;
+#define SM_BENCH_FN(name, expr)                                              \
+    rows.push_back({name, best_ns_per_elem([&] {                             \
+                        for (int i = 0; i < kCount; ++i) out[i] = expr;      \
+                        keep(out[0]);                                        \
+                    })})
+    SM_BENCH_FN("sin(float4)", h::sin(v[i]));
+    SM_BENCH_FN("exp(float4)", h::exp(v[i]));
+    SM_BENCH_FN("log2(float4)", h::log2(pos[i]));
+    SM_BENCH_FN("pow(float4, float)", h::pow(pos[i], 2.2f));
+    SM_BENCH_FN("atan2(float4, float4)", h::atan2(v[i], pos[i]));
+#undef SM_BENCH_FN
+    std::vector<float> ps(kCount);
+    for (int i = 0; i < kCount; ++i) ps[i] = float(pos[i].x);
+    rows.push_back({"pow(float, float)", best_ns_per_elem([&] {
+                        for (int i = 0; i < kCount; ++i) s[i] = h::pow(ps[i], 2.2f);
+                        keep(s[0]);
+                    })});
 #if defined(SHADER_MATH_HAS_HALF)
     std::vector<h::half4> hv(kCount);
     std::vector<h::half4> ho(kCount);
