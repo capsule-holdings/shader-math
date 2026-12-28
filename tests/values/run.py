@@ -659,7 +659,18 @@ def compare(args, todo, ref, cpp, values, label, known=frozenset()):
     return {c.cid for c, _ in failures}
 
 
-GPU_ROUTES = {"hlsl": ["hlsl-dxil", "hlsl-spirv"], "glsl": ["glsl-spirv"]}
+GPU_ROUTES = {"hlsl": ["hlsl-dxil", "hlsl-dxil-warp", "hlsl-spirv"], "glsl": ["glsl-spirv"]}
+
+
+def route_cases(route, todo):
+    """The cases to compare on a route: with WARP's values, those that DXC compiles to DXIL only."""
+    if route == "hlsl-spirv":
+        return [c for c in todo if c.cid not in rules.NOT_RUN_SPIRV]
+    if route == "hlsl-dxil-warp":
+        return [c for c in todo if c.cid in rules.NOT_RUN_SPIRV]
+    if route == "hlsl-dxil":
+        return [c for c in todo if c.cid not in rules.NOT_RUN_DXIL]
+    return todo
 
 
 def compare_gpu(args, todo, cpp, values):
@@ -668,16 +679,18 @@ def compare_gpu(args, todo, cpp, values):
     with open(path) as f:
         lines = f.read().splitlines()
     entries = {tuple(ln.split()) for ln in lines if ln and ln[0] != "#"}
-    ok, now, dxil = True, set(), rules.DXIL
+    ok, now, before = True, set(), (rules.DXIL, rules.WARP)
     rules.GPU = True
     for route in GPU_ROUTES[args.lang]:
-        rules.DXIL = route == "hlsl-dxil"
-        ref = load_ref(os.path.join(HERE, "gpu", f"{route}.txt.xz"), todo)
-        have = [c for c in todo if c.cid in ref]
+        rules.DXIL, rules.WARP = "-dxil" in route, route.endswith("-warp")
+        wanted = route_cases(route, todo)
+        ref = load_ref(os.path.join(HERE, "gpu", f"{route}.txt.xz"), wanted)
+        have = [c for c in wanted if c.cid in ref]
         known = {cid for r, cid in entries if r == route}
         bad = compare(args, have, ref, cpp, values, f"GPU, {route}", frozenset() if args.update_known else known)
         now |= {(route, cid) for cid in bad}
-        left = [c.cid for c in todo if c.cid not in ref and not (rules.DXIL and c.cid in rules.NOT_RUN_DXIL)]
+        # the T4's values are older than the cases for DXIL only, which WARP's cover
+        left = [c.cid for c in wanted if c.cid not in ref and (rules.WARP or c.cid not in rules.NOT_RUN_SPIRV)]
         if left:
             print(f"GPU, {route}: no value of {len(left)} new, changed or failed cases ({' '.join(left[:4])}{', ...' * (len(left) > 4)})")
         better = sorted(known & {c.cid for c in have} - bad)
@@ -686,7 +699,7 @@ def compare_gpu(args, todo, cpp, values):
         if bad - known:
             ok = False
             print(f"GPU, {route}: {len(bad - known)} cases differ that known.txt does not list")
-    rules.GPU, rules.DXIL = False, dxil
+    rules.GPU, (rules.DXIL, rules.WARP) = False, before
     if args.update_known:
         entries = {e for e in entries if e[0] not in GPU_ROUTES[args.lang]} | now
         write(path, "\n".join([ln for ln in lines if ln.startswith("#")] + [" ".join(e) for e in sorted(entries)]) + "\n")
@@ -731,11 +744,12 @@ def main():
     args.extra = extra
 
     todo = [c for c in corpus(args) if c.locals and not (args.only and not re.search(args.only, c.cid))]
-    rules.DXIL = args.dxil
+    rules.DXIL, rules.WARP = args.dxil, args.dxil and not args.vendor
     left_out = set(rules.NOT_RUN)
     if args.dxil:
         left_out |= rules.NOT_RUN_DXIL | (set() if args.vendor else rules.NOT_RUN_WARP)
-    todo = [c for c in todo if c.cid not in left_out]
+    every = [c for c in todo if c.cid not in left_out]  # with the cases for DXIL only, whose values gpu/ has
+    todo = every if args.dxil or args.probe else [c for c in every if c.cid not in rules.NOT_RUN_SPIRV]
     if args.emit:
         return emit(args, todo)
     with tempfile.TemporaryDirectory() as tmp:
@@ -759,11 +773,11 @@ def main():
             save_ref(args.save_ref, todo, ref)
         if not args.cxx:
             return 0
-        cpp, ok = run_cpp(args, todo, tmp, input_path), True
+        cpp, ok = run_cpp(args, every if args.gpu_refs else todo, tmp, input_path), True
         if ref is not None:
             ok = not compare(args, [c for c in todo if c.cid in ref], ref, cpp, values, args.lang)
         if args.gpu_refs:
-            ok = compare_gpu(args, todo, cpp, values) and ok
+            ok = compare_gpu(args, every, cpp, values) and ok
         return 0 if ok else 1
 
 

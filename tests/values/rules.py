@@ -1,6 +1,7 @@
 """What tests/values/run.py accepts as equal, and what it does not compare.
 
 * NOT_RUN: cases one of the sides cannot run; NOT_RUN_DXIL: with --dxil;
+  NOT_RUN_SPIRV: HLSL without --dxil;
   NOT_RUN_WARP: with --dxil and no --vendor.
 * Tolerances: how far a floating-point result may be from the reference.
   Everything that is not listed must agree to the bit (NaN equals NaN, and a
@@ -16,8 +17,12 @@ import os
 import re
 import struct
 
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "not_run.txt")) as f:
-    NOT_RUN = {ln.strip() for ln in f if ln.strip() and ln[0] != "#"}
+def read_ids(name):
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name)) as f:
+        return {ln.strip() for ln in f if ln.strip() and ln[0] != "#"}
+
+
+NOT_RUN = read_ids("not_run.txt")
 # Operators on C++'s own scalars are not shader-math's: % does not exist for
 # floating point (fmod is the spelling), and integer / % << >> are undefined, or
 # trap, where a GPU gives some value
@@ -28,6 +33,7 @@ NOT_RUN |= {"hv_rem_float", "hv_rem_half"} | {
 # reference bugs" in docs/glsl_interop.md)
 NOT_RUN |= {"g_mix_mat_from_half", "g_mix_half_mat_vec", "g_mix_mat_half_mat"}
 
+NOT_RUN_SPIRV = read_ids("not_run_spirv.txt")
 # DXIL has no dot for double (DXC reports a validation error)
 NOT_RUN_DXIL = {"h_double_dot"}
 # WARP removes the device on DXIL's double fma (mad and the matrix products)
@@ -72,6 +78,8 @@ DXIL = False
 # GPU has a precision of its own, which D3D12 and Vulkan bound only loosely.
 # These are what the Tesla T4 needs, with little room
 GPU = False
+# with DXIL: they are WARP's
+WARP = False
 GPU_TOLERANCES = [
     ("rcp sqrt rsqrt inversesqrt", {"f": 2, "h": 2, "d": 2}, {}),
     ("tanh", {"f": 100}, {}),
@@ -200,6 +208,9 @@ class Rule:
         for a, *_ in [*self.args("sin cos tan sincos", e, t, i, inp)]:
             if a is not None and finite(a) and abs(a) > 1e5:
                 return "lavapipe's sine loses its period for huge arguments"
+        for a, *_ in self.args("firstbithigh", e, t, i, inp):
+            if WARP and a == -1 and "l" in self.kinds:
+                return "WARP finds a bit in an int64_t of -1, where DXIL's FirstbitSHi returns -1"
         if GPU:
             why = self.skip_gpu(e, t, i, inp, near)
             if why:
@@ -321,7 +332,7 @@ class Rule:
         for a, *_ in self.args("sin cos tan sincos", self.c.body, t, i, inp):
             if a is None:
                 continue
-            most = {"f": 3.5e-7, "h": 2e-3, "d": 3.5e-7}[k] * max(1.0, abs(a))
+            most = {"f": 3.5e-7, "h": 2e-3, "d": 4e-6 if WARP else 3.5e-7}[k] * max(1.0, abs(a))
             if d <= most * (2 * (1 + r * r) if calls("tan", e) else 1):
                 return True
         for a, b in self.args("mod", e, t, i, inp):

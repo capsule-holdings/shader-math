@@ -5,6 +5,7 @@ What a GPU computed for the cases of `tests/values`, so that CI can compare with
 | File | Route |
 |---|---|
 | `hlsl-dxil.txt.xz` | HLSL → DXC → DXIL → D3D12 |
+| `hlsl-dxil-warp.txt.xz` | The same on WARP, D3D12's software device: the 64 cases that DXC compiles to DXIL only |
 | `hlsl-spirv.txt.xz` | HLSL → DXC → SPIR-V → Vulkan |
 | `glsl-spirv.txt.xz` | GLSL → glslang → SPIR-V → Vulkan |
 
@@ -30,4 +31,5 @@ agree, the run says so; add `--update-known` to rewrite the list, and check in t
 
 Do so after adding or changing cases, or when DXC, glslang or the driver is updated. Start the `gpu-values` workflow on
 `main` with the target `windows` (it is billed per minute), put the `*.txt.xz` files of its artifact `values` here, and
-update the versions above.
+update the versions above. The target `warp` (no GPU, not billed as one) gives `hlsl-dxil.txt.xz` with WARP's values; of
+those, `hlsl-dxil-warp.txt.xz` holds the cases of `../not_run_spirv.txt`, which the T4's file does not have yet.
