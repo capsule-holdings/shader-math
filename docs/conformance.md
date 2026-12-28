@@ -86,6 +86,10 @@ python3 tests/values/run.py --lang hlsl --dxc <path to dxc> --runner build/dxc_i
 python3 tests/values/run.py --lang hlsl --ref hlsl.txt --cxx clang++ -- -DSHADER_MATH_FORCE_SCALAR
 ```
 
+`--seeds 1,2` compares on other random inputs as well, each a full round of the 44 sets, with the kernels and the C++ code
+compiled only once. CI does so with these two. Other numbers give other inputs; 1 to 24 agree. The tolerances for `exp` and
+`pow` grow with the exponent, because lavapipe computes both as `exp2` of a product.
+
 `--syntax` compiles the C++ side between the opt-in headers for shader syntax. `int r = dot(...)` is left out then, because
 the `float` there is a class that needs `int(s)`. On Apple Clang all others (2,197 HLSL and 1,654 GLSL) agree.
 
