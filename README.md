@@ -460,6 +460,8 @@ there is no pass/fail judgment).
 Header compile time: `python3 bench/compile_time.py <compiler> [--markdown]` measures the front-end time of a translation unit that only
 includes the library, for the default and for each opt-in macro. CI runs it on
 `linux-x64-gcc` / `linux-x64-clang` and shows the results in the job summary (also for reference only).
+In a project with many files, a precompiled header saves more than half of it in each of them:
+`target_precompile_headers(app PRIVATE <shader_math/hlsl.hpp>)`.
 Conformance to HLSL / GLSL: `python3 tests/conformance/run.py --cxx <compiler>` measures, for shader statements pasted as-is
 into C++, the rate of agreement with DXC / glslang on what is accepted and what is rejected (not run in CI).
 See [docs/conformance.md](docs/conformance.md) for details.

@@ -455,6 +455,8 @@ github-action-benchmark の形式）。CI では `linux-x64-gcc` / `linux-x64-gc
 ヘッダのコンパイル時間: `python3 bench/compile_time.py <コンパイラ> [--markdown]` で、ライブラリを
 include するだけの翻訳単位のフロントエンド時間を既定とオプトインのマクロごとに測る。CI では
 `linux-x64-gcc` / `linux-x64-clang` で実行し、ジョブサマリーに出す（同じく参考値）。
+ファイルの多いプロジェクトでは、プリコンパイル済みヘッダにすると各ファイルの時間が半分以下になる:
+`target_precompile_headers(app PRIVATE <shader_math/hlsl.hpp>)`。
 HLSL / GLSL への準拠率: `python3 tests/conformance/run.py --cxx <コンパイラ>` で、シェーダの文をそのまま
 C++ に貼ったとき、DXC / glslang と同じものを受け付け・弾くかの一致率を測る（CI では実行しない）。
 詳細は [docs/conformance.md](docs/conformance.md)。

@@ -21,7 +21,6 @@
 #include <initializer_list>
 #include <limits>
 #include <type_traits>
-#include <utility>
 
 #include "simd.hpp"
 
@@ -3801,11 +3800,12 @@ SHADER_MATH_INLINE T modf_scalar(const A& a, T& ip) {
 }  // namespace core
 
 // compile-time loop helper (used by matrix code)
-template <int NN, class F>
+template <int NN, int I = 0, class F>
 SHADER_MATH_INLINE void unroll(F&& f) {
-    [&]<int... I>(std::integer_sequence<int, I...>) {
-        (f.template operator()<I>(), ...);
-    }(std::make_integer_sequence<int, NN>{});
+    if constexpr (I < NN) {
+        f.template operator()<I>();
+        unroll<NN, I + 1>(f);
+    }
 }
 
 // The variable that stands in for an lvalue in ext::ref

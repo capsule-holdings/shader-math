@@ -85,14 +85,14 @@ SHADER_MATH_INLINE d2 sqrt(d2 a) { return _mm_sqrt_pd(a); }
 SHADER_MATH_INLINE d2 abs(d2 a) { return _mm_andnot_pd(_mm_set1_pd(-0.0), a); }
 SHADER_MATH_INLINE d2 madd(d2 a, d2 b, d2 c) {
 #  if defined(SHADER_MATH_HAS_FMA)
-    return _mm_fmadd_pd(a, b, c);
+    return vex::fmadd(a, b, c);
 #  else
     return _mm_add_pd(_mm_mul_pd(a, b), c);
 #  endif
 }
 SHADER_MATH_INLINE d2 nmadd(d2 a, d2 b, d2 c) {
 #  if defined(SHADER_MATH_HAS_FMA)
-    return _mm_fnmadd_pd(a, b, c);
+    return vex::fnmadd(a, b, c);
 #  else
     return _mm_sub_pd(c, _mm_mul_pd(a, b));
 #  endif
