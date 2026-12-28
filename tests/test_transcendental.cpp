@@ -18,8 +18,9 @@ namespace g = shader_math::glsl;
 
 constexpr float kInf = std::numeric_limits<float>::infinity();
 constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
-// UCRT's and glibc's float functions stay below 1; simd_math below 0.52
-constexpr double kUlps = 1.5;
+// simd_math stays below 0.52, but two components, special arguments and the scalar
+// backend call libm: glibc's tanh and UCRT's atanh reach 1.8
+constexpr double kUlps = 2.5;
 
 const float kSpecial[] = {0.0f,  -0.0f, 1.0f,   -1.0f,  2.0f,   -2.0f,   0.5f,     -0.5f,    kInf,   -kInf,
                           kNan,  1e-45f, -1e-45f, 1e-38f, 3e38f, -3e38f, 1.0e-20f, 1048575.0f, 1048576.0f, 5e6f,
@@ -43,9 +44,8 @@ void check(const char* name, float x, float y, float got, double want) {
     else if (w == 0.0f && got == 0.0f)
         ok = std::signbit(w) == std::signbit(got);
     else {
-        int e = 0;
-        std::frexp(w, &e);
-        ok = std::fabs(got - want) <= kUlps * std::ldexp(1.0, std::max(e - 24, -149));
+        const int ulp = w == 0.0f ? -149 : std::max(std::ilogb(w) - 23, -149);
+        ok = std::fabs(got - want) <= kUlps * std::ldexp(1.0, ulp);
     }
     if (!ok) {
         ++g_failures;

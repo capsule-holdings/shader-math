@@ -2428,11 +2428,13 @@ SHADER_MATH_INLINE auto atan2_dxil_impl(const A& y, const B& x) {
     const vec_t<A> yv = to_vec(y);
     const vec_t<A> xv = to_vec(x);
 #if defined(SHADER_MATH_HAS_SIMD_MATH)
-    // a y of -0 becomes +0 where x < 0
+    // a y of -0 becomes +0 where x < 0 (not by adding 0, which MSVC drops)
     using T = vec_elem_t<A>;
     const freg yr = to_f32_regs<T>(yv.q_), xr = to_f32_regs<T>(xv.q_);
-    freg r = ops::zero();
-    if (atan2_regs<vec_size_v<A>>(ops::sel(ops::cmp_lt(xr, ops::zero()), ops::add(yr, ops::zero()), yr), xr, r))
+    const freg zero = ops::zero();
+    const mreg clear = ops::m_and(ops::cmp_lt(xr, zero), ops::cmp_eq(yr, zero));
+    freg r = zero;
+    if (atan2_regs<vec_size_v<A>>(ops::sel(clear, zero, yr), xr, r))
         return vec_t<A>(from_f32_regs<T>(r));
 #endif
     return map_lanes2(yv, xv, [](float a, float b) { return atan2_dxil_lane(a, b); });
