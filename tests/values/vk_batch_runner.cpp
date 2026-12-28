@@ -1,8 +1,9 @@
-// Runs compute kernels on the first Vulkan device (lavapipe in CI) for
+// Runs compute kernels on the first Vulkan device (lavapipe in CI), or with
+// --vendor on the first device of that PCI vendor id (10de is NVIDIA), for
 // tests/values/run.py: binding 0 is the input buffer (read-only), binding 1
 // the output buffer, both arrays of uint.
 //
-//   vk_batch_runner <input.bin> <output words> <groups> (<kernel.spv> <output.bin>)...
+//   vk_batch_runner [--vendor <hex>] <input.bin> <output words> <groups> (<kernel.spv> <output.bin>)...
 //
 // Exits 77 when the device lacks 16- / 64-bit types.
 #include <vulkan/vulkan.h>
@@ -69,10 +70,16 @@ Buffer make_buffer(VkPhysicalDevice phys, VkDevice dev, VkDeviceSize size) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    unsigned long vendor = 0;
+    if (argc > 2 && std::strcmp(argv[1], "--vendor") == 0) {
+        vendor = std::strtoul(argv[2], nullptr, 16);
+        argc -= 2;
+        argv += 2;
+    }
     if (argc < 6 || argc % 2 != 0) {
         std::fprintf(stderr,
-                     "usage: %s <input.bin> <output words> <groups> (<kernel.spv> <output.bin>)...\n",
-                     argv[0]);
+                     "usage: vk_batch_runner [--vendor <hex>] <input.bin> <output words> <groups> "
+                     "(<kernel.spv> <output.bin>)...\n");
         return 1;
     }
     const std::vector<char> input = read_file(argv[1]);
@@ -88,15 +95,24 @@ int main(int argc, char** argv) {
     ici.pApplicationInfo = &app;
     VkInstance instance;
     check(vkCreateInstance(&ici, nullptr, &instance), "vkCreateInstance");
-    uint32_t ndev = 1;
+    uint32_t ndev = 0;
+    check(vkEnumeratePhysicalDevices(instance, &ndev, nullptr), "vkEnumeratePhysicalDevices");
+    std::vector<VkPhysicalDevice> devices(ndev);
+    if (ndev != 0) check(vkEnumeratePhysicalDevices(instance, &ndev, devices.data()), "vkEnumeratePhysicalDevices");
     VkPhysicalDevice phys = VK_NULL_HANDLE;
-    vkEnumeratePhysicalDevices(instance, &ndev, &phys);
-    if (ndev == 0) {
-        std::fprintf(stderr, "no Vulkan device (install mesa-vulkan-drivers for lavapipe)\n");
+    VkPhysicalDeviceProperties props{};
+    for (const VkPhysicalDevice d : devices) {
+        vkGetPhysicalDeviceProperties(d, &props);
+        if (vendor == 0 || props.vendorID == vendor) {
+            phys = d;
+            break;
+        }
+    }
+    if (phys == VK_NULL_HANDLE) {
+        std::fprintf(stderr, vendor ? "no Vulkan device of that vendor\n"
+                                    : "no Vulkan device (install mesa-vulkan-drivers for lavapipe)\n");
         return 1;
     }
-    VkPhysicalDeviceProperties props;
-    vkGetPhysicalDeviceProperties(phys, &props);
     std::fprintf(stderr, "device: %s\n", props.deviceName);
 
     uint32_t nqf = 0;

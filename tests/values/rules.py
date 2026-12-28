@@ -1,6 +1,7 @@
 """What tests/values/run.py accepts as equal, and what it does not compare.
 
-* NOT_RUN: cases one of the sides cannot run.
+* NOT_RUN: cases one of the sides cannot run; NOT_RUN_DXIL: with --dxil;
+  NOT_RUN_WARP: with --dxil and no --vendor.
 * Tolerances: how far a floating-point result may be from the reference.
   Everything that is not listed must agree to the bit (NaN equals NaN, and a
   denormal equals zero, which Vulkan may flush).
@@ -24,6 +25,12 @@ NOT_RUN |= {"hv_rem_float", "hv_rem_half"} | {
 # glslang drops the rounding of a mat3 -> f16mat3 constructor (see "Known
 # reference bugs" in docs/glsl_interop.md)
 NOT_RUN |= {"g_mix_mat_from_half", "g_mix_half_mat_vec", "g_mix_mat_half_mat"}
+
+# DXIL has no dot for double (DXC reports a validation error)
+NOT_RUN_DXIL = {"h_double_dot"}
+# WARP removes the device on DXIL's double fma (mad and the matrix products)
+NOT_RUN_WARP = {"h_double_mul_mm", "h_double_mul_mixed", "h_double_mul_vm_mixed", "h_double_native_fns",
+                "h_double_scalar_fns"}
 
 EPS = {"f": 2.0 ** -23, "h": 2.0 ** -10, "d": 2.0 ** -52}
 FMAX = {"f": 3.4028235e38, "h": 65504.0, "d": 1.7976931348623157e308}
