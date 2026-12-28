@@ -92,8 +92,13 @@ the `float` there is a class that needs `int(s)`. On Apple Clang all others (2,1
 `tests/values/rules.py` holds the tolerances and the inputs that are not compared, each with its reason: the languages
 leave the result undefined (`smoothstep` with `lo >= hi`, bit fields outside the 32 bits), or the reference is wrong
 (lavapipe's 64-bit integer conversions). Everything not listed there must agree to the bit. The run prints how many
-values each reason left out. Not covered: DXC's DXIL output, which the `dxil_interop` checks run on their own cases, and
-the constructs DXC compiles to DXIL only (`tests/values/not_run.txt`).
+values each reason left out. Not covered: the constructs DXC compiles to DXIL only (`tests/values/not_run.txt`).
+
+`--dxil` compiles the HLSL cases to DXIL instead, and `d3d12_batch_runner` runs them on D3D12: on WARP, or with `--vendor`
+on a GPU. The `gpu-values` workflow, started by hand, compares through DXIL and SPIR-V on an NVIDIA GPU. CI does not
+require agreement there: on WARP about 9 % of the HLSL cases differ, mostly in the precision of `sin`, `atan` and the
+like and in how `float` rounds to `half`. DXC also lowers `frexp` and `modf` differently: through DXIL `frexp` returns
+the mantissa without its sign, and `modf` of an infinity returns NaN.
 
 ## Reading the results
 

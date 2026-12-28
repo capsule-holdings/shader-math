@@ -14,9 +14,16 @@ the case declares is compared.
   run.py --lang ... --ref FILE [--cxx CXX] [-- extra C++ flags]
       compare with reference values saved by --save-ref (needs no GPU stack,
       so another platform or backend can be checked)
+  run.py --lang ... --emit DIR [--dxc DXC | --glslang GLSLANG]
+  <runner> $(cat args.txt)      (in DIR)
+  run.py --lang ... --results DIR --save-ref FILE
+      do the same in steps, to compile and compare on another machine than the
+      one with the GPU; give --dxil and --vendor in both
   run.py --lang ... --probe [--dxc | --glslang [--runner] | --cxx]
       compile (and with --runner, run) every case on its own and list the ones that fail
 
+  --dxil compiles the HLSL to DXIL, for d3d12_batch_runner (WARP or a GPU), in place of SPIR-V.
+  --vendor picks the GPU of that PCI vendor id (10de is NVIDIA) in place of the runner's default device.
   --syntax compiles the C++ side between the opt-in headers for shader syntax.
 
 rules.py holds the tolerances and what is not compared, with the reasons.
@@ -409,10 +416,17 @@ def sh(cmd):
 
 def shader_cmd(args, src, out):
     if args.lang == "hlsl":
+        # DXIL needs 6.6 for the packing and dot4add functions; SPIR-V does not check it
+        target = ["-T", "cs_6_6"] if args.dxil else ["-T", "cs_6_2", "-spirv", "-fspv-target-env=vulkan1.2"]
         # -Gis: IEEE strictness, so the compiler does not fold NaN and -0 away
-        return [args.dxc, "-T", "cs_6_2", "-E", "main", "-HV", "2021", "-enable-16bit-types", "-Gis", "-spirv",
-                "-fspv-target-env=vulkan1.2", "-Fo", out, src]
+        return [args.dxc, "-E", "main", "-HV", "2021", "-enable-16bit-types", "-Gis", *target,
+                "-Fo", out, src]
     return [args.glslang, "-V", "--target-env", "vulkan1.2", "-o", out, src]
+
+
+def runner_cmd(args, input_path, words, files):
+    vendor = ["--vendor", args.vendor] if args.vendor else []
+    return [args.runner, *vendor, input_path, str(words), str(len(SETS)), *files]
 
 
 def parallel(jobs, cmds):
@@ -432,24 +446,32 @@ def fail_on(results, names):
         raise SystemExit(1)
 
 
+def compile_kernels(args, parts, tmp):
+    ext = "hlsl" if args.lang == "hlsl" else "comp"
+    cmds = []
+    for i, part in enumerate(parts):
+        write(f"{tmp}/k{i}.{ext}", shader_source(args.lang, part)[0])
+        cmds.append(shader_cmd(args, f"{tmp}/k{i}.{ext}", f"{tmp}/k{i}.spv"))
+    fail_on(parallel(args.jobs, cmds), [f"kernel {i}" for i in range(len(parts))])
+
+
 def run_reference(args, todo, tmp, input_path):
     """{case id: words of all sets} from the real compiler."""
     parts = chunks(todo, 64)
-    ext = "hlsl" if args.lang == "hlsl" else "comp"
-    cmds, totals = [], []
-    for i, part in enumerate(parts):
-        text, total = shader_source(args.lang, part)
-        write(f"{tmp}/k{i}.{ext}", text)
-        cmds.append(shader_cmd(args, f"{tmp}/k{i}.{ext}", f"{tmp}/k{i}.spv"))
-        totals.append(total)
-    fail_on(parallel(args.jobs, cmds), [f"kernel {i}" for i in range(len(parts))])
+    compile_kernels(args, parts, tmp)
+    totals = [sum(map(case_words, part)) for part in parts]
     groups = chunks(list(range(len(parts))), max(1, math.ceil(len(parts) / args.jobs)))
-    res = parallel(args.jobs, [[args.runner, input_path, str(max(totals) * len(SETS)), str(len(SETS))]
-                               + [f"{tmp}/k{i}.{e}" for i in g for e in ("spv", "out")] for g in groups])
+    res = parallel(args.jobs, [runner_cmd(args, input_path, max(totals) * len(SETS),
+                                          [f"{tmp}/k{i}.{e}" for i in g for e in ("spv", "out")]) for g in groups])
     if any(rc == 77 for rc, _ in res):
         print(res[0][1].strip())
         raise SystemExit(77)
     fail_on(res, [f"runner {g}" for g in groups])
+    return read_outputs(parts, tmp)
+
+
+def read_outputs(parts, tmp):
+    totals = [sum(map(case_words, part)) for part in parts]
     ref = {}
     for i, part in enumerate(parts):
         words = array.array("I")
@@ -461,6 +483,26 @@ def run_reference(args, todo, tmp, input_path):
             ref[c.cid] = [list(words[s * totals[i] + off:s * totals[i] + off + n]) for s in range(len(SETS))]
             off += n
     return ref
+
+
+def emit(args, todo):
+    """The kernels, the input and the runner's arguments (one per line, relative to the directory)."""
+    os.makedirs(args.emit, exist_ok=True)
+    write_inputs(f"{args.emit}/input.bin")
+    parts = chunks(todo, 64)
+    compile_kernels(args, parts, args.emit)
+    most = max(sum(map(case_words, part)) for part in parts)
+    files = [f"k{i}.{e}" for i in range(len(parts)) for e in ("spv", "out")]
+    write(f"{args.emit}/args.txt", "\n".join(["input.bin", str(most * len(SETS)), str(len(SETS)), *files]) + "\n")
+    print(f"{len(todo)} cases in {len(parts)} kernels")
+
+
+def read_results(args, todo):
+    parts = chunks(todo, 64)
+    missing = [i for i in range(len(parts)) if not os.path.exists(f"{args.results}/k{i}.out")]
+    if missing:
+        raise SystemExit(f"{args.results} lacks the output of kernels {missing}")
+    return read_outputs(parts, args.results)
 
 
 def cpp_flags(args):
@@ -509,8 +551,8 @@ def probe(args, todo, tmp):
     if args.runner:
         write_inputs(f"{tmp}/input.bin")
         runs = [i for i, (rc, _) in enumerate(results) if rc == 0]
-        ran = parallel(args.jobs, [[args.runner, f"{tmp}/input.bin", str(case_words(todo[i]) * len(SETS)), str(len(SETS)),
-                                    f"{tmp}/p{i}.spv", f"{tmp}/p{i}.out"] for i in runs])
+        ran = parallel(args.jobs, [runner_cmd(args, f"{tmp}/input.bin", case_words(todo[i]) * len(SETS),
+                                               [f"{tmp}/p{i}.spv", f"{tmp}/p{i}.out"]) for i in runs])
         for i, r in zip(runs, ran):
             results[i] = r
     bad = 0
@@ -575,9 +617,13 @@ def main():
     ap.add_argument("--dxc")
     ap.add_argument("--glslang")
     ap.add_argument("--runner")
+    ap.add_argument("--dxil", action="store_true", help="HLSL: compile to DXIL in place of SPIR-V")
+    ap.add_argument("--vendor", help="run on the GPU of this PCI vendor id (hexadecimal)")
     ap.add_argument("--cxx")
     ap.add_argument("--opt", default="-O1")
     ap.add_argument("--ref", help="read the reference values from this file")
+    ap.add_argument("--emit", help="only compile the kernels, into this directory")
+    ap.add_argument("--results", help="read what a runner wrote into this --emit directory")
     ap.add_argument("--save-ref", help="write the reference values to this file")
     ap.add_argument("--probe", action="store_true")
     ap.add_argument("--syntax", action="store_true",
@@ -589,7 +635,12 @@ def main():
     args.extra = extra
 
     todo = [c for c in corpus(args) if c.locals and not (args.only and not re.search(args.only, c.cid))]
-    todo = [c for c in todo if c.cid not in rules.NOT_RUN]
+    left_out = set(rules.NOT_RUN)
+    if args.dxil:
+        left_out |= rules.NOT_RUN_DXIL | (set() if args.vendor else rules.NOT_RUN_WARP)
+    todo = [c for c in todo if c.cid not in left_out]
+    if args.emit:
+        return emit(args, todo)
     with tempfile.TemporaryDirectory() as tmp:
         if args.probe:
             return probe(args, todo, tmp)
@@ -604,6 +655,8 @@ def main():
             missing = [c.cid for c in todo if c.cid not in ref]
             if missing:
                 raise SystemExit(f"{args.ref} lacks {len(missing)} cases, e.g. {missing[:3]}")
+        elif args.results:
+            ref = read_results(args, todo)
         else:
             ref = run_reference(args, todo, tmp, input_path)
         if args.save_ref:
