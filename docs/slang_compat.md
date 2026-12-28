@@ -145,6 +145,8 @@ Differences found with DXC:
   | `f32tof16(x)` | rounded toward zero (65504 above half's range), NaN is 0x7FFF | rounded to the nearest (infinity above the range) |
 
   `case_exact_frexp`, `case_exact_modf_inf`, `case_near_atan2_zero` and `case_bits_f32tof16_rounding` are compared with the DXIL only.
+- **`D3DCOLORtoUBYTE4` in DXIL and in SPIR-V**: DXC multiplies by 255.001953 for DXIL, as shader-math does, and by
+  255.002 for SPIR-V. The results differ by one for a few arguments far outside [0, 1] (561.003418 gives 143056 and 143057).
 - **`++` / `--` on swizzles and matrix elements (SPIR-V)**: The SPIR-V output of DXC v1.9.2609 generates invalid
   SPIR-V for `v.yz--` and `m._12++` and fails with an error (`OpStore Pointer ... is not a logical pointer`). The
   single-component `v.x++` and the DXIL output have no problem. These forms are checked only in the DXIL comparison

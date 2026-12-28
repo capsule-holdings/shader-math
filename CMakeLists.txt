@@ -249,7 +249,7 @@ if(SHADER_MATH_BUILD_TESTS)
         add_test(NAME ${name}
                  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/run.py
                          --lang ${lang} --runner $<TARGET_FILE:${name}_runner>
-                         --cxx ${CMAKE_CXX_COMPILER} --gpu-refs ${ARGN} --
+                         --cxx ${CMAKE_CXX_COMPILER} --gpu-refs --seeds 1,2 ${ARGN} --
                          "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>"
                  COMMAND_EXPAND_LISTS)
         # it uses every CPU by itself

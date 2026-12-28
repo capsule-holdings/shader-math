@@ -49,14 +49,14 @@ INT_RANGE = {"i": (-2 ** 31, 2 ** 31 - 1), "u": (0, 2 ** 32 - 1), "s": (-2 ** 15
 # (functions, relative tolerance in ulps, absolute tolerance). Mesa
 # evaluates these with approximations of its own: asin / acos to about 4e-4,
 # atan to 2e-6, and sinh / tanh / asinh as differences, which lose the bits of
-# a small argument.
+# a small argument. The logarithm of a value next to 1 is good to about 2e-7.
 TOLERANCES = [
     ("asin acos", {"f": 8, "h": 4}, {"f": 5e-4, "h": 2e-3}),
     ("atan atan2", {"f": 200, "h": 4}, {}),
     ("sinh tanh asinh atanh acosh", {"f": 24, "h": 8}, {"f": 1.3e-7, "h": 1.5e-3}),
     ("sin cos tan sincos", {"f": 4, "h": 2}, {}),
     ("exp exp2 cosh", {"f": 12, "h": 4}, {}),
-    ("log log2 log10", {"f": 32, "h": 4}, {}),
+    ("log log2 log10", {"f": 32, "h": 4}, {"f": 2e-7}),
     ("pow", {"f": 24, "h": 6}, {}),
     ("ldexp", {"f": 4, "h": 4}, {}),
     ("smoothstep", {"f": 4, "h": 4, "d": 4}, {}),
@@ -216,11 +216,15 @@ class Rule:
             if why:
                 return why
         for a, *_ in self.args("sinh cosh", e, t, i, inp):
-            if kind == "f" and a is not None and 88.7 < abs(a) < 89.5:
+            low = {"f": 88.7, "h": 11.0}.get(kind)
+            if low and a is not None and low < abs(a) < low + 0.8:
                 return "exp(x) overflows before exp(x) / 2 does"
         for a, *_ in self.args("round roundEven", e, t, i, inp):
             if kind == "d" and a is not None and finite(a) and abs(a) % 1 == 0.5:
                 return "lavapipe rounds double ties toward zero"
+        for a, *_ in self.args("sqrt", e, t, i, inp):
+            if "d" in self.kinds and a is not None and -1e-300 < a < 0:
+                return "lavapipe takes a tiny negative double for 0"
         for a, *_ in self.args("asinh acosh", e, t, i, inp):
             if a is not None and not isnan(a) and abs(a) > math.sqrt(FMAX[kind]) / 2:
                 return "Mesa's asinh / acosh square the argument, which overflows"
@@ -228,8 +232,8 @@ class Rule:
             if a is not None and a < 1:
                 return "acosh of less than 1 is undefined"
         for _, b in self.args("ldexp", e, t, i, inp):
-            if kind == "h" and b is not None and finite(b) and b < -14:
-                return "exp2(e) is a denormal half, with few bits"
+            if b is not None and finite(b) and b < {"h": -14, "f": -126, "d": -1022}.get(kind, -math.inf):
+                return "exp2(e) is a denormal, with few bits or flushed to 0"
         for a in self.args("atan atan2", e, t, i, inp):
             if len(a) != 2 or None in a:
                 continue
@@ -359,6 +363,8 @@ class Rule:
         if calls("refract", e) and finite(*[x for v in inp for x in v]):
             # eta * i - (eta * d + sqrt(k)) * n, where sqrt(k) is no larger than sqrt(size)
             s = max(s, self.refract(e, inp)[1] * max(mags))
+        for m in re.finditer(r"\breflect\s*(?=\()", e):  # i - 2 * dot(n, i) * n, with n a literal
+            s *= max([1.0] + [abs(float(x)) for x in split_args(e, m.end()) if re.fullmatch(r"-?[\d.]+", x)]) ** 2
         return s * max(mags) if calls("reflect refract", e) else s
 
     def degenerate(self, m):
@@ -391,6 +397,8 @@ class Rule:
         """Whether v is what DXIL computes where DXC's SPIR-V computes r."""
         if calls("f32tof16", e):  # to the nearest, not toward zero; another NaN
             return v == r - 1 or min(r & 0x7FFF, v & 0x7FFF) > 0x7C00
+        if calls("D3DCOLORtoUBYTE4", e):  # another constant
+            return abs(v - r) == 1
         if calls("frexp", e):  # with the sign of the argument; infinity and NaN as they are
             return v == -r > 0 or not finite(r) and 0.5 <= v < 1
         return calls("modf", e) and r == 0 and isnan(v)  # of an infinity
@@ -406,7 +414,7 @@ class Rule:
             return False
         if not finite(r, v):  # one ulp apart at the end of the range
             return calls("pow", self.expr[name]) and not isnan(r) and not isnan(v) and r * v > 0 and min(
-                abs(r), abs(v)) > 0.99 * FMAX["h" if self.kinds == {"h"} else t.kind]
+                abs(r), abs(v)) > 0.99 * FMAX["h" if "h" in self.kinds and not self.widens(self.expr[name]) else t.kind]
         e, kind, d = self.expr[name], t.kind, abs(r - v)
         # a half function's result can be stored in a float
         k = "h" if "h" in self.kinds and not self.widens(e) else kind
@@ -416,7 +424,15 @@ class Rule:
         for names, ulps, floor in TOLERANCES:
             if calls(names, e) and d <= ulps.get(k, 0) * eps * abs(r) + floor.get(k, 0):
                 return True
-        if self.is_sum(e) and d <= SUM_ULPS * eps * self.scale(e, inp):
+        # Mesa computes exp and pow as exp2 of a product, whose rounding error grows with it
+        for a, *_ in self.args("exp sinh cosh", e, t, i, inp):
+            if a is not None and finite(a) and d <= ((12 if k == "f" else 4) + abs(a)) * eps * abs(r):
+                return True
+        for a, b in self.args("pow", e, t, i, inp) if r else ():
+            near_1 = abs(b) if None not in (a, b) and 0.5 < a < 2 and finite(b) else 0  # the error of log2(a), times b
+            if d <= ((24 if k == "f" else 6) + abs(math.log2(abs(r))) + near_1) * eps * abs(r):
+                return True
+        if self.is_sum(e) and d <= SUM_ULPS * eps * max(abs(r), self.scale(e, inp)):
             return True
         if calls("inverse", e):
             return d <= 500 * eps * max(1.0, abs(r))

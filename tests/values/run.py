@@ -28,6 +28,8 @@ the case declares is compared.
   --vendor picks the GPU of that PCI vendor id (10de is NVIDIA) in place of the runner's default device.
   --syntax compiles the C++ side between the opt-in headers for shader syntax.
 
+  --seeds 1,2 also compares on other random inputs, with the kernels and the C++ code compiled once.
+
 rules.py holds the tolerances and what is not compared, with the reasons.
 Exit codes: 0 = match, 1 = mismatch or error, 77 = the device lacks a type.
 """
@@ -225,12 +227,12 @@ def to_words(kind, v):
     return [v & 0xFFFFFFFF if kind in "iu" else v & 0xFFFF, 0]
 
 
-def make_inputs():
-    """words[set][kind][arg][component][2], flat; and the values for reports."""
+def make_inputs(seed=0):
+    """words[set][kind][arg][component][2], flat; and the values for reports. The values in gpu/ are those of seed 0."""
     words, values = array.array("I"), {}
     for s, (name, _) in enumerate(SETS):
         for kind in KINDS:
-            rng = random.Random(f"{s}/{kind}")
+            rng = random.Random(f"{seed}/{s}/{kind}" if seed else f"{s}/{kind}")
             for a in range(ARGS):
                 edge_at = rng.randrange(4)
                 for c in range(COMPS):
@@ -460,9 +462,8 @@ def compile_kernels(args, parts, tmp, prefix="k"):
 
 
 def run_reference(args, todo, tmp, input_path):
-    """{case id: words of all sets} from the real compiler."""
+    """{case id: words of all sets} from the real compiler, of the kernels that compile_kernels made."""
     parts = chunks(todo, 64)
-    compile_kernels(args, parts, tmp)
     totals = [sum(map(case_words, part)) for part in parts]
     groups = chunks(list(range(len(parts))), max(1, math.ceil(len(parts) / args.jobs)))
     res = parallel(args.jobs, [runner_cmd(args, input_path, max(totals) * len(SETS),
@@ -563,7 +564,7 @@ def cpp_flags(args):
     return ["-std=c++20", *args.opt.split(), "-I" + os.path.join(ROOT, "include"), "-I" + HERE, *args.extra]
 
 
-def run_cpp(args, todo, tmp, input_path):
+def compile_cpp(args, todo, tmp):
     parts = chunks(todo, 100)
     write(f"{tmp}/main.cpp", cpp_main(len(parts), STRIDE))
     for i, part in enumerate(parts):
@@ -571,6 +572,9 @@ def run_cpp(args, todo, tmp, input_path):
     srcs = [f"{tmp}/main.cpp"] + [f"{tmp}/c{i}.cpp" for i in range(len(parts))]
     fail_on(parallel(args.jobs, [[args.cxx, *cpp_flags(args), "-c", s, "-o", s + ".o"] for s in srcs]), srcs)
     fail_on([sh([args.cxx, *cpp_flags(args), *[s + ".o" for s in srcs], "-o", f"{tmp}/cpp"])], ["link"])
+
+
+def run_cpp(todo, tmp, input_path):
     total = sum(case_words(c) for c in todo)
     fail_on([sh([f"{tmp}/cpp", input_path, f"{tmp}/cpp.out", str(total)])], ["C++ side"])
     words = array.array("I")
@@ -584,8 +588,8 @@ def run_cpp(args, todo, tmp, input_path):
     return out
 
 
-def write_inputs(path):
-    words, values = make_inputs()
+def write_inputs(path, seed=0):
+    words, values = make_inputs(seed)
     with open(path, "wb") as f:
         words.tofile(f)
     return values
@@ -619,7 +623,7 @@ def probe(args, todo, tmp):
     return 1 if bad else 0
 
 
-def compare(args, todo, ref, cpp, values, label, known=frozenset()):
+def compare(args, todo, ref, cpp, values, label, known=frozenset(), reasons=True):
     """The ids of the cases that differ; those in known are not shown."""
     failures, slots, skipped = [], 0, collections.Counter()
     for c in todo:
@@ -652,7 +656,7 @@ def compare(args, todo, ref, cpp, values, label, known=frozenset()):
         print(f"FAIL {c.cid}: ({', '.join(t.name + ' ' + n for t, n in c.params)}) {c.body}  [{len(bad)} sets]")
         for s, name, rv, cv, inp in bad[:args.show]:
             print(f"     set {s} ({SETS[s][0]}) {name}: ref={fmt(rv)} cpp={fmt(cv)} in={' '.join(map(fmt, inp))}")
-    for why, n in sorted(skipped.items()):
+    for why, n in sorted(skipped.items()) if reasons else ():
         print(f"not compared: {n} values ({why})")
     print(f"{label}: {len(todo) - len(failures)}/{len(todo)} cases match on {len(SETS)} input sets, "
           f"{slots} values compared")
@@ -732,6 +736,7 @@ def main():
     ap.add_argument("--emit", help="only compile the kernels, into this directory")
     ap.add_argument("--singles", action="store_true",
                     help="with --emit: also a kernel c<n> for each case, to run where the kernel of 64 cases fails")
+    ap.add_argument("--seeds", default="", help="with --runner: numbers of further random inputs to compare on, such as 1,2")
     ap.add_argument("--results", help="read what a runner wrote into this --emit directory")
     ap.add_argument("--save-ref", help="write the reference values to this file")
     ap.add_argument("--probe", action="store_true")
@@ -742,6 +747,9 @@ def main():
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
     args = ap.parse_args(argv)
     args.extra = extra
+
+    if args.seeds and not (args.runner and args.cxx):
+        ap.error("--seeds needs --runner and --cxx")
 
     todo = [c for c in corpus(args) if c.locals and not (args.only and not re.search(args.only, c.cid))]
     rules.DXIL, rules.WARP = args.dxil, args.dxil and not args.vendor
@@ -766,6 +774,7 @@ def main():
         elif args.results:
             ref = read_results(args, todo)
         elif args.runner:
+            compile_kernels(args, chunks(todo, 64), tmp)
             ref = run_reference(args, todo, tmp, input_path)
         elif not args.gpu_refs:
             ap.error("one of --runner, --ref, --results, --gpu-refs, --emit and --probe is needed")
@@ -773,11 +782,18 @@ def main():
             save_ref(args.save_ref, todo, ref)
         if not args.cxx:
             return 0
-        cpp, ok = run_cpp(args, every if args.gpu_refs else todo, tmp, input_path), True
+        cpp_cases, ok = every if args.gpu_refs else todo, True
+        compile_cpp(args, cpp_cases, tmp)
+        cpp = run_cpp(cpp_cases, tmp, input_path)
         if ref is not None:
             ok = not compare(args, [c for c in todo if c.cid in ref], ref, cpp, values, args.lang)
         if args.gpu_refs:
             ok = compare_gpu(args, every, cpp, values) and ok
+        for seed in filter(None, args.seeds.split(",")):
+            values = write_inputs(input_path, int(seed))
+            ref = run_reference(args, todo, tmp, input_path)
+            cpp = run_cpp(cpp_cases, tmp, input_path)
+            ok = not compare(args, todo, ref, cpp, values, f"{args.lang}, seed {seed}", reasons=False) and ok
         return 0 if ok else 1
 
 
