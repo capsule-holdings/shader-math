@@ -46,8 +46,14 @@ template <int N, class T = float>
 using hvec = fvec<N, T, hlsl::lang_tag>;
 template <int N, class T = float>
 using gvec = fvec<N, T, glsl::lang_tag>;
+// The vectors the hlsl functions compute on: they follow the GLSL rules (no
+// implicit splat or truncation) and have no swizzle members, which would cost
+// front-end time in every translation unit that calls one.
+struct lane_tag {};
+template <int N, class T = float>
+using lvec = fvec<N, T, lane_tag>;
 template <class Lg>
-inline constexpr bool is_glsl_v = std::is_same_v<Lg, glsl::lang_tag>;
+inline constexpr bool is_glsl_v = std::is_same_v<Lg, glsl::lang_tag> || std::is_same_v<Lg, lane_tag>;
 
 // Element type -> register type / ops implementation.
 template <class T>
@@ -979,6 +985,9 @@ struct fvec_store;
 SM_FVEC_STORE(2, hlsl::lang_tag, SM_SGEN2(x, y) SM_SGEN2(r, g))
 SM_FVEC_STORE(3, hlsl::lang_tag, SM_SGEN3(x, y, z) SM_SGEN3(r, g, b))
 SM_FVEC_STORE(4, hlsl::lang_tag, SM_SGEN4(x, y, z, w) SM_SGEN4(r, g, b, a))
+SM_FVEC_STORE(2, lane_tag, )
+SM_FVEC_STORE(3, lane_tag, )
+SM_FVEC_STORE(4, lane_tag, )
 SM_FVEC_STORE(2, glsl::lang_tag, SM_SGEN2(x, y) SM_SGEN2(r, g) SM_SGEN2(s, t))
 SM_FVEC_STORE(3, glsl::lang_tag, SM_SGEN3(x, y, z) SM_SGEN3(r, g, b) SM_SGEN3(s, t, p))
 SM_FVEC_STORE(4, glsl::lang_tag,
@@ -1823,7 +1832,7 @@ SHADER_MATH_INLINE auto operator~(const A& a) {
 // the same width and language (integers of any size) or an integer scalar,
 // taken modulo the size in bits. >> is arithmetic on int, logical on uint.
 template <class A, class B>
-concept ShiftCount = VecOf<A, glsl::lang_tag> && IntVec<A> && IntVec<B> && vec_size_v<A> == vec_size_v<B> &&
+concept ShiftCount = IntVec<A> && is_glsl_v<vec_lang_t<A>> && IntVec<B> && vec_size_v<A> == vec_size_v<B> &&
                      std::is_same_v<vec_lang_t<A>, vec_lang_t<B>>;
 #define SM_INT_SHIFT(sym, fn)                                                          \
     template <class A, class B>                                                        \
@@ -1833,7 +1842,7 @@ concept ShiftCount = VecOf<A, glsl::lang_tag> && IntVec<A> && IntVec<B> && vec_s
         return vec_t<A>(vops<T>::fn(to_vec(a).q_, vec_t<A>(to_vec(n)).q_));             \
     }                                                                                  \
     template <class A, class S>                                                        \
-        requires(VecOf<A, glsl::lang_tag> && IntVec<A> && !VecLike<S> && is_int_elem_v<num_elem_t<S>>) \
+        requires(IntVec<A> && is_glsl_v<vec_lang_t<A>> && !VecLike<S> && is_int_elem_v<num_elem_t<S>>) \
     SHADER_MATH_INLINE auto operator sym(const A& a, const S& n) {                     \
         using T = vec_elem_t<A>;                                                       \
         return vec_t<A>(vops<T>::fn(to_vec(a).q_, vops<T>::splat(static_cast<T>(n)))); \
@@ -2918,6 +2927,9 @@ struct bvec_store;
 SM_BVEC_STORE(2, hlsl::lang_tag, SM_SGEN2(x, y) SM_SGEN2(r, g))
 SM_BVEC_STORE(3, hlsl::lang_tag, SM_SGEN3(x, y, z) SM_SGEN3(r, g, b))
 SM_BVEC_STORE(4, hlsl::lang_tag, SM_SGEN4(x, y, z, w) SM_SGEN4(r, g, b, a))
+SM_BVEC_STORE(2, lane_tag, )
+SM_BVEC_STORE(3, lane_tag, )
+SM_BVEC_STORE(4, lane_tag, )
 SM_BVEC_STORE(2, glsl::lang_tag, SM_SGEN2(x, y) SM_SGEN2(r, g) SM_SGEN2(s, t))
 SM_BVEC_STORE(3, glsl::lang_tag, SM_SGEN3(x, y, z) SM_SGEN3(r, g, b) SM_SGEN3(s, t, p))
 SM_BVEC_STORE(4, glsl::lang_tag,
