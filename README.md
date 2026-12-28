@@ -78,8 +78,8 @@ For this, each namespace has `hlsl::lang_tag` / `glsl::lang_tag`, which represen
     give the highest bit that differs from the sign bit, and -1 (`0xFFFFFFFF` in HLSL) where there is no such bit. A `bitfieldExtract` / `bitfieldInsert` field outside the 32 bits
     (undefined in GLSL) ends at bit 31, and negative offsets and counts count as 0
   - Packing: HLSL `f32tof16` / `f16tof32` (the binary16 bits in the low 16 bits of a uint); GLSL `packHalf2x16`
-    `packUnorm2x16` `packSnorm2x16` `packUnorm4x8` `packSnorm4x8` and their `unpack*`. Rounding is to nearest even (GLSL leaves
-    ties to the implementation); NaN packs as 0 in the unorm / snorm forms
+    `packUnorm2x16` `packSnorm2x16` `packUnorm4x8` `packSnorm4x8` and their `unpack*`. `f32tof16` rounds toward zero, as D3D12 does, and the
+    GLSL functions to nearest even (GLSL leaves ties to the implementation); NaN packs as 0 in the unorm / snorm forms
 - 16- and 64-bit integer vectors: HLSL `int16_t2`–`uint16_t4` and `int64_t2`–`uint64_t4`, GLSL `i16vec2`–`u16vec4` and
   `i64vec2`–`u64vec4` (with the scalar aliases `int16_t` … `uint64_t`). The operators, comparisons and `abs` `sign` `min` `max`
   `clamp` `dot` (HLSL) of the 32-bit vectors, wrapping at their own width (shift counts modulo 16 / 64, float → int saturating
@@ -334,7 +334,8 @@ Semantic notes:
 - `mad` / `fma` are fused (single rounding) if the backend has FMA, and are a multiply plus an add otherwise
   (neither language guarantees fusion unless `precise` is specified)
 - `refract` returns the zero vector on total internal reflection (k < 0). `reflect` / `refract` assume the normal is normalized
-- `modf(x, ip)` returns the fractional part, with the same sign as x, and stores the integer part in `ip`. For ±inf the fractional part is ±0
+- `modf(x, ip)` returns the fractional part, with the same sign as x, and stores the integer part in `ip`. For ±inf the fractional part is NaN in HLSL and ±0 in GLSL
+- `frexp` returns the mantissa of |x| in HLSL, as DXC's DXIL does, and one with the sign of x in GLSL
 - `isnan` / `isinf` / `isfinite` / `isnormal` return `bool2/3/4` (under `-ffast-math`, NaN checks may be optimized away)
 - When using `<windows.h>` on Windows, `NOMINMAX` is required (it collides with the `min` / `max` macros)
 

@@ -63,6 +63,11 @@ SUM_ULPS = 8
 ORDER = "the order of evaluation decides what overflows"
 
 
+# set by run.py: the reference is DXC's DXIL. Its SPIR-V differs in some functions,
+# where shader-math follows the DXIL (docs/slang_compat.md)
+DXIL = False
+
+
 def calls(names, text):
     return re.search(r"\b(?:%s)\s*\(" % "|".join(names.split()), text) is not None
 
@@ -93,6 +98,7 @@ def split_args(text, at):
 class Rule:
     def __init__(self, c):
         self.c, self.lang = c, c.lang
+        self.spirv = c.lang == "hlsl" and not DXIL
         self.names = {n: (k, t) for k, (t, n) in enumerate(c.params)}
         self.kinds = {t.kind for t, _ in c.params}
         self.expr, self.ops = {}, {}
@@ -172,6 +178,9 @@ class Rule:
         for a, *_ in self.args("frexp", self.c.body, t, i, inp):
             if re.search(rf"\b{name}(\.\w+|\[\d\])?\s*\)", self.c.body) and a is not None and not finite(a):
                 return "frexp's exponent of infinity and NaN is undefined"
+        for a, *_ in self.args("frexp", e, t, i, inp):
+            if self.spirv and "+" in e and a is not None and a < 0:
+                return "DXC's SPIR-V keeps the sign of frexp's mantissa; its DXIL agrees with C++"
         for a, *_ in [*self.args("sin cos tan sincos", e, t, i, inp)]:
             if a is not None and finite(a) and abs(a) > 1e5:
                 return "lavapipe's sine loses its period for huge arguments"
@@ -275,8 +284,18 @@ class Rule:
         return 1 - eta2 * (1 - d * d), 1 + eta2 * (1 + most * most)
 
     # ---- comparison
+    def same_as_dxil(self, e, r, v):
+        """Whether v is what DXIL computes where DXC's SPIR-V computes r."""
+        if calls("f32tof16", e):  # to the nearest, not toward zero; another NaN
+            return v == r - 1 or min(r & 0x7FFF, v & 0x7FFF) > 0x7C00
+        if calls("frexp", e):  # with the sign of the argument; infinity and NaN as they are
+            return v == -r > 0 or not finite(r) and 0.5 <= v < 1
+        return calls("modf", e) and r == 0 and isnan(v)  # of an infinity
+
     def same(self, t, name, i, r, v, inp):
         if r == v or (isnan(r) and isnan(v)):
+            return True
+        if self.spirv and self.same_as_dxil(self.expr[name], r, v):
             return True
         if not isinstance(r, float):
             return False

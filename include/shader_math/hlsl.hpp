@@ -893,6 +893,12 @@ using hcompound_elem_t = std::conditional_t<std::is_same_v<A, double>, double, h
 SHADER_MATH_INLINE std::uint32_t half_to_bits(float x) {
     return half_bits::from_f32(x);
 }
+// f32tof16 as D3D12 computes it: toward zero, and every bit of a NaN's mantissa set
+SHADER_MATH_INLINE std::uint32_t half_to_bits_toward_zero(float x) {
+    const std::uint32_t h = half_bits::from_f32(x);
+    if (x != x) return h | 0x3FFu;
+    return std::fabs(half_bits::to_f32(static_cast<unsigned short>(h))) > std::fabs(x) ? h - 1u : h;
+}
 SHADER_MATH_INLINE float half_from_bits(std::uint32_t x) {
     return half_bits::to_f32(static_cast<unsigned short>(x & 0xFFFFu));
 }
@@ -1330,15 +1336,20 @@ SHADER_MATH_INLINE auto hmap_out(F f, const A& a, O& out) {
 }
 }  // namespace detail
 namespace hlsl {
-// modf(x, out ip): the fraction with the sign of x, and the whole part
+// modf(x, out ip): x - trunc(x) and trunc(x), so the fraction of an infinity is
+// NaN, as in DXC's DXIL
 template <class A, class O>
     requires detail::HlslOutCall<A, O>
 SHADER_MATH_INLINE auto modf(const A& a, O&& ip) {
     return detail::hmap_out<detail::hfloat_t<A, O>, detail::hfn_shape<A, O>()>(
-        [](const auto& x, auto& whole) { return detail::core::modf(x, whole); }, a, ip);
+        [](const auto& x, auto& whole) {
+            whole = detail::core::trunc(x);
+            return x - whole;
+        },
+        a, ip);
 }
-// frexp(x, out e): the mantissa in [0.5, 1) with the sign of x, and the
-// exponent; both float whatever the argument is
+// frexp(x, out e): the mantissa in [0.5, 1) of |x|, and the exponent; both
+// float whatever the argument is. DXC's DXIL drops the sign of x
 template <class A, class O>
     requires detail::HlslOutCall<A, O>
 SHADER_MATH_INLINE auto frexp(const A& a, O&& e) {
@@ -1617,15 +1628,16 @@ SM_HLSL_BITFN(reversebits, reverse_fn, E)
 #undef SM_HLSL_BITFN
 
 // f32tof16 / f16tof32: the binary16 bits of a float in the low 16 bits of a
-// uint (rounded to nearest even), and back; a scalar for one component, a
-// vector for a matrix of one row
+// uint (rounded toward zero, as D3D12 does), and back; a scalar for one
+// component, a vector for a matrix of one row
 template <class A>
     requires detail::HlslCall<A>
 SHADER_MATH_INLINE auto f32tof16(const A& a) {
     if constexpr (!detail::HlslScalar<A> && detail::hsingle_v<A>)
-        return detail::half_to_bits(detail::hat<float>(a, 0));
+        return detail::half_to_bits_toward_zero(detail::hat<float>(a, 0));
     else
-        return detail::hmap_lanes<float, uint>([](float x) { return detail::half_to_bits(x); }, detail::hrow(a));
+        return detail::hmap_lanes<float, uint>([](float x) { return detail::half_to_bits_toward_zero(x); },
+                                               detail::hrow(a));
 }
 template <class A>
     requires detail::HlslCall<A>

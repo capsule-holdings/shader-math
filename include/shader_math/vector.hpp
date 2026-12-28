@@ -2270,7 +2270,24 @@ SHADER_MATH_INLINE auto ldexp_impl(const A& a, const B& b) {
     return map_lanes2(av, bv, [](float x, float e) { return x * std::exp2(e); });
 }
 
-// hlsl::frexp(x, out e): mantissa in [0.5, 1) with the sign of x, e as float
+// The mantissa's bits under the exponent of 0.5, which is how DXC lowers frexp
+// to DXIL: no sign, and 0.5 for an infinity
+SHADER_MATH_INLINE float frexp_lane(float x, float& e) {
+    uint32_t bits;
+    std::memcpy(&bits, &x, sizeof(bits));
+    const uint32_t exponent = (bits >> 23) & 0xFFu;
+    if (exponent == 0u) {  // zero, and the denormals that a shader may flush to it
+        int k = 0;
+        const float m = std::fabs(std::frexp(x, &k));
+        e = static_cast<float>(k);
+        return m;
+    }
+    e = static_cast<float>(static_cast<int>(exponent) - 126);
+    bits = (bits & 0x007FFFFFu) | 0x3F000000u;
+    std::memcpy(&x, &bits, sizeof(x));
+    return x;
+}
+// hlsl::frexp(x, out e): mantissa of |x| in [0.5, 1), e as float
 template <class A, int N, class T, class Lg>
     requires(NonDoubleFloatVec<A> && std::is_same_v<vec_t<A>, fvec<N, T, Lg>>)
 SHADER_MATH_INLINE fvec<N, T, Lg> frexp_impl(const A& a, fvec<N, T, Lg>& e) {
@@ -2279,9 +2296,9 @@ SHADER_MATH_INLINE fvec<N, T, Lg> frexp_impl(const A& a, fvec<N, T, Lg>& e) {
     T m[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
     T ex[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
     for (int i = 0; i < N; ++i) {
-        int k = 0;
-        m[i] = static_cast<T>(std::frexp(static_cast<float>(in[i]), &k));
-        ex[i] = static_cast<T>(static_cast<float>(k));
+        float k = 0.0f;
+        m[i] = static_cast<T>(frexp_lane(static_cast<float>(in[i]), k));
+        ex[i] = static_cast<T>(k);
     }
     e = fvec<N, T, Lg>(vops<T>::load4(ex));
     return fvec<N, T, Lg>(vops<T>::load4(m));

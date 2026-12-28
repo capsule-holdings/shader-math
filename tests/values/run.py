@@ -635,6 +635,7 @@ def main():
     args.extra = extra
 
     todo = [c for c in corpus(args) if c.locals and not (args.only and not re.search(args.only, c.cid))]
+    rules.DXIL = args.dxil
     left_out = set(rules.NOT_RUN)
     if args.dxil:
         left_out |= rules.NOT_RUN_DXIL | (set() if args.vendor else rules.NOT_RUN_WARP)

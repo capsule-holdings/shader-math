@@ -137,8 +137,8 @@ matrices is HLSL only (GLSL functions take only genType).
 | `degrees` `radians` | Same names | ○ / ○ | |
 | `mad`, `fma` (`double` only) | `fma` | ○ / ○ | Fused on backends with FMA (`double` always uses `std::fma`). HLSL `fma` is double-only (error for float; same in shader-math) |
 | `asdouble(lo, hi)`, `asuint(d, out lo, out hi)` | `packDouble2x32`, `unpackDouble2x32`, `doubleBitsToInt64` / `Uint64`, `int64` / `uint64BitsToDouble` | ○ / ○ | 64-bit double bit reinterpretation and packing |
-| `modf(x, out ip)` | Same name | ○ / ○ | The fractional part of ±inf is ±0 |
-| `frexp(x, out e)` (exponent is float) | `frexp(x, out ivec e)` | ○ / ○ | GLSL uses int exponents; works for float, double and half |
+| `modf(x, out ip)` | Same name | ○ / ○ | The fractional part of ±inf is NaN in HLSL (as in DXIL) and ±0 in GLSL |
+| `frexp(x, out e)` (exponent is float) | `frexp(x, out ivec e)` | ○ / ○ | GLSL uses int exponents; works for float, double and half. The mantissa has no sign in HLSL (as in DXIL) and the sign of x in GLSL |
 | `ldexp(x, e)` (exponent is float) | `ldexp(x, ivec e)` | ○ / ○ | Same as above |
 | `isnan` `isinf` | Same names | ○ / ○ | Scalars are also allowed. Under `-ffast-math`, NaN checks may be removed |
 | `isfinite` `isnormal` | − | ○ / − | HLSL classifies a `double` after converting it to float, as DXC does (`isfinite(1e200)` is false) |
@@ -188,7 +188,7 @@ Differences caused by C++ syntax:
 | Bit counts and positions | `countbits` `firstbithigh` `firstbitlow` (uint) | `bitCount` `findMSB` `findLSB` (int of the argument's width) | ○ / ○ | 16, 32 and 64 bits, counted at the lane's width. On signed integers, the highest bit that differs from the sign bit; -1 where none. HLSL also takes float and half (converted to int) |
 | Bit reversal | `reversebits` (same integer type) | `bitfieldReverse` (int or uint) | ○ / ○ | HLSL: 16, 32 and 64 bits; float and half give int. GLSL: a 16-bit argument converts to int |
 | Bit fields | − | `bitfieldExtract` `bitfieldInsert` (int offset / bits) | ○ / ○ | Sign-extended on int. A field outside the 32 bits (undefined in GLSL) ends at bit 31; negative values count as 0. 16-bit arguments compute as int (glslang takes int for `u16vec` too), and in their own type when offset and bits are `int16_t` as well; 64-bit ones do not compile |
-| Half bits | `f32tof16` / `f16tof32` (uint low 16 bits) | `packHalf2x16` / `unpackHalf2x16` | ○ / ○ | Round to nearest even |
+| Half bits | `f32tof16` / `f16tof32` (uint low 16 bits) | `packHalf2x16` / `unpackHalf2x16` | ○ / ○ | HLSL rounds toward zero (as in DXIL), GLSL to nearest even |
 | unorm / snorm packing | − | `packUnorm2x16` `packSnorm2x16` `packUnorm4x8` `packSnorm4x8`, `unpack*` | ○ / ○ | Ties to even (implementation-defined in GLSL); NaN packs as 0 |
 | Integer and float16 packing | − | `packInt2x16` `packUint2x16` `packInt4x16` `packUint4x16` `packInt2x32` `packUint2x32` `packFloat2x16`, `unpack*` | − / ○ | The first component in the low bits |
 | 16- / 64-bit integers | `int16_t3` `uint64_t3` (`-enable-16bit-types` for 16 bits) | `i16vec3` `u64vec3` | ○ / ○ | Operators, int functions and bit functions at their width |
@@ -287,8 +287,8 @@ Values:
 
 Representation: component access uses type punning through a union (undefined behavior in ISO C++) and depends on how
 gcc / clang / MSVC handle it (it cannot be `constexpr`). `sizeof(float3) == 16` is language-level compatibility, not the
-GPU ABI. Shader compilers also differ from each other (Slang's CPU `round`, DXC's SPIR-V `lit`, DXIL's `frexp`;
-[slang_compat.md](slang_compat.md)). shader-math follows DXC and the official documentation.
+GPU ABI. Shader compilers also differ from each other (Slang's CPU `round`, DXC's SPIR-V `lit` and `frexp`;
+[slang_compat.md](slang_compat.md)). shader-math follows DXC (its DXIL, where its SPIR-V differs) and the official documentation.
 
 ## Out of scope
 
