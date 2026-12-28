@@ -663,15 +663,13 @@ def compare(args, todo, ref, cpp, values, label, known=frozenset(), reasons=True
     return {c.cid for c, _ in failures}
 
 
-GPU_ROUTES = {"hlsl": ["hlsl-dxil", "hlsl-dxil-warp", "hlsl-spirv"], "glsl": ["glsl-spirv"]}
+GPU_ROUTES = {"hlsl": ["hlsl-dxil", "hlsl-spirv"], "glsl": ["glsl-spirv"]}
 
 
 def route_cases(route, todo):
-    """The cases to compare on a route: with WARP's values, those that DXC compiles to DXIL only."""
+    """The cases to compare on a route."""
     if route == "hlsl-spirv":
         return [c for c in todo if c.cid not in rules.NOT_RUN_SPIRV]
-    if route == "hlsl-dxil-warp":
-        return [c for c in todo if c.cid in rules.NOT_RUN_SPIRV]
     if route == "hlsl-dxil":
         return [c for c in todo if c.cid not in rules.NOT_RUN_DXIL]
     return todo
@@ -686,15 +684,14 @@ def compare_gpu(args, todo, cpp, values):
     ok, now, before = True, set(), (rules.DXIL, rules.WARP)
     rules.GPU = True
     for route in GPU_ROUTES[args.lang]:
-        rules.DXIL, rules.WARP = "-dxil" in route, route.endswith("-warp")
+        rules.DXIL, rules.WARP = route.endswith("-dxil"), False
         wanted = route_cases(route, todo)
         ref = load_ref(os.path.join(HERE, "gpu", f"{route}.txt.xz"), wanted)
         have = [c for c in wanted if c.cid in ref]
         known = {cid for r, cid in entries if r == route}
         bad = compare(args, have, ref, cpp, values, f"GPU, {route}", frozenset() if args.update_known else known)
         now |= {(route, cid) for cid in bad}
-        # the T4's values are older than the cases for DXIL only, which WARP's cover
-        left = [c.cid for c in wanted if c.cid not in ref and (rules.WARP or c.cid not in rules.NOT_RUN_SPIRV)]
+        left = [c.cid for c in wanted if c.cid not in ref]
         if left:
             print(f"GPU, {route}: no value of {len(left)} new, changed or failed cases ({' '.join(left[:4])}{', ...' * (len(left) > 4)})")
         better = sorted(known & {c.cid for c in have} - bad)

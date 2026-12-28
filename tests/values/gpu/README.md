@@ -4,13 +4,12 @@ What a GPU computed for the cases of `tests/values`, so that CI can compare with
 
 | File | Route |
 |---|---|
-| `hlsl-dxil.txt.xz` | HLSL → DXC → DXIL → D3D12 |
-| `hlsl-dxil-warp.txt.xz` | The same on WARP, D3D12's software device: the 64 cases that DXC compiles to DXIL only |
+| `hlsl-dxil.txt.xz` | HLSL → DXC → DXIL → D3D12, with the 64 cases that DXC compiles to DXIL only |
 | `hlsl-spirv.txt.xz` | HLSL → DXC → SPIR-V → Vulkan |
 | `glsl-spirv.txt.xz` | GLSL → glslang → SPIR-V → Vulkan |
 
 Taken on 2026-12-28 on an NVIDIA Tesla T4 with the GRID driver 596.86 on Windows Server 2025, DXC v1.10.2611 and the
-glslang of Ubuntu 24.04, by [this run](https://github.com/capsule-holdings/shader-math/actions/runs/52284061724).
+glslang of Ubuntu 24.04, by [this run](https://github.com/capsule-holdings/shader-math/actions/runs/52378961567).
 
 The first line is a hash of the input values. Each other line is a case: its id, a hash of its text, and the words of its
 results for every input set. A case whose text has changed, or that is new, is not compared until the values are taken
@@ -31,5 +30,5 @@ agree, the run says so; add `--update-known` to rewrite the list, and check in t
 
 Do so after adding or changing cases, or when DXC, glslang or the driver is updated. Start the `gpu-values` workflow on
 `main` with the target `windows` (it is billed per minute), put the `*.txt.xz` files of its artifact `values` here, and
-update the versions above. The target `warp` (no GPU, not billed as one) gives `hlsl-dxil.txt.xz` with WARP's values; of
-those, `hlsl-dxil-warp.txt.xz` holds the cases of `../not_run_spirv.txt`, which the T4's file does not have yet.
+update the versions above. The target `warp` tries the HLSL cases through DXIL on WARP, D3D12's software device, without a
+GPU; its values do not belong here.
