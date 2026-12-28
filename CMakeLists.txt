@@ -239,7 +239,8 @@ if(SHADER_MATH_BUILD_TESTS)
 
     # Every accepted conformance case and the systematic ones of
     # tests/values, compiled by the real compiler, run on Vulkan and compared
-    # with shader-math's values (docs/conformance.md). Extra arguments: the
+    # with shader-math's values (docs/conformance.md), which are then compared
+    # with those of a GPU in tests/values/gpu too. Extra arguments: the
     # reference compiler's options of run.py.
     function(shader_math_value_test name lang)
         add_executable(${name}_runner ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/vk_batch_runner.cpp)
@@ -248,7 +249,7 @@ if(SHADER_MATH_BUILD_TESTS)
         add_test(NAME ${name}
                  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/run.py
                          --lang ${lang} --runner $<TARGET_FILE:${name}_runner>
-                         --cxx ${CMAKE_CXX_COMPILER} ${ARGN} --
+                         --cxx ${CMAKE_CXX_COMPILER} --gpu-refs ${ARGN} --
                          "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>"
                  COMMAND_EXPAND_LISTS)
         # it uses every CPU by itself

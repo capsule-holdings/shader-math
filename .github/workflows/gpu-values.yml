@@ -4,7 +4,8 @@
 #   hlsl-spirv  HLSL -> DXC -> SPIR-V -> Vulkan
 #   glsl-spirv  GLSL -> glslang -> SPIR-V -> Vulkan
 # Differences are reported, not failed on: a GPU has its own precision for sin,
-# pow and the like. The jobs fail when a route cannot run.
+# pow and the like. The jobs fail when a route cannot run. The artifact "values"
+# holds the files of tests/values/gpu, which CI compares with on every push.
 #
 # Manual only: the GPU runners are billed per minute. Their runner group accepts
 # only this file on main, so a pull request cannot start them from another
@@ -99,7 +100,7 @@ jobs:
           python3 tests/values/run.py --lang hlsl --dxil $VENDOR --dxc /tmp/dxc/bin/dxc --emit kernels/hlsl-dxil
           if [ -n "$VENDOR" ]; then
             python3 tests/values/run.py --lang hlsl --dxc /tmp/dxc/bin/dxc --emit kernels/hlsl-spirv
-            python3 tests/values/run.py --lang glsl --glslang "$(command -v glslangValidator)" --emit kernels/glsl-spirv
+            python3 tests/values/run.py --lang glsl --glslang "$(command -v glslangValidator)" --singles --emit kernels/glsl-spirv
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -208,7 +209,8 @@ jobs:
           nvidia-smi
           throw 'D3D12 does not see the GPU'
       # A kernel that fails stops its batch, so the ones without an output are
-      # then run on their own: every output that exists is worth comparing.
+      # then run on their own, and then the 64 cases of one that fails again, where
+      # there are kernels for them: every output that exists is worth comparing.
       - name: Run the kernels
         env:
           VENDOR: ${{ inputs.target == 'windows' && '--vendor 10de' || '' }}
@@ -229,7 +231,14 @@ jobs:
               for ($i = 3; $i -lt $a.Count; $i += 2) {
                 if (Test-Path $a[$i + 1]) { continue }
                 & $exe @vendor $a[0] $a[1] $a[2] $a[$i] $a[$i + 1]
-                if ($LASTEXITCODE -ne 0) { $bad += "$($dir.Name)/$($a[$i])" }
+                if ($LASTEXITCODE -eq 0) { continue }
+                $bad += "$($dir.Name)/$($a[$i])"
+                $first = 64 * ($i - 3) / 2
+                foreach ($n in $first..($first + 63)) {
+                  if (-not (Test-Path "c$n.spv")) { continue }
+                  & $exe @vendor $a[0] $a[1] $a[2] "c$n.spv" "c$n.out"
+                  if ($LASTEXITCODE -ne 0) { $bad += "$($dir.Name)/c$n.spv" }
+                }
               }
             }
             Pop-Location
@@ -243,8 +252,10 @@ jobs:
           path: kernels/*/*.out
           retention-days: 7
 
+  # also when a kernel failed: the values of the others are good
   compare:
     needs: run
+    if: ${{ !cancelled() && inputs.target != 'linux' && needs.run.result != 'skipped' }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 20
     permissions:
@@ -276,9 +287,9 @@ jobs:
               *) args="--lang glsl" ;;
             esac
             # shellcheck disable=SC2086 # args is a list
-            python3 tests/values/run.py $args --results "$dir" --save-ref "values/$route.txt"
+            python3 tests/values/run.py $args --results "$dir" --save-ref "values/$route.txt.xz"
             # shellcheck disable=SC2086
-            python3 tests/values/run.py $args --ref "values/$route.txt" --cxx g++ > "values/$route-differences.txt" 2>&1 || true
+            python3 tests/values/run.py $args --ref "values/$route.txt.xz" --cxx g++ > "values/$route-differences.txt" 2>&1 || true
             tail -n 1 "values/$route-differences.txt" | grep 'cases match' | tee -a "$GITHUB_STEP_SUMMARY"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

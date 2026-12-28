@@ -19,6 +19,8 @@ the case declares is compared.
   run.py --lang ... --results DIR --save-ref FILE
       do the same in steps, to compile and compare on another machine than the
       one with the GPU; give --dxil and --vendor in both
+  run.py --lang ... --cxx CXX --gpu-refs [--update-known]
+      compare with the values of a real GPU that gpu/ holds (gpu/README.md); also together with the first two forms
   run.py --lang ... --probe [--dxc | --glslang [--runner] | --cxx]
       compile (and with --runner, run) every case on its own and list the ones that fail
 
@@ -34,7 +36,9 @@ import argparse
 import array
 import collections
 import concurrent.futures
+import hashlib
 import importlib.util
+import lzma
 import math
 import os
 import random
@@ -446,12 +450,12 @@ def fail_on(results, names):
         raise SystemExit(1)
 
 
-def compile_kernels(args, parts, tmp):
+def compile_kernels(args, parts, tmp, prefix="k"):
     ext = "hlsl" if args.lang == "hlsl" else "comp"
     cmds = []
     for i, part in enumerate(parts):
-        write(f"{tmp}/k{i}.{ext}", shader_source(args.lang, part)[0])
-        cmds.append(shader_cmd(args, f"{tmp}/k{i}.{ext}", f"{tmp}/k{i}.spv"))
+        write(f"{tmp}/{prefix}{i}.{ext}", shader_source(args.lang, part)[0])
+        cmds.append(shader_cmd(args, f"{tmp}/{prefix}{i}.{ext}", f"{tmp}/{prefix}{i}.spv"))
     fail_on(parallel(args.jobs, cmds), [f"kernel {i}" for i in range(len(parts))])
 
 
@@ -467,20 +471,21 @@ def run_reference(args, todo, tmp, input_path):
         print(res[0][1].strip())
         raise SystemExit(77)
     fail_on(res, [f"runner {g}" for g in groups])
-    return read_outputs(parts, tmp)
+    return read_outputs({f"k{i}": part for i, part in enumerate(parts)}, tmp)
 
 
 def read_outputs(parts, tmp):
-    totals = [sum(map(case_words, part)) for part in parts]
+    """{case id: words of all sets} of the parts, {name of the kernel: cases}."""
     ref = {}
-    for i, part in enumerate(parts):
+    for name, part in parts.items():
+        total = sum(map(case_words, part))
         words = array.array("I")
-        with open(f"{tmp}/k{i}.out", "rb") as f:
+        with open(f"{tmp}/{name}.out", "rb") as f:
             words.frombytes(f.read())
         off = 0
         for c in part:
             n = case_words(c)
-            ref[c.cid] = [list(words[s * totals[i] + off:s * totals[i] + off + n]) for s in range(len(SETS))]
+            ref[c.cid] = [list(words[s * total + off:s * total + off + n]) for s in range(len(SETS))]
             off += n
     return ref
 
@@ -494,15 +499,64 @@ def emit(args, todo):
     most = max(sum(map(case_words, part)) for part in parts)
     files = [f"k{i}.{e}" for i in range(len(parts)) for e in ("spv", "out")]
     write(f"{args.emit}/args.txt", "\n".join(["input.bin", str(most * len(SETS)), str(len(SETS)), *files]) + "\n")
+    if args.singles:
+        compile_kernels(args, [[c] for c in todo], args.emit, "c")
     print(f"{len(todo)} cases in {len(parts)} kernels")
 
 
 def read_results(args, todo):
-    parts = chunks(todo, 64)
-    missing = [i for i in range(len(parts)) if not os.path.exists(f"{args.results}/k{i}.out")]
-    if missing:
-        raise SystemExit(f"{args.results} lacks the output of kernels {missing}")
-    return read_outputs(parts, args.results)
+    """What the runner wrote. Of a kernel that failed there, the cases that ran on their own (--singles)."""
+    ran, lost = {}, []
+    for i in range(0, len(todo), 64):
+        if os.path.exists(f"{args.results}/k{i // 64}.out"):
+            ran[f"k{i // 64}"] = todo[i:i + 64]
+            continue
+        for j, c in enumerate(todo[i:i + 64], i):
+            if os.path.exists(f"{args.results}/c{j}.out"):
+                ran[f"c{j}"] = [c]
+            else:
+                lost.append(c.cid)
+    if lost:
+        print(f"no output of {len(lost)} cases: {' '.join(lost)}")
+    return read_outputs(ran, args.results)
+
+
+# ---- saved reference values: a line with the hash of the inputs, then one line
+# per case with its hash and its words. A value is only good for the inputs and
+# the case it was computed from.
+def open_ref(path, mode):
+    return lzma.open(path, mode + "t") if path.endswith(".xz") else open(path, mode)
+
+
+def inputs_hash():
+    return hashlib.sha256(make_inputs()[0].tobytes()).hexdigest()[:16]
+
+
+def case_hash(c):
+    text = f"{[(t.name, n) for t, n in c.params]} {[(t.name, n) for t, n in c.locals]} {c.body}"
+    return hashlib.sha256(text.encode()).hexdigest()[:8]
+
+
+def save_ref(path, todo, ref):
+    with open_ref(path, "w") as f:
+        f.write(f"inputs {inputs_hash()}\n")
+        for c in todo:
+            if c.cid in ref:
+                sets = ";".join(" ".join(f"{w:x}" for w in s) for s in ref[c.cid])
+                f.write(f"{c.cid}\t{case_hash(c)}\t{sets}\n")
+
+
+def load_ref(path, todo):
+    """The values of the cases in todo that are as they were when the file was written."""
+    now, ref = {c.cid: case_hash(c) for c in todo}, {}
+    with open_ref(path, "r") as f:
+        if f.readline().split() != ["inputs", inputs_hash()]:
+            raise SystemExit(f"{path} was made from other input values: it has to be made again")
+        for line in f:
+            cid, digest, sets = line.rstrip("\n").split("\t")
+            if now.get(cid) == digest:
+                ref[cid] = [[int(w, 16) for w in s.split()] for s in sets.split(";")]
+    return ref
 
 
 def cpp_flags(args):
@@ -565,7 +619,8 @@ def probe(args, todo, tmp):
     return 1 if bad else 0
 
 
-def compare(args, todo, ref, cpp, values):
+def compare(args, todo, ref, cpp, values, label, known=frozenset()):
+    """The ids of the cases that differ; those in known are not shown."""
     failures, slots, skipped = [], 0, collections.Counter()
     for c in todo:
         rule = rules.Rule(c)
@@ -592,14 +647,51 @@ def compare(args, todo, ref, cpp, values):
         if bad:
             failures.append((c, bad))
     for c, bad in failures:
+        if c.cid in known:
+            continue
         print(f"FAIL {c.cid}: ({', '.join(t.name + ' ' + n for t, n in c.params)}) {c.body}  [{len(bad)} sets]")
         for s, name, rv, cv, inp in bad[:args.show]:
             print(f"     set {s} ({SETS[s][0]}) {name}: ref={fmt(rv)} cpp={fmt(cv)} in={' '.join(map(fmt, inp))}")
     for why, n in sorted(skipped.items()):
         print(f"not compared: {n} values ({why})")
-    print(f"{args.lang}: {len(todo) - len(failures)}/{len(todo)} cases match on {len(SETS)} input sets, "
+    print(f"{label}: {len(todo) - len(failures)}/{len(todo)} cases match on {len(SETS)} input sets, "
           f"{slots} values compared")
-    return 1 if failures else 0
+    return {c.cid for c, _ in failures}
+
+
+GPU_ROUTES = {"hlsl": ["hlsl-dxil", "hlsl-spirv"], "glsl": ["glsl-spirv"]}
+
+
+def compare_gpu(args, todo, cpp, values):
+    """Whether shader-math agrees with the stored values of a GPU, but for the cases gpu/known.txt lists."""
+    path = os.path.join(HERE, "gpu", "known.txt")
+    with open(path) as f:
+        lines = f.read().splitlines()
+    entries = {tuple(ln.split()) for ln in lines if ln and ln[0] != "#"}
+    ok, now, dxil = True, set(), rules.DXIL
+    rules.GPU = True
+    for route in GPU_ROUTES[args.lang]:
+        rules.DXIL = route == "hlsl-dxil"
+        ref = load_ref(os.path.join(HERE, "gpu", f"{route}.txt.xz"), todo)
+        have = [c for c in todo if c.cid in ref]
+        known = {cid for r, cid in entries if r == route}
+        bad = compare(args, have, ref, cpp, values, f"GPU, {route}", frozenset() if args.update_known else known)
+        now |= {(route, cid) for cid in bad}
+        left = [c.cid for c in todo if c.cid not in ref and not (rules.DXIL and c.cid in rules.NOT_RUN_DXIL)]
+        if left:
+            print(f"GPU, {route}: no value of {len(left)} new, changed or failed cases ({' '.join(left[:4])}{', ...' * (len(left) > 4)})")
+        better = sorted(known & {c.cid for c in have} - bad)
+        if better:
+            print(f"GPU, {route}: {len(better)} cases of known.txt agree now: {' '.join(better)}")
+        if bad - known:
+            ok = False
+            print(f"GPU, {route}: {len(bad - known)} cases differ that known.txt does not list")
+    rules.GPU, rules.DXIL = False, dxil
+    if args.update_known:
+        entries = {e for e in entries if e[0] not in GPU_ROUTES[args.lang]} | now
+        write(path, "\n".join([ln for ln in lines if ln.startswith("#")] + [" ".join(e) for e in sorted(entries)]) + "\n")
+        return True
+    return ok
 
 
 def fmt(vs):
@@ -622,7 +714,11 @@ def main():
     ap.add_argument("--cxx")
     ap.add_argument("--opt", default="-O1")
     ap.add_argument("--ref", help="read the reference values from this file")
+    ap.add_argument("--gpu-refs", action="store_true", help="compare with the stored values of a GPU too")
+    ap.add_argument("--update-known", action="store_true", help="with --gpu-refs: rewrite gpu/known.txt")
     ap.add_argument("--emit", help="only compile the kernels, into this directory")
+    ap.add_argument("--singles", action="store_true",
+                    help="with --emit: also a kernel c<n> for each case, to run where the kernel of 64 cases fails")
     ap.add_argument("--results", help="read what a runner wrote into this --emit directory")
     ap.add_argument("--save-ref", help="write the reference values to this file")
     ap.add_argument("--probe", action="store_true")
@@ -647,26 +743,28 @@ def main():
             return probe(args, todo, tmp)
         input_path = f"{tmp}/input.bin"
         values = write_inputs(input_path)
+        ref = None
         if args.ref:
-            ref = {}
-            with open(args.ref) as f:
-                for line in f:
-                    cid, data = line.split("\t")
-                    ref[cid] = [[int(w, 16) for w in s.split()] for s in data.rstrip("\n").split(";")]
+            ref = load_ref(args.ref, todo)
             missing = [c.cid for c in todo if c.cid not in ref]
             if missing:
-                raise SystemExit(f"{args.ref} lacks {len(missing)} cases, e.g. {missing[:3]}")
+                print(f"{args.ref} has no value of {len(missing)} cases: {' '.join(missing)}")
         elif args.results:
             ref = read_results(args, todo)
-        else:
+        elif args.runner:
             ref = run_reference(args, todo, tmp, input_path)
+        elif not args.gpu_refs:
+            ap.error("one of --runner, --ref, --results, --gpu-refs, --emit and --probe is needed")
         if args.save_ref:
-            with open(args.save_ref, "w") as f:
-                for c in todo:
-                    f.write(c.cid + "\t" + ";".join(" ".join(f"{w:x}" for w in s) for s in ref[c.cid]) + "\n")
+            save_ref(args.save_ref, todo, ref)
         if not args.cxx:
             return 0
-        return compare(args, todo, ref, run_cpp(args, todo, tmp, input_path), values)
+        cpp, ok = run_cpp(args, todo, tmp, input_path), True
+        if ref is not None:
+            ok = not compare(args, [c for c in todo if c.cid in ref], ref, cpp, values, args.lang)
+        if args.gpu_refs:
+            ok = compare_gpu(args, todo, cpp, values) and ok
+        return 0 if ok else 1
 
 
 if __name__ == "__main__":
