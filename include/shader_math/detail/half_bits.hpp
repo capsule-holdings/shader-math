@@ -31,8 +31,8 @@ struct half_bits {
                 man &= 0x3FFu;
                 out = sign | ((127u - 15u + 1u - static_cast<unsigned>(e)) << 23) | (man << 13);
             }
-        } else if (exp == 31u) {  // inf / NaN
-            out = sign | 0x7F800000u | (man << 13);
+        } else if (exp == 31u) {  // inf / NaN (quiet, as the hardware conversion gives)
+            out = sign | 0x7F800000u | (man ? 0x400000u : 0u) | (man << 13);
         } else {
             out = sign | ((exp - 15u + 127u) << 23) | (man << 13);
         }

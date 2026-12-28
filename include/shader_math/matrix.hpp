@@ -655,6 +655,17 @@ SHADER_MATH_INLINE void inv_regs(const fvec<N, T, Lg>* in, fvec<N, T, Lg>* out) 
 // out[j][i] = in[i][j]  (in: NI regs x LI lanes, out: LI regs x NI lanes)
 template <int NI, int LI, class T, class LgI, class LgO>
 SHADER_MATH_INLINE void transpose_regs(const fvec<LI, T, LgI>* in, fvec<NI, T, LgO>* out) {
+    if constexpr (NI == 4 && LI == 4 && std::is_same_v<T, float>) {
+        const freg a = ops::even(in[0].q_, in[1].q_);
+        const freg b = ops::odd(in[0].q_, in[1].q_);
+        const freg c = ops::even(in[2].q_, in[3].q_);
+        const freg d = ops::odd(in[2].q_, in[3].q_);
+        out[0] = fvec<4, T, LgO>(ops::even(a, c));
+        out[1] = fvec<4, T, LgO>(ops::even(b, d));
+        out[2] = fvec<4, T, LgO>(ops::odd(a, c));
+        out[3] = fvec<4, T, LgO>(ops::odd(b, d));
+        return;
+    }
     for (int i = 0; i < NI; ++i)
         for (int j = 0; j < LI; ++j) out[j][i] = in[i][j];
 }
@@ -791,8 +802,12 @@ struct matrix
     template <class U, int R2, int C2>
         requires(!std::is_same_v<U, bool> && R2 >= R && C2 >= C && !(R2 == R && C2 == C))
     SHADER_MATH_INLINE matrix(const matrix<U, R2, C2>& o) SM_HMAT_INIT {
-        for (int r = 0; r < R; ++r)
-            for (int c = 0; c < C; ++c) row_[r][c] = detail::elem_cast<T>(o.row_[r][c]);
+        for (int r = 0; r < R; ++r) {
+            if constexpr (C >= 2 && std::is_same_v<U, T>)
+                row_[r] = detail::hvec<C, T>(o.row_[r]);
+            else
+                for (int c = 0; c < C; ++c) row_[r][c] = detail::elem_cast<T>(o.row_[r][c]);
+        }
     }
 
     // A matrix of another shape with as many components (float3x2(m23)), row by

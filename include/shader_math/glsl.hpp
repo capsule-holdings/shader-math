@@ -493,7 +493,7 @@ SHADER_MATH_INLINE auto ldexp(const A& a, const B& b) {
         if constexpr (std::is_same_v<T, double>)
             r[i] = std::ldexp(v[i], e[i]);
         else
-            r[i] = static_cast<T>(std::ldexp(static_cast<float>(v[i]), e[i]));
+            r[i] = static_cast<T>(detail::core::ldexp_lane(static_cast<float>(v[i]), e[i]));
     }
     return detail::vec_t<A>(detail::vops<T>::load4(r));
 }
@@ -503,7 +503,7 @@ SHADER_MATH_INLINE T ldexp(const A& a, I e) {
     if constexpr (std::is_same_v<T, double>)
         return std::ldexp(static_cast<double>(a), static_cast<int>(e));
     else
-        return static_cast<T>(std::ldexp(static_cast<float>(static_cast<T>(a)), static_cast<int>(e)));
+        return static_cast<T>(detail::core::ldexp_lane(static_cast<float>(static_cast<T>(a)), static_cast<int>(e)));
 }
 
 // floatBitsToInt / floatBitsToUint / intBitsToFloat / uintBitsToFloat: the
@@ -766,6 +766,24 @@ SHADER_MATH_INLINE void imulExtended(const X& x, const Y& y, int& msb, int& lsb)
     lsb = static_cast<int>(static_cast<uint>(p));
 }
 
+}  // namespace glsl
+namespace detail {
+// round(clamp(v, 0, 1) * scale) and round(clamp(v, -1, 1) * scale), ties to
+// even, 0 for NaN: int_lane::unorm / snorm on four lanes
+SHADER_MATH_INLINE ireg quantize_unorm(freg v, float scale) {
+    const freg one = ops::splat(1.0f);
+    const freg c = ops::sel(ops::cmp_gt(v, ops::zero()), v, ops::zero());
+    return iops::from_f32(ops::rnd_even(ops::mul(ops::sel(ops::cmp_gt(c, one), one, c), ops::splat(scale))));
+}
+SHADER_MATH_INLINE ireg quantize_snorm(freg v, float scale) {
+    const freg one = ops::splat(1.0f);
+    const freg low = ops::splat(-1.0f);
+    const freg n = ops::sel(ops::cmp_eq(v, v), v, ops::zero());
+    const freg c = ops::sel(ops::cmp_lt(n, low), low, ops::sel(ops::cmp_gt(n, one), one, n));
+    return iops::from_f32(ops::rnd_even(ops::mul(c, ops::splat(scale))));
+}
+}  // namespace detail
+namespace glsl {
 // ---- packing (GLSL 8.4) ------------------------------------------------------
 // packUnorm*: round(clamp(c, 0, 1) * (2^n - 1)); packSnorm*: round(clamp(c,
 // -1, 1) * (2^(n-1) - 1)), ties to even; the first component in the low bits.
@@ -789,25 +807,24 @@ template <class A>
     requires(detail::VecArg<A, float, 4, lang_tag>)
 SHADER_MATH_INLINE uint packUnorm4x8(const A& a) {
     const detail::gvec<4, detail::lazy_t<float, A>> v = detail::to_vec(a);
-    uint r = 0u;
-    for (int i = 0; i < 4; ++i) r |= detail::int_lane::unorm(v[i], 255.0f) << (8 * i);
-    return r;
+    uint t[4];
+    detail::uops::store4(detail::quantize_unorm(v.q_, 255.0f), t);
+    return t[0] | (t[1] << 8) | (t[2] << 16) | (t[3] << 24);
 }
 template <class A>
     requires(detail::VecArg<A, float, 4, lang_tag>)
 SHADER_MATH_INLINE uint packSnorm4x8(const A& a) {
     const detail::gvec<4, detail::lazy_t<float, A>> v = detail::to_vec(a);
-    uint r = 0u;
-    for (int i = 0; i < 4; ++i)
-        r |= (static_cast<uint>(detail::int_lane::snorm(v[i], 127.0f)) & 0xFFu) << (8 * i);
-    return r;
+    uint t[4];
+    detail::uops::store4(detail::quantize_snorm(v.q_, 127.0f), t);
+    return (t[0] & 0xFFu) | ((t[1] & 0xFFu) << 8) | ((t[2] & 0xFFu) << 16) | (t[3] << 24);
 }
 template <class A>
     requires(detail::VecArg<A, float, 2, lang_tag>)
 SHADER_MATH_INLINE uint packHalf2x16(const A& a) {
     const detail::gvec<2, detail::lazy_t<float, A>> v = detail::to_vec(a);
-    return static_cast<uint>(detail::half_bits::from_f32(v[0])) |
-           (static_cast<uint>(detail::half_bits::from_f32(v[1])) << 16);
+    const auto h = detail::half_lanes::from_f32(v.q_);
+    return detail::uops::template lane_c<0>(h) | (detail::uops::template lane_c<1>(h) << 16);
 }
 template <class P>
     requires detail::ScalarArg<P, uint, lang_tag>
@@ -846,8 +863,8 @@ template <class P>
     requires detail::ScalarArg<P, uint, lang_tag>
 SHADER_MATH_INLINE detail::gvec<2, detail::lazy_t<float, P>> unpackHalf2x16(const P& p0) {
     const auto p = static_cast<uint>(p0);
-    return {detail::half_bits::to_f32(static_cast<unsigned short>(p & 0xFFFFu)),
-            detail::half_bits::to_f32(static_cast<unsigned short>(p >> 16))};
+    return detail::gvec<2, detail::lazy_t<float, P>>(
+        detail::half_lanes::to_f32(detail::uops::set(p & 0xFFFFu, p >> 16, 0u, 0u)));
 }
 
 // packInt2x16 / packUint2x16 / packInt4x16 / packUint4x16 / packInt2x32 /

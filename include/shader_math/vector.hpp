@@ -2270,6 +2270,15 @@ SM_VEC_LIBM_IMPL(acosh_impl, std::acosh(x))  // glsl::acosh
 SM_VEC_LIBM_IMPL(atanh_impl, std::atanh(x))  // glsl::atanh
 #undef SM_VEC_LIBM_IMPL
 
+// x * 2^e, rounded once like std::ldexp: the product is exact as a double
+SHADER_MATH_INLINE float ldexp_lane(float x, int e) {
+    const int k = e < -1000 ? -1000 : (e > 1000 ? 1000 : e);
+    const auto bits = static_cast<std::uint64_t>(k + 1023) << 52;
+    double p;
+    std::memcpy(&p, &bits, sizeof(p));
+    return static_cast<float>(static_cast<double>(x) * p);
+}
+
 // hlsl::ldexp(x, e) = x * 2^e with a float exponent
 template <class A, class B>
     requires SameNonDoubleFloatVec<A, B>
@@ -2329,12 +2338,43 @@ SHADER_MATH_INLINE auto atan2_impl(const A& y, const B& x) {
     return atan2_impl(M(to_vec(y)), M(to_vec(x)));
 }
 
+#if defined(SHADER_MATH_ISA_NEON) || (defined(SHADER_MATH_ISA_SSE2) && defined(SHADER_MATH_HAS_FMA))
+#  define SM_FMOD_FUSED 1
+// std::fmod on the lanes of a register, exact while |a / b| < 2^23 and b is
+// finite (false otherwise). a - q * b is representable for q = trunc(a / b), so
+// the fused step does not round; the division may round up to the next integer,
+// which leaves the wrong sign and is undone by one b.
+SHADER_MATH_INLINE bool fmod_regs(freg a, freg b, int n, freg& r) {
+    const freg zero = ops::zero();
+    const freg d = ops::div(a, b);
+    const freg ab = ops::abs(b);
+    if (!ops::all_n(ops::m_and(ops::cmp_lt(ops::abs(d), ops::splat(8388608.0f)),
+                               ops::cmp_le(ab, ops::splat(std::numeric_limits<float>::max()))),
+                    n))
+        return false;
+    const freg m = ops::fnmadd(ops::rnd_trunc(d), b, a);
+    const mreg neg = ops::cmp_lt(a, zero);
+    // on |a|, so that one comparison finds the lanes to correct
+    const freg p = ops::sel(neg, ops::neg(m), m);
+    const freg q = ops::abs(ops::sel(ops::cmp_lt(p, zero), ops::add(p, ab), p));
+    r = iops::bits_to_f32(iops::bor(iops::bits_from_f32(q),
+                                    iops::band(iops::bits_from_f32(a), iops::splat(INT32_MIN))));
+    return true;
+}
+#endif
 // hlsl::fmod: x - y * trunc(x / y), sign of x (std::fmod, exact)
 template <class A, class B>
     requires SameNonDoubleFloatVec<A, B>
 SHADER_MATH_INLINE auto fmod_impl(const A& a, const B& b) {
     const vec_t<A> av = to_vec(a);
     const vec_t<A> bv = to_vec(b);
+#if defined(SM_FMOD_FUSED)
+    if constexpr (std::is_same_v<vec_elem_t<A>, float>) {
+        freg r;
+        if (fmod_regs(av.q_, bv.q_, vec_size_v<A>, r)) return vec_t<A>(r);
+    }
+#  undef SM_FMOD_FUSED
+#endif
     return map_lanes2(av, bv, [](float x, float y) { return std::fmod(x, y); });
 }
 template <class A, class S>

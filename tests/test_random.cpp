@@ -230,10 +230,74 @@ void test_inverse() {
     CHECK(ok);
 }
 
+// f32tof16: the largest half no further from 0 than x
+std::uint32_t half_toward_zero(float x) {
+    const std::uint32_t sign = std::signbit(x) ? 0x8000u : 0u;
+    const double a = std::fabs(static_cast<double>(x));
+    if (x != x) return sign | 0x7FFFu;
+    if (std::isinf(x)) return sign | 0x7C00u;
+    if (a >= 65504.0) return sign | 0x7BFFu;
+    const int e = a < 0x1p-14 ? -14 : std::ilogb(a);
+    return sign + (static_cast<std::uint32_t>(e + 14) << 10) + static_cast<std::uint32_t>(std::ldexp(a, 10 - e));
+}
+
+// fmod, ldexp, the half conversions and the 4x8 packing on registers against
+// their scalar definitions, bit for bit; any float, including subnormals,
+// infinities and NaN
+void test_register_paths() {
+    using namespace shader_math;
+    using shader_math::detail::half_bits;
+    using shader_math::detail::int_lane;
+    Rng rng{kSeed ^ 4};
+    const auto same = [](float x, float y) {
+        return std::memcmp(&x, &y, sizeof(x)) == 0 || (x != x && y != y);
+    };
+    const auto any_float = [&rng] {
+        const auto u = static_cast<std::uint32_t>(rng.next() >> 32);
+        float f;
+        std::memcpy(&f, &u, sizeof(f));
+        return f;
+    };
+    bool ok = true;
+    for (int it = 0; it < 20 * kIters && ok; ++it) {
+        float a[4], b[4];
+        for (int i = 0; i < 4; ++i) {
+            // arbitrary bits, or a next to a multiple of b
+            const bool near = (it & 1) != 0;
+            b[i] = near ? rng.unit() + 1e-3f : any_float();
+            a[i] = near ? b[i] * static_cast<float>(static_cast<int>(rng.unit() * 2000.0f) - 1000) : any_float();
+            if (near && (it & 2) != 0) a[i] = std::nextafter(a[i], (it & 4) != 0 ? 1e30f : -1e30f);
+        }
+        const hlsl::float4 r = hlsl::fmod(hlsl::float4(a[0], a[1], a[2], a[3]), hlsl::float4(b[0], b[1], b[2], b[3]));
+        const int e = static_cast<int>(rng.unit() * 600.0f) - 300;
+        const glsl::vec4 v(a[0], a[1], b[2], b[3]);
+        const glsl::vec4 l = glsl::ldexp(v, glsl::ivec4(e));
+        const hlsl::uint4 h = hlsl::f32tof16(hlsl::float4(a[0], a[1], b[2], b[3]));
+        std::uint32_t un = 0u, sn = 0u;
+        for (int i = 0; i < 4; ++i) {
+            const float vi = v[i];
+            ok = ok && same(r[i], std::fmod(a[i], b[i])) && same(l[i], std::ldexp(vi, e)) &&
+                 h[i] == half_toward_zero(vi);
+            un |= int_lane::unorm(vi, 255.0f) << (8 * i);
+            sn |= (static_cast<std::uint32_t>(int_lane::snorm(vi, 127.0f)) & 0xFFu) << (8 * i);
+        }
+        ok = ok && glsl::packUnorm4x8(v) == un && glsl::packSnorm4x8(v) == sn;
+        if (!ok) report("register paths", it, a, 4);
+    }
+    for (std::uint32_t k = 0; k < 0x10000u && ok; ++k) {
+        const float want = half_bits::to_f32(static_cast<unsigned short>(k));
+        const hlsl::float2 f = hlsl::f16tof32(hlsl::uint2(k, k | 0xABCD0000u));
+        const glsl::vec2 g = glsl::unpackHalf2x16(k | (k << 16));
+        ok = same(f.x, want) && same(f.y, want) && same(g.x, want) && same(g.y, want);
+    }
+    CHECK(ok);
+}
+
 }  // namespace
 
 void test_random() {
     test_vector_exact();
     test_dot_and_products();
     test_inverse();
+    test_register_paths();
 }

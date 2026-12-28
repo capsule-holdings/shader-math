@@ -1539,6 +1539,11 @@ template <class E, class R, class F, class A>
 SHADER_MATH_INLINE auto hmap_lanes(F f, const A& a) {
     return hmap<E, hshape_v<A>>([f](const auto& x) { return map_int_lanes<R>(x, f); }, a);
 }
+// f on each register, as f(lvec)
+template <class E, class F, class A>
+SHADER_MATH_INLINE auto hmap_row(F f, const A& a) {
+    return hmap<E, hshape_v<A>>(f, a);
+}
 // a matrix of one row as a vector, anything else as it is
 template <class A>
 SHADER_MATH_INLINE const auto& hrow(const A& a) {
@@ -1636,8 +1641,11 @@ SHADER_MATH_INLINE auto f32tof16(const A& a) {
     if constexpr (!detail::HlslScalar<A> && detail::hsingle_v<A>)
         return detail::half_to_bits_toward_zero(detail::hat<float>(a, 0));
     else
-        return detail::hmap_lanes<float, uint>([](float x) { return detail::half_to_bits_toward_zero(x); },
-                                               detail::hrow(a));
+        return detail::hmap_row<float>(
+            []<int N>(const detail::lvec<N, float>& x) {
+                return detail::lvec<N, uint>(detail::half_lanes::from_f32_toward_zero(x.q_));
+            },
+            detail::hrow(a));
 }
 template <class A>
     requires detail::HlslCall<A>
@@ -1645,7 +1653,11 @@ SHADER_MATH_INLINE auto f16tof32(const A& a) {
     if constexpr (!detail::HlslScalar<A> && detail::hsingle_v<A>)
         return detail::half_from_bits(detail::hat<uint>(a, 0));
     else
-        return detail::hmap_lanes<uint, float>([](uint x) { return detail::half_from_bits(x); }, detail::hrow(a));
+        return detail::hmap_row<uint>(
+            []<int N>(const detail::lvec<N, uint>& x) {
+                return detail::lvec<N, float>(detail::half_lanes::to_f32(x.q_));
+            },
+            detail::hrow(a));
 }
 
 // msad4(ref, src, accum): accum plus the sums of absolute differences between
