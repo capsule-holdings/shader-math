@@ -92,14 +92,16 @@ the `float` there is a class that needs `int(s)`. On Apple Clang all others (2,1
 `tests/values/rules.py` holds the tolerances and the inputs that are not compared, each with its reason: the languages
 leave the result undefined (`smoothstep` with `lo >= hi`, bit fields outside the 32 bits), or the reference is wrong
 (lavapipe's 64-bit integer conversions). Everything not listed there must agree to the bit. The run prints how many
-values each reason left out. Not covered: the constructs DXC compiles to DXIL only (`tests/values/not_run.txt`).
+values each reason left out. The cases that DXC compiles to DXIL only (`tests/values/not_run_spirv.txt`: matrix
+comparisons, arithmetic of bool matrices, 16- and 64-bit bit functions) are compared with stored values of WARP
+(`--gpu-refs`). `tests/values/not_run.txt` lists the few that are not compared.
 
 `--dxil` compiles the HLSL cases to DXIL instead, and `d3d12_batch_runner` runs them on D3D12: on WARP, or with `--vendor`
 on a GPU. The `gpu-values` workflow, started by hand, compares through DXIL and SPIR-V on an NVIDIA GPU. CI does not
 require agreement there: on WARP about 9 % of the HLSL cases differ, mostly in the precision of `sin`, `atan` and the
 like and in how `float` rounds to `half`. Where DXC's DXIL and SPIR-V compute different values (`frexp`, `modf`,
-`atan2`, `f32tof16`; [slang_compat.md](slang_compat.md)), shader-math follows the DXIL, and the comparison with the SPIR-V expects
-that difference.
+`atan2`, `f32tof16`; [slang_compat.md](slang_compat.md)), shader-math follows the DXIL, and the comparison with the
+SPIR-V expects that difference.
 
 ### The values of a real GPU
 
