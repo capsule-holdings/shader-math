@@ -52,6 +52,14 @@ Incompatibilities found in audits that cross-checked against the official specif
 5. **GLSL `<` `>` are scalar-only**: they are not defined for vectors (defining them would be over-compatible).
 6. vec×mat has the same meaning in both languages (GLSL `v*m` = HLSL `mul(v,m)`) → the `mul` implementation can be shared.
 
+### Where the code is
+
+- `vector.hpp` includes the vector part by part, in this order; every part builds on the ones before it: `detail/vec_base.hpp` (registers and
+  element types), `detail/swizzle.hpp`, `detail/fvec.hpp`, `detail/vec_traits.hpp` (concepts), `detail/vec_operators.hpp`, `detail/vec_functions.hpp`,
+  `detail/vec_transcendental.hpp`, `detail/vec_bits.hpp`, `detail/bvec.hpp` and `detail/scalar_args.hpp`
+- `matrix.hpp` adds the matrices of both languages; `hlsl.hpp` and `glsl.hpp` add what only one of them has and the names in its namespace
+- `simd.hpp` selects the backend (`detail/simd_neon.hpp`, `simd_sse2.hpp` or `simd_scalar.hpp`); nothing above it uses intrinsics
+
 ### How the types are split
 
 - **One template for vectors, separate types per language**: the `Lg` in `detail::fvec<N, T, Lg>` is the language tag
@@ -91,7 +99,7 @@ Incompatibilities found in audits that cross-checked against the official specif
   using the `SM_HLSL_*` macros. The rules were read off DXC's answers for about 25,000 generated expressions.
 - **GLSL functions resolve overloads as glslang does** (`detail::gfn_elem_t` in `glsl.hpp`): the ordinary overloads take
   arguments of one type, `SM_GLSL_RESOLVE` adds the calls that glslang converts to float, double or an integer type.
-- Functions in `vector.hpp` that both languages call are in `detail::core`, which ADL does not search, so that only the
+- Functions that both languages call are in `detail::core`, which ADL does not search, so that only the
   languages' own overloads are candidates.
 - Non-template functions in the headers must not use vectors of rare element types: defining one instantiates the whole
   vector class in every program (the packed-byte functions are templates for this reason).
@@ -194,7 +202,7 @@ A three-layer approach: concepts + not declaring the overloads + the equivalent 
   F16C (half ⇔ f32 conversion in a single instruction), AVX1 (packing two rows for the 4x4 product, only when combined with FMA). MSVC does not have the GCC-style
   macros, so detection uses `__AVX2__` → FMA / F16C and `__AVX__` → SSE4.1 / AVX. On ARM, FEAT_FP16 is used to compute half in
   native 16-bit lanes.
-- Constraints are written only with core-language `requires` clauses, without depending on the `<concepts>` library header.
+- Constraints are core-language concepts and `requires` clauses; `<concepts>` provides the standard ones.
 - Boost is used header-only (Config = FORCEINLINE, Predef = ISA detection). It is not a polyfill for concepts.
 - scalar is not given reduced coverage: the same full test suite runs with both SIMD and FORCE_SCALAR.
   Operations that involve rounding (the fmadd family) use approximate comparison; operations without rounding (Hadamard, transpose, ctor) require an exact match.
@@ -240,18 +248,19 @@ macOS and Windows ARM64 are not available on Blacksmith, so they use GitHub-host
 
 ## Known deviations (intentional)
 
-- Multi-component matrix swizzles (`_m00_m11`) are not implemented. All single components `_m00` to `_44` are supported
-  (multi-component swizzles would need up to 16⁴ member declarations, a combinatorial explosion. They are also rarely used in real shaders).
+- Multi-component matrix swizzles (`_m00_m11`) are opt-in, two components with `SHADER_MATH_MATRIX_SWIZZLE` and three with
+  `SHADER_MATH_MATRIX_SWIZZLE3`, because of their front-end time. There are none of four components: they would need up to 16⁴ member
+  declarations. All single components `_m00` to `_44` are always there.
 - GLSL `not(b)` is `operator!` (C++ reads `not` as `!`); `not_()` is the older name
 - `v.x` is a proxy type (use `float(v.x)` for varargs)
-- The scope is float and half vectors and matrices (half is native only on ARM FEAT_FP16; elsewhere it is promoted
-  to f32), 16- / 32- / 64-bit int / uint vectors (docs/design/int_vectors.md), HLSL's int / uint matrices and the
+- The scope is float, double and half vectors and matrices (half is native only on ARM FEAT_FP16; elsewhere it is promoted
+  to f32), 16- / 32- / 64-bit int / uint vectors (docs/design/int_vectors.md), HLSL's int / uint / bool matrices and the
   packing functions.
   8-bit integers and GPU-only features (textures, derivatives, atomics) are out of scope.
-- `%` is an HLSL-only operation (GLSL float does not have it) → out of scope. `++`/`--` are also out of scope.
+- `%` on floats exists in HLSL only, as in the languages (`fmod`); on two plain C++ floats it does not compile.
 - The library provides language compatibility, not memory ABI compatibility (`sizeof(float3) == 16`; constant buffer packing is a separate matter).
 
-## v2 candidates
+## After the first version
 
 - **Implemented**: inverse trigonometric / hyperbolic / geometric (`distance` `reflect` `refract` `faceforward`) /
   `atan2` (GLSL `atan(y, x)`) / `fmod` (HLSL, trunc-based) and `mod` (GLSL, floor-based) /

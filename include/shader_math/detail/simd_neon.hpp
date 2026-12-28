@@ -56,6 +56,7 @@ struct ops {
     static SHADER_MATH_INLINE freg fmadd(freg a, freg b, freg c) { return vfmaq_f32(c, a, b); }
     // c - a*b
     static SHADER_MATH_INLINE freg fnmadd(freg a, freg b, freg c) { return vfmsq_f32(c, a, b); }
+    static SHADER_MATH_INLINE freg fnmadd_once(freg a, freg b, freg c) { return vfmsq_f32(c, a, b); }
 
     static SHADER_MATH_INLINE freg abs(freg a) { return vabsq_f32(a); }
     // min / max ignore a NaN operand (IEEE minNum / maxNum), as D3D defines them
