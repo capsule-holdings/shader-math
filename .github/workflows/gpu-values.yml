@@ -1,11 +1,19 @@
-# Checks that the GPU runner (NVIDIA Tesla T4) is usable through Vulkan, the
-# first step to running tests/values on a real GPU instead of lavapipe.
-# Manual only: the runner is billed per minute. Its runner group accepts only
-# this file on main, so a pull request cannot start it from another workflow.
+# Checks that the GPU runners (NVIDIA Tesla T4) are usable through Vulkan on
+# Linux and D3D12 on Windows, the first step to comparing values on a real GPU
+# instead of lavapipe and WARP.
+# Manual only: the runners are billed per minute. Their runner group accepts
+# only this file on main, so a pull request cannot start them from another
+# workflow. On another branch, run it with target "build".
 name: gpu-values
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: GPU runner to check (build only compiles the D3D12 check, without a GPU)
+        type: choice
+        options: [linux, windows, build]
+        default: linux
 
 permissions: {}
 
@@ -14,6 +22,7 @@ concurrency:
 
 jobs:
   vulkan:
+    if: inputs.target == 'linux'
     # GitHub-hosted larger runner, "NVIDIA GPU-Optimized Image for AI and HPC"
     runs-on: linux-gpu-t4
     timeout-minutes: 15
@@ -41,3 +50,82 @@ jobs:
             echo "::error::no NVIDIA device in vulkaninfo"
             exit 1
           fi
+
+  # compiled here, as the image of the GPU runner has no compiler
+  d3d12-build:
+    if: inputs.target != 'linux'
+    runs-on: blacksmith-2vcpu-windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # /MT: the GPU runner may not have the Visual C++ runtime
+      - name: Build
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /nologo /std:c++20 /EHsc /W4 /WX /MT tests\interop\d3d12_adapters.cpp d3d12.lib dxgi.lib
+      # there is no NVIDIA GPU here, so asking for one must fail
+      - name: Run without a GPU
+        shell: powershell
+        run: |
+          .\d3d12_adapters.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          .\d3d12_adapters.exe 10de
+          if ($LASTEXITCODE -ne 1) { throw "expected exit code 1, got $LASTEXITCODE" }
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: d3d12_adapters
+          path: d3d12_adapters.exe
+          retention-days: 1
+
+  d3d12:
+    if: inputs.target == 'windows'
+    needs: d3d12-build
+    # GitHub-hosted larger runner, "Base Image for Windows Server 2025"
+    runs-on: windows-gpu-t4
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: d3d12_adapters
+      - name: Before the driver
+        run: |
+          Get-CimInstance Win32_OperatingSystem | Format-List Caption, Version
+          Get-PnpDevice -PresentOnly | Where-Object InstanceId -like 'PCI\VEN_10DE*' | Format-List FriendlyName, Status, Class, InstanceId
+          .\d3d12_adapters.exe
+      # The image has no GPU driver. This is the GRID driver that Microsoft
+      # redistributes for Azure GPU VMs, which these runners are; the plain data
+      # center driver would leave the T4 in compute-only mode, without D3D12.
+      # Listed in https://github.com/Azure/azhpc-extensions/blob/master/NvidiaGPU/resources.json
+      - name: Install the GRID driver
+        env:
+          DRIVER_URL: https://download.microsoft.com/download/0f21fd13-2390-4c79-876a-87ae3dc724c6/596.86_grid_win10_win11_server2022_server2025_dch_64bit_international_azure_swl.exe
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP 'grid.exe'
+          curl.exe -fsSL --retry 3 -o $exe $env:DRIVER_URL
+          if ($LASTEXITCODE -ne 0) { throw "download failed: $LASTEXITCODE" }
+          $sig = Get-AuthenticodeSignature $exe
+          "signature: $($sig.Status), $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=NVIDIA Corporation') { throw 'the driver is not signed by NVIDIA' }
+          $p = Start-Process $exe -ArgumentList '-s', '-noreboot' -PassThru
+          $null = $p.Handle  # keeps ExitCode readable
+          if (-not $p.WaitForExit(12 * 60 * 1000)) { throw 'the installer did not finish in 12 minutes' }
+          "installer exit code: $($p.ExitCode)"  # 1: a reboot is asked for
+          if ($p.ExitCode -notin 0, 1) { throw 'the installer failed' }
+      - name: Driver
+        run: |
+          Get-PnpDevice -PresentOnly | Where-Object InstanceId -like 'PCI\VEN_10DE*' | Format-List FriendlyName, Status, Class
+          nvidia-smi
+          nvidia-smi --query-gpu=name,driver_version,driver_model.current --format=csv
+          exit 0  # the next step decides
+      - name: D3D12 sees the NVIDIA GPU
+        run: .\d3d12_adapters.exe 10de
