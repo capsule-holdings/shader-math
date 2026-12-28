@@ -1,0 +1,32 @@
+# Values of a real GPU
+
+What a GPU computed for the cases of `tests/values`, so that CI can compare with it without one.
+
+| File | Route |
+|---|---|
+| `hlsl-dxil.txt.xz` | HLSL → DXC → DXIL → D3D12 |
+| `hlsl-spirv.txt.xz` | HLSL → DXC → SPIR-V → Vulkan |
+| `glsl-spirv.txt.xz` | GLSL → glslang → SPIR-V → Vulkan |
+
+Taken on 2026-12-28 on an NVIDIA Tesla T4 with the GRID driver 596.86 on Windows Server 2025, DXC v1.10.2611 and the
+glslang of Ubuntu 24.04, by [this run](https://github.com/capsule-holdings/shader-math/actions/runs/52272043385).
+
+The first line is a hash of the input values. Each other line is a case: its id, a hash of its text, and the words of its
+results for every input set. A case whose text has changed, or that is new, is not compared until the values are taken
+again; the run says how many there are. A change of the inputs makes the files useless, which is an error. 64 GLSL cases
+are missing: the Vulkan runner crashed on the kernel that holds them.
+
+## Comparing
+
+```bash
+python3 tests/values/run.py --lang hlsl --cxx clang++ --gpu-refs
+```
+
+`known.txt` lists the cases that differ beyond the tolerances of `../rules.py`. When a change to shader-math makes a case
+agree, the run says so; add `--update-known` to rewrite the list, and check in the diff that no case is new.
+
+## Taking the values again
+
+Do so after adding or changing cases, or when DXC, glslang or the driver is updated. Start the `gpu-values` workflow on
+`main` with the target `windows` (it is billed per minute), put the `*.txt.xz` files of its artifact `values` here, and
+update the versions above.

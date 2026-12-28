@@ -5,6 +5,7 @@
 * Tolerances: how far a floating-point result may be from the reference.
   Everything that is not listed must agree to the bit (NaN equals NaN, and a
   denormal equals zero, which Vulkan may flush).
+* GPU tolerances, and skip_gpu: in addition, for the values of a GPU in gpu/.
 * Skips: inputs for which the languages leave the result open, or for which
   the reference is wrong. A skip looks at the operands of the one component,
   so a special value does not hide the other components.
@@ -66,6 +67,16 @@ ORDER = "the order of evaluation decides what overflows"
 # set by run.py: the reference is DXC's DXIL. Its SPIR-V differs in some functions,
 # where shader-math follows the DXIL (docs/slang_compat.md)
 DXIL = False
+# set by run.py: the reference is the values of a GPU in gpu/, not lavapipe's. A
+# GPU has a precision of its own, which D3D12 and Vulkan bound only loosely.
+# These are what the Tesla T4 needs, with little room
+GPU = False
+GPU_TOLERANCES = [
+    ("rcp sqrt rsqrt inversesqrt", {"f": 2, "h": 2, "d": 2}, {}),
+    ("tanh", {"f": 100}, {}),
+    ("pow", {"f": 64, "h": 10}, {}),
+    ("unpackUnorm4x8 unpackSnorm4x8", {"f": 1}, {}),
+]
 
 
 def calls(names, text):
@@ -184,6 +195,10 @@ class Rule:
         for a, *_ in [*self.args("sin cos tan sincos", e, t, i, inp)]:
             if a is not None and finite(a) and abs(a) > 1e5:
                 return "lavapipe's sine loses its period for huge arguments"
+        if GPU:
+            why = self.skip_gpu(e, t, i, inp, near)
+            if why:
+                return why
         for a, *_ in self.args("sinh cosh", e, t, i, inp):
             if kind == "f" and a is not None and 88.7 < abs(a) < 89.5:
                 return "exp(x) overflows before exp(x) / 2 does"
@@ -236,6 +251,67 @@ class Rule:
             if abs(k) < 0.05 * size:
                 return "refract is ill-conditioned at the critical angle"
         return None
+
+    def skip_gpu(self, e, t, i, inp, near):
+        """What the languages leave open and lavapipe happens to compute like C++."""
+        kind = t.kind
+        if kind in INT_RANGE and (any(map(isnan, near)) or "BitsTo" in e and any(map(isnan, [x for v in inp for x in v]))):
+            return "the bits of a NaN, or a NaN converted to an integer"
+        if self.spirv and kind in INT_RANGE and "%" in e and any(x < 0 for x in near):
+            return "Vulkan leaves % of a negative operand undefined; DXIL agrees with C++"
+        if kind in INT_RANGE and ("<<" in e or ">>" in e):
+            bits = {"s": 16, "t": 16, "l": 64, "m": 64}.get(kind, 32)
+            for op in ("<<", ">>"):
+                for _, b in self.binary(op, e, t, i, inp):
+                    if b is not None and not 0 <= b < bits:
+                        return "GLSL leaves shifts by the width or more undefined"
+        for a, *_ in self.args("sin cos tan sincos", e, t, i, inp):
+            if not DXIL and self.kinds == {"h"} and a is not None and finite(a) and abs(a) > 64:
+                return "the GPU's half sine loses its period"
+        for a, b in self.binary("/", e, t, i, inp):
+            if a is not None and b is not None and kind in FMAX and (
+                    not finite(a, b) or abs(b) > FMAX[kind] / 8 or b and abs(a / b) < FTINY[kind]):
+                return "the GPU divides by multiplying with the reciprocal, which underflows"
+        for a in self.args("smoothstep", e, t, i, inp):
+            if finite(*a) and max(map(abs, a)) > FMAX[kind] / 8:
+                return "the GPU divides by multiplying with the reciprocal, which underflows"
+        if calls("faceforward", e) and max((abs(x) for v in inp[1:] for x in v if not isnan(x)), default=0) > math.sqrt(FMAX[kind]):
+            return ORDER
+        for a, b in self.args("mod", e, t, i, inp):
+            k = "h" if self.kinds & FMAX.keys() == {"h"} else kind
+            if a is not None and b is not None and not (finite(a, b) and b != 0 and abs(a / b) < 0.1 / EPS[k]):
+                return "x - y * floor(x / y) is inexact for huge quotients"
+        return None
+
+    def same_on_gpu(self, t, i, e, r, v, inp):
+        kind = t.kind
+        if self.lang == "glsl" and calls("packHalf2x16", e):  # toward zero, each half
+            return all(x == y or y == x + 1 for x, y in ((r & 0xFFFF, v & 0xFFFF), (r >> 16, v >> 16)))
+        if not isinstance(r, float) or isnan(r) or isnan(v):
+            return False
+        if kind == "h" and self.lang == "glsl" and abs(r) == FMAX["h"] and v == math.copysign(math.inf, r):
+            return True  # rounded toward zero
+        if not finite(r, v):
+            return False
+        k = "h" if "h" in self.kinds and not self.widens(e) else kind
+        eps, d = EPS[k], abs(r - v)
+        for names, ulps, floor in GPU_TOLERANCES:
+            if calls(names, e) and d <= ulps.get(k, 0) * eps * abs(r) + floor.get(k, 0):
+                return True
+        if "/" in e and d <= 2 * eps * abs(r):
+            return True
+        if kind == "h" and self.lang == "glsl" and self.kinds != {"h"} and d <= EPS["h"] * abs(v):
+            return True  # rounded toward zero
+        for a, *_ in self.args("sin cos tan sincos", self.c.body, t, i, inp):
+            if a is None:
+                continue
+            most = {"f": 3.5e-7, "h": 2e-3, "d": 3.5e-7}[k] * max(1.0, abs(a))
+            if d <= most * (2 * (1 + r * r) if calls("tan", e) else 1):
+                return True
+        for a, b in self.args("mod", e, t, i, inp):
+            if a is not None and b is not None and min(d, abs(d - abs(b))) <= 4 * eps * max(abs(a), abs(b)):
+                return True
+        return False
 
     def is_sum(self, e):
         return calls(SUMS, e) or any(t.inner for t, _ in self.c.params) and "*" in e or (
@@ -296,6 +372,8 @@ class Rule:
         if r == v or (isnan(r) and isnan(v)):
             return True
         if self.spirv and self.same_as_dxil(self.expr[name], r, v):
+            return True
+        if GPU and self.same_on_gpu(t, i, self.expr[name], r, v, inp):
             return True
         if not isinstance(r, float):
             return False

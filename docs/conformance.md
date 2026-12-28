@@ -101,6 +101,14 @@ like and in how `float` rounds to `half`. Where DXC's DXIL and SPIR-V compute di
 `f32tof16`; [slang_compat.md](slang_compat.md)), shader-math follows the DXIL, and the comparison with the SPIR-V expects
 that difference.
 
+### The values of a real GPU
+
+`tests/values/gpu` holds what an NVIDIA Tesla T4 computed for these cases on three routes: HLSL through DXIL and D3D12,
+HLSL through SPIR-V and Vulkan, and GLSL through SPIR-V and Vulkan. The interop CI jobs compare shader-math with them on
+every push, with `--gpu-refs`; that needs no GPU. A GPU is less precise than lavapipe, so `rules.py` has tolerances of
+its own for it, and `gpu/known.txt` lists the cases that differ beyond them. A case that is not listed there fails the job.
+[gpu/README.md](../tests/values/gpu/README.md) tells when and how to take the values again.
+
 ## Reading the results
 
 - The results vary slightly with the compiler and standard library (for example, libc++ declares `::round(float)`,
