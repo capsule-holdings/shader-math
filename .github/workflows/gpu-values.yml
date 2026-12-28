@@ -191,8 +191,22 @@ jobs:
           if (-not $p.WaitForExit(12 * 60 * 1000)) { throw 'the installer did not finish in 12 minutes' }
           "installer exit code: $($p.ExitCode)"  # 1: a reboot is asked for
           if ($p.ExitCode -notin 0, 1) { throw 'the installer failed' }
-          bin\d3d12_adapters.exe 10de
-          if ($LASTEXITCODE -ne 0) { throw 'D3D12 does not see the GPU' }
+      # the GPU can take a moment to show up after the installer has ended
+      - name: Wait for the GPU
+        if: inputs.target == 'windows'
+        run: |
+          $start = Get-Date
+          do {
+            bin\d3d12_adapters.exe 10de
+            $code = $LASTEXITCODE
+            $waited = [int]((Get-Date) - $start).TotalSeconds
+            "exit code $code after $waited s"
+            if ($code -eq 0) { exit 0 }
+            Start-Sleep -Seconds 5
+          } while ($waited -lt 180)
+          Get-PnpDevice -PresentOnly | Where-Object InstanceId -like 'PCI\VEN_10DE*' | Format-List FriendlyName, Status, Problem, Class
+          nvidia-smi
+          throw 'D3D12 does not see the GPU'
       # A kernel that fails stops its batch, so the ones without an output are
       # then run on their own: every output that exists is worth comparing.
       - name: Run the kernels
