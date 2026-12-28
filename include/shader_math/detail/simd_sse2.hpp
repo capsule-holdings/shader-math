@@ -85,6 +85,17 @@ struct ops {
         return _mm_sub_ps(c, _mm_mul_ps(a, b));
 #endif
     }
+    // c - a*b rounded once: without FMA3 in double, where the product is exact
+    static SHADER_MATH_INLINE freg fnmadd_once(freg a, freg b, freg c) {
+#if defined(SHADER_MATH_HAS_FMA)
+        return vex::fnmadd(a, b, c);
+#else
+        const auto half = [](freg a2, freg b2, freg c2) {
+            return _mm_cvtpd_ps(_mm_sub_pd(_mm_cvtps_pd(c2), _mm_mul_pd(_mm_cvtps_pd(a2), _mm_cvtps_pd(b2))));
+        };
+        return _mm_movelh_ps(half(a, b, c), half(_mm_movehl_ps(a, a), _mm_movehl_ps(b, b), _mm_movehl_ps(c, c)));
+#endif
+    }
 
     static SHADER_MATH_INLINE freg abs(freg a) {
         return _mm_andnot_ps(_mm_set1_ps(-0.0f), a);

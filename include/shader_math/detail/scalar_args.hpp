@@ -1,0 +1,431 @@
+// Shader functions on scalars, and the macros that put the shared functions
+// under the names of a language namespace.
+// Included exclusively via <shader_math/vector.hpp>; do not include directly.
+#pragma once
+
+#if !defined(SHADER_MATH_VECTOR_PARTS)
+#  error "shader-math: include <shader_math/vector.hpp> instead of detail/scalar_args.hpp"
+#endif
+
+namespace shader_math {
+namespace detail {
+
+// ---- scalar arguments ---------------------------------------------------------
+// Both languages apply their component-wise functions to scalars as well
+// (max(dot(n, l), 0.0)). A scalar call has no vector argument and at least
+// one float / half element: a float, a half, or a one-component swizzle or
+// matrix element (v.x, m._11). The other arguments follow the vector-scalar
+// operand rules (any arithmetic type or half next to float, exactly half
+// next to half). The call runs the vector function on a one-lane splat, so scalars
+// and vectors share every rounding and edge-case rule.
+template <class S>
+struct scalar_elem {
+    using type = void;
+};
+template <>
+struct scalar_elem<float> {
+    using type = float;
+};
+template <>
+struct scalar_elem<double> {
+    using type = double;
+};
+#if defined(SHADER_MATH_HAS_HALF)
+template <>
+struct scalar_elem<half_t> {
+    using type = half_t;
+};
+#endif
+template <class T, int N, class Lg, int I>
+struct scalar_elem<swz<T, N, Lg, I>> {
+    using type = T;
+};
+#if defined(SHADER_MATH_NESTED_SWIZZLE)
+template <class T, int N, class Lg, int J>
+struct scalar_elem<nswz<T, N, Lg, J>> {
+    using type = T;
+};
+#endif
+
+// A non-literal double scalar (component proxy or double1) keeps double
+// precision next to float, whereas a plain double literal (1.0) defers to any
+// non-double scalar_elem (float, half, int component) so clamp(s, 0.0, 1.0),
+// step(0.5, s) and max(1.0, s) stay float while max(1.0, 2.0) resolves to
+// double.
+template <class S>
+inline constexpr bool is_double_proxy_v =
+    !std::is_same_v<std::remove_cvref_t<S>, double> &&
+    std::is_same_v<typename scalar_elem<std::remove_cvref_t<S>>::type, double>;
+
+// Language tag carried by a scalar proxy (swz / fvec<1> / mswz), or void for
+// plain C++ scalars.
+template <class S>
+struct scalar_lang {
+    using type = void;
+};
+template <class T, int N, class Lg, int I>
+struct scalar_lang<swz<T, N, Lg, I>> {
+    using type = Lg;
+};
+template <class T, class Lg>
+struct scalar_lang<fvec<1, T, Lg>> {
+    using type = Lg;
+};
+#if defined(SHADER_MATH_NESTED_SWIZZLE)
+template <class T, int N, class Lg, int J>
+struct scalar_lang<nswz<T, N, Lg, J>> {
+    using type = Lg;
+};
+#endif
+template <class S>
+inline constexpr bool is_glsl_proxy_v =
+    std::is_same_v<typename scalar_lang<std::remove_cvref_t<S>>::type, glsl::lang_tag>;
+
+template <class... S>
+struct scalar_call_elem_plain {
+    using type = void;
+};
+template <class S0, class... S>
+struct scalar_call_elem_plain<S0, S...> {
+    using U0 = std::remove_cvref_t<S0>;
+    using first = typename scalar_elem<U0>::type;
+    using rest = typename scalar_call_elem_plain<S...>::type;
+    using type = std::conditional_t<
+        std::is_void_v<first>, rest,
+        std::conditional_t<std::is_same_v<U0, double> && !std::is_void_v<rest>, rest, first>>;
+};
+template <class... S>
+struct scalar_call_elem {
+    using plain = typename scalar_call_elem_plain<S...>::type;
+    static constexpr bool any_float =
+        (std::is_same_v<typename scalar_elem<std::remove_cvref_t<S>>::type, float> || ...);
+    // half next to a double (a literal) or an integer stays half in HLSL. A
+    // GLSL literal is a float, and an int converts to float there, not to half.
+    static constexpr bool glsl_half =
+        is_half_elem_v<plain> && (is_glsl_proxy_v<S> || ...);
+    static constexpr bool any_literal = (std::is_same_v<std::remove_cvref_t<S>, double> || ...);
+    static constexpr bool any_int = (std::is_integral_v<std::remove_cvref_t<S>> || ...);
+    using type = std::conditional_t<
+        (is_double_proxy_v<S> || ...), double,
+        std::conditional_t<
+            is_half_elem_v<plain> && (any_float || (glsl_half && (any_literal || any_int))),
+            float, plain>>;
+};
+template <class... S>
+using scalar_call_t = typename scalar_call_elem<S...>::type;
+
+template <class... S>
+struct scalar_call_lang {
+    using type = glsl::lang_tag;
+};
+template <class S0, class... S>
+struct scalar_call_lang<S0, S...> {
+    using first = typename scalar_lang<std::remove_cvref_t<S0>>::type;
+    using type = std::conditional_t<std::is_void_v<first>,
+                                    typename scalar_call_lang<S...>::type, first>;
+};
+template <class... S>
+using scalar_lang_t = typename scalar_call_lang<S...>::type;
+
+template <class S, class T>
+concept ScalarArgFor =
+    std::is_same_v<typename scalar_elem<std::remove_cvref_t<S>>::type, T> ||
+    ((std::is_same_v<T, float> || std::is_same_v<T, double>) &&
+     is_half_elem_v<typename scalar_value<std::remove_cvref_t<S>>::type>) ||
+    ((std::is_same_v<T, float> || is_half_elem_v<T>) &&
+     std::is_arithmetic_v<std::remove_cvref_t<S>>) ||
+    (std::is_same_v<T, double> &&
+     std::is_arithmetic_v<typename scalar_value<std::remove_cvref_t<S>>::type> &&
+     !std::is_same_v<typename scalar_value<std::remove_cvref_t<S>>::type, bool>) ||
+    (is_int_elem_v<T> && is_int_scalar_v<S>);
+template <class... S>
+concept ScalarCall = !std::is_void_v<scalar_call_t<S...>> &&
+                     (ScalarArgFor<S, scalar_call_t<S...>> && ...);
+// ... with a float / double / half element (the floating-point functions)
+template <class... S>
+concept FloatScalarCall = ScalarCall<S...> && !is_int_elem_v<scalar_call_t<S...>>;
+// ... of a function of Lg that is not pow or atan (see half_ambiguous_v)
+template <class Lg, class... S>
+concept FnScalars = !(is_glsl_v<Lg> || (is_glsl_proxy_v<S> || ...)) || !half_ambiguous_v<S...>;
+// Scalar call that keeps double in GLSL / plain-double calls, while HLSL
+// double proxies defer to hlsl's float-lowering overloads.
+template <class... S>
+concept GlslDoubleOrFloatScalarCall =
+    FloatScalarCall<S...> &&
+    (!std::is_same_v<scalar_call_t<S...>, double> ||
+     is_glsl_v<scalar_lang_t<S...>>);
+
+// Lg is the language whose functions run on the lane: each language
+// namespace uses its own tag (lang_tag, found unqualified by the macros
+// below).
+template <class T, class Lg, class S>
+SHADER_MATH_INLINE fvec<2, T, Lg> lane1(const S& s) {
+    return fvec<2, T, Lg>(static_cast<T>(s));
+}
+// lane1 for the element type of a scalar call on arguments S...
+template <class Lg, class... S, class X>
+SHADER_MATH_INLINE fvec<2, scalar_call_t<S...>, Lg> lane_of(const X& x) {
+    return lane1<scalar_call_t<S...>, Lg>(x);
+}
+using lang_tag = hlsl::lang_tag;
+
+// Scalars only, one of them a shader_float
+template <class... As>
+inline constexpr bool shader_scalars_v = (is_shader_float_v<As> || ...) && (CvtScalar<As, float> && ...);
+
+// Plain C++ integers of the element types that convert to a common one in Lg
+template <class Lg, class A, class... S>
+concept PlainInts = is_int_elem_v<A> && (is_int_elem_v<S> && ...) &&
+                    is_int_elem_v<typename common_elems<Lg, A, S...>::type>;
+// sign gives an int in HLSL and the argument's type in GLSL
+template <class Lg, class A>
+using sign_elem_t = std::conditional_t<is_glsl_v<Lg>, A, std::int32_t>;
+
+}  // namespace detail
+}  // namespace shader_math
+
+// A shared function of detail under a language namespace's name, for that
+// language's arguments only (hlsl::dot rejects glsl vectors). The enclosing
+// namespace declares lang_tag. Unqualified calls also reach detail's own
+// overloads through ADL; either one runs the same detail code.
+#define SHADER_MATH_LANG_FORWARD(name)                                                   \
+    SHADER_MATH_LANG_FORWARD_IF(name, (::shader_math::detail::FnArgs<lang_tag, As...>))
+// ... under a condition on the arguments As
+#define SHADER_MATH_LANG_FORWARD_IF(name, cond)                                          \
+    template <class... As>                                                               \
+        requires(cond && ::shader_math::detail::ArgsOf<lang_tag, std::remove_cvref_t<As>...> && \
+                 requires(As&&... as) {                                                  \
+                     ::shader_math::detail::core::name(static_cast<As&&>(as)...);              \
+                 })                                                                      \
+    SHADER_MATH_INLINE decltype(auto) name(As&&... as) {                                 \
+        return ::shader_math::detail::core::name(static_cast<As&&>(as)...);                   \
+    }
+
+// ... for a function that syntax.hpp overloads for scalar calls with a
+// shader_float: As&& would be the better match for a variable
+#define SHADER_MATH_LANG_FORWARD_FN(name) \
+    SHADER_MATH_LANG_FORWARD_FN_IF(name, (::shader_math::detail::FnArgs<lang_tag, As...>))
+#define SHADER_MATH_LANG_FORWARD_FN_IF(name, cond) \
+    SHADER_MATH_LANG_FORWARD_IF(name, (cond && !::shader_math::detail::shader_scalars_v<std::remove_cvref_t<As>...>))
+
+// Scalar overloads of a component-wise function `name` that has vector
+// overloads in the enclosing namespace, which declares lang_tag.
+#define SHADER_MATH_SCALAR_LANE(T_, x) ::shader_math::detail::lane1<T_, lang_tag>(x)
+// The overloads exist only where the vector function takes the element type
+// (sqrt(v.x) on an int vector does not compile, like sqrt on an int vector).
+#define SHADER_MATH_SCALAR_FN1(name)                                                  \
+    template <class A>                                                                \
+        requires(::shader_math::detail::ScalarCall<A> && requires(const A& a) {       \
+            name(::shader_math::detail::lane_of<lang_tag, A>(a)); \
+        })                                                                            \
+    SHADER_MATH_INLINE auto name(const A& a) {                                        \
+        using T_ = ::shader_math::detail::scalar_call_t<A>;                           \
+        return name(SHADER_MATH_SCALAR_LANE(T_, a))[0];                               \
+    }
+// min / max / clamp / sign on plain C++ integers (max(int, int)): a call with
+// a vector, a component or a floating-point argument takes the other overloads
+#define SHADER_MATH_INT_SCALAR_FNS                                                              \
+    template <class A, class B>                                                                 \
+        requires ::shader_math::detail::PlainInts<lang_tag, A, B>                               \
+    SHADER_MATH_INLINE auto min(const A& a, const B& b) {                                       \
+        using T_ = ::shader_math::detail::common_elem_t<A, B, lang_tag>;                        \
+        return static_cast<T_>(b) < static_cast<T_>(a) ? static_cast<T_>(b) : static_cast<T_>(a); \
+    }                                                                                           \
+    template <class A, class B>                                                                 \
+        requires ::shader_math::detail::PlainInts<lang_tag, A, B>                               \
+    SHADER_MATH_INLINE auto max(const A& a, const B& b) {                                       \
+        using T_ = ::shader_math::detail::common_elem_t<A, B, lang_tag>;                        \
+        return static_cast<T_>(a) < static_cast<T_>(b) ? static_cast<T_>(b) : static_cast<T_>(a); \
+    }                                                                                           \
+    template <class A, class B, class C>                                                        \
+        requires ::shader_math::detail::PlainInts<lang_tag, A, B, C>                            \
+    SHADER_MATH_INLINE auto clamp(const A& x, const B& lo, const C& hi) {                       \
+        return min(max(x, lo), hi);                                                             \
+    }                                                                                           \
+    template <class A>                                                                          \
+        requires(::shader_math::detail::PlainInts<lang_tag, A> && std::is_signed_v<A>)          \
+    SHADER_MATH_INLINE auto sign(const A& a) {                                                  \
+        return static_cast<::shader_math::detail::sign_elem_t<lang_tag, A>>((a > 0) - (a < 0)); \
+    }
+
+#define SHADER_MATH_SCALAR_FN2(name) SHADER_MATH_SCALAR_FN2_IF(name, true)
+#define SHADER_MATH_SCALAR_FN2_IF(name, cond) \
+    template <class A, class B>                                                         \
+        requires(::shader_math::detail::ScalarCall<A, B> && cond && requires(const A& a, const B& b) { \
+            name(::shader_math::detail::lane_of<lang_tag, A, B>(a),  \
+                 ::shader_math::detail::lane_of<lang_tag, A, B>(b)); \
+        })                                                                              \
+    SHADER_MATH_INLINE auto name(const A& a, const B& b) {                              \
+        using T_ = ::shader_math::detail::scalar_call_t<A, B>;                          \
+        return name(SHADER_MATH_SCALAR_LANE(T_, a), SHADER_MATH_SCALAR_LANE(T_, b))[0]; \
+    }
+#define SHADER_MATH_SCALAR_FN3(name) SHADER_MATH_SCALAR_FN3_IF(name, true)
+#define SHADER_MATH_SCALAR_FN3_IF(name, cond) \
+    template <class A, class B, class C>                                              \
+        requires(::shader_math::detail::ScalarCall<A, B, C> && cond &&                        \
+                 requires(const A& a, const B& b, const C& c) {                       \
+                     name(::shader_math::detail::lane_of<lang_tag, A, B, C>(a), \
+                          ::shader_math::detail::lane_of<lang_tag, A, B, C>(b), \
+                          ::shader_math::detail::lane_of<lang_tag, A, B, C>(c)); \
+                 })                                                                   \
+    SHADER_MATH_INLINE auto name(const A& a, const B& b, const C& c) {                \
+        using T_ = ::shader_math::detail::scalar_call_t<A, B, C>;                     \
+        return name(SHADER_MATH_SCALAR_LANE(T_, a), SHADER_MATH_SCALAR_LANE(T_, b),   \
+                    SHADER_MATH_SCALAR_LANE(T_, c))[0];                               \
+    }
+
+namespace shader_math {
+namespace detail {
+
+namespace core {
+// Shared scalar overloads preserve the language tag of any proxy
+// argument (defaulting to glsl::lang_tag for plain scalars so double calls
+// work in GLSL while HLSL double proxies route through hlsl's float-lowering).
+#define SM_DETAIL_SCALAR_FN1(name)                                                           \
+    template <class A>                                                                       \
+        requires(ScalarCall<A> && requires(const A& a) {                                     \
+            name(lane_of<scalar_lang_t<A>, A>(a));                                           \
+        })                                                                                   \
+    SHADER_MATH_INLINE auto name(const A& a) {                                               \
+        return name(lane1<scalar_call_t<A>, scalar_lang_t<A>>(a))[0];                        \
+    }
+#define SM_DETAIL_SCALAR_FN2(name, cond)                                                           \
+    template <class A, class B>                                                              \
+        requires(ScalarCall<A, B> && cond && requires(const A& a, const B& b) {                      \
+            name(lane_of<scalar_lang_t<A, B>, A, B>(a),                                      \
+                 lane_of<scalar_lang_t<A, B>, A, B>(b));                                     \
+        })                                                                                   \
+    SHADER_MATH_INLINE auto name(const A& a, const B& b) {                                   \
+        using T_ = scalar_call_t<A, B>;                                                      \
+        using Lg_ = scalar_lang_t<A, B>;                                                     \
+        return name(lane1<T_, Lg_>(a), lane1<T_, Lg_>(b))[0];                                \
+    }
+#define SM_DETAIL_SCALAR_FN3(name, cond)                                                           \
+    template <class A, class B, class C>                                                     \
+        requires(ScalarCall<A, B, C> && cond && requires(const A& a, const B& b, const C& c) {       \
+            name(lane_of<scalar_lang_t<A, B, C>, A, B, C>(a),                                \
+                 lane_of<scalar_lang_t<A, B, C>, A, B, C>(b),                                \
+                 lane_of<scalar_lang_t<A, B, C>, A, B, C>(c));                               \
+        })                                                                                   \
+    SHADER_MATH_INLINE auto name(const A& a, const B& b, const C& c) {                       \
+        using T_ = scalar_call_t<A, B, C>;                                                   \
+        using Lg_ = scalar_lang_t<A, B, C>;                                                  \
+        return name(lane1<T_, Lg_>(a), lane1<T_, Lg_>(b), lane1<T_, Lg_>(c))[0];             \
+    }
+
+SM_DETAIL_SCALAR_FN1(abs)
+SM_DETAIL_SCALAR_FN1(acos)
+SM_DETAIL_SCALAR_FN1(asin)
+SM_DETAIL_SCALAR_FN1(atan)
+SM_DETAIL_SCALAR_FN1(ceil)
+SM_DETAIL_SCALAR_FN1(cos)
+SM_DETAIL_SCALAR_FN1(cosh)
+SM_DETAIL_SCALAR_FN1(degrees)
+SM_DETAIL_SCALAR_FN1(exp)
+SM_DETAIL_SCALAR_FN1(exp2)
+SM_DETAIL_SCALAR_FN1(floor)
+SM_DETAIL_SCALAR_FN1(log)
+SM_DETAIL_SCALAR_FN1(log2)
+SM_DETAIL_SCALAR_FN1(radians)
+SM_DETAIL_SCALAR_FN1(sign)
+SM_DETAIL_SCALAR_FN1(sin)
+SM_DETAIL_SCALAR_FN1(sinh)
+SM_DETAIL_SCALAR_FN1(sqrt)
+SM_DETAIL_SCALAR_FN1(tan)
+SM_DETAIL_SCALAR_FN1(tanh)
+SM_DETAIL_SCALAR_FN1(trunc)
+SM_DETAIL_SCALAR_FN2(max, (FnScalars<hlsl::lang_tag, A, B>))
+SM_DETAIL_SCALAR_FN2(min, (FnScalars<hlsl::lang_tag, A, B>))
+SM_DETAIL_SCALAR_FN2(pow, true)
+SM_DETAIL_SCALAR_FN2(step, (FnScalars<hlsl::lang_tag, A, B>))
+SM_DETAIL_SCALAR_FN3(clamp, (FnScalars<hlsl::lang_tag, A, B, C>))
+SM_DETAIL_SCALAR_FN3(smoothstep, (FnScalars<hlsl::lang_tag, A, B, C>))
+#undef SM_DETAIL_SCALAR_FN1
+#undef SM_DETAIL_SCALAR_FN2
+#undef SM_DETAIL_SCALAR_FN3
+
+// Scalar round of the language namespaces (round(float) / round(half) /
+// round(double) live there, not here: a second, identical overload in detail
+// would make a call on a component (round(v.x)) ambiguous through ADL). On
+// the register directly: a vector here would be instantiated by every
+// translation unit that includes the library.
+template <class T>
+SHADER_MATH_INLINE T round_lane(T a) {
+    T t[4];
+    vops<T>::store4(vops<T>::rnd_even(vops<T>::splat(a)), t);
+    return t[0];
+}
+
+// geometric functions on scalars (one-component vectors)
+template <class A, class B>
+    requires(FloatScalarCall<A, B> && FnScalars<hlsl::lang_tag, A, B>)
+SHADER_MATH_INLINE auto dot(const A& a, const B& b) {
+    using T = scalar_call_t<A, B>;
+    return static_cast<T>(static_cast<T>(a) * static_cast<T>(b));
+}
+template <class A>
+    requires GlslDoubleOrFloatScalarCall<A>
+SHADER_MATH_INLINE auto length(const A& a) {
+    return abs(a);
+}
+template <class A, class B>
+    requires(GlslDoubleOrFloatScalarCall<A, B> && FnScalars<hlsl::lang_tag, A, B>)
+SHADER_MATH_INLINE auto distance(const A& a, const B& b) {
+    using T = scalar_call_t<A, B>;
+    return abs(static_cast<T>(static_cast<T>(a) - static_cast<T>(b)));
+}
+// normalize / reflect / refract / faceforward compute in scalars: on a splat
+// lane the vector forms would count the value once per lane
+template <class A>
+    requires GlslDoubleOrFloatScalarCall<A>
+SHADER_MATH_INLINE auto normalize(const A& a) {
+    using T = scalar_call_t<A>;
+    const T v = static_cast<T>(a);
+    return static_cast<T>(v / abs(v));
+}
+template <class A, class B>
+    requires(GlslDoubleOrFloatScalarCall<A, B> && FnScalars<hlsl::lang_tag, A, B>)
+SHADER_MATH_INLINE auto reflect(const A& i0, const B& n0) {
+    using T = scalar_call_t<A, B>;
+    const T i = static_cast<T>(i0);
+    const T n = static_cast<T>(n0);
+    return static_cast<T>(i - n * (T(2.0f) * (n * i)));
+}
+template <class A, class B, class S>
+    requires(GlslDoubleOrFloatScalarCall<A, B, S> && FnScalars<hlsl::lang_tag, A, B, S>)
+SHADER_MATH_INLINE auto refract(const A& i0, const B& n0, const S& eta0) {
+    using T = scalar_call_t<A, B, S>;
+    const T i = static_cast<T>(i0);
+    const T n = static_cast<T>(n0);
+    const T eta = static_cast<T>(eta0);
+    const T d = n * i;
+    const T k = T(1.0f) - eta * eta * (T(1.0f) - d * d);
+    if (k < T(0.0f)) return T(0.0f);
+    if constexpr (std::is_same_v<T, double>)
+        return i * eta - n * (eta * d + std::sqrt(k));
+    else {
+        const T root = static_cast<T>(std::sqrt(static_cast<float>(k)));
+        return static_cast<T>(i * eta - n * (eta * d + root));
+    }
+}
+template <class A, class B, class C>
+    requires(GlslDoubleOrFloatScalarCall<A, B, C> && FnScalars<hlsl::lang_tag, A, B, C>)
+SHADER_MATH_INLINE auto faceforward(const A& n0, const B& i, const C& nref) {
+    using T = scalar_call_t<A, B, C>;
+    const T n = static_cast<T>(n0);
+    return static_cast<T>(static_cast<T>(nref) * static_cast<T>(i) < T(0.0f) ? n : -n);
+}
+// modf(x, out ip); under its own name, because ADL would find a modf here next
+// to the language's own (v.x and the software half are types of detail)
+template <class A, class T>
+    requires(GlslDoubleOrFloatScalarCall<A> && std::is_same_v<T, scalar_call_t<A>>)
+SHADER_MATH_INLINE T modf_scalar(const A& a, T& ip) {
+    gvec<2, T> whole;
+    const T fr = modf(lane1<T, glsl::lang_tag>(a), whole)[0];
+    ip = whole[0];
+    return fr;
+}
+
+}  // namespace core
+}  // namespace detail
+}  // namespace shader_math

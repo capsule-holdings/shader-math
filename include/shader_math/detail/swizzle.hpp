@@ -1,0 +1,522 @@
+// Swizzles: the proxies v.xy, v.xy.yx (opt-in) and v.x, and the macros that
+// generate the members of a vector (SM_SW1 to SM_SW4, undefined in fvec.hpp).
+// Included exclusively via <shader_math/vector.hpp>; do not include directly.
+#pragma once
+
+#if !defined(SHADER_MATH_VECTOR_PARTS)
+#  error "shader-math: include <shader_math/vector.hpp> instead of detail/swizzle.hpp"
+#endif
+
+namespace shader_math {
+namespace detail {
+
+template <int... Is>
+constexpr bool swz_unique() {
+    constexpr int n = static_cast<int>(sizeof...(Is));
+    const int a[n] = {Is...};
+    for (int i = 0; i < n; ++i)
+        for (int j = i + 1; j < n; ++j)
+            if (a[i] == a[j]) return false;
+    return true;
+}
+
+// c ? v.xy : v.yx. The two proxies are different types, and ?: needs exactly
+// one of them to convert to the other: to the one whose repeated lanes the
+// other repeats too, and to the later (width, lanes) if both ways would do.
+template <int... Is>
+struct lane_list {};
+template <int... Is, int... Js>
+constexpr bool swz_fits(lane_list<Is...>, lane_list<Js...>) {
+    constexpr int n = static_cast<int>(sizeof...(Is));
+    const int a[n] = {Is...}, b[n] = {Js...};
+    for (int i = 0; i < n; ++i)
+        for (int j = i + 1; j < n; ++j)
+            if (b[i] == b[j] && a[i] != a[j]) return false;
+    return true;
+}
+template <int... Is, int... Js>
+constexpr bool swz_converts(int from, lane_list<Is...> is, int to, lane_list<Js...> js) {
+    if (!swz_fits(is, js)) return false;
+    if (!swz_fits(js, is)) return true;
+    constexpr int n = static_cast<int>(sizeof...(Is));
+    const int a[n] = {Is...}, b[n] = {Js...};
+    if (from != to) return from < to;
+    for (int i = 0; i < n; ++i)
+        if (a[i] != b[i]) return a[i] < b[i];
+    return false;
+}
+
+// ---- swizzles of swizzles (v.xy.yx), opt-in -------------------------------
+// GLSL / HLSL read any swizzle of a swizzle. Here the nested members exist
+// only under SHADER_MATH_NESTED_SWIZZLE, and only on 2- and 3-component
+// swizzles: they multiply the member count of every vector type (about 2x the
+// front-end time of a TU that includes the library), and on 4-component ones
+// another order of magnitude. Write vec4(v.wzyx).xy there.
+#if defined(SHADER_MATH_NESTED_SWIZZLE)
+
+// Read-only proxy for a nested swizzle; Js are lanes of the original
+// register, already composed. Assignment is deleted: a trivial copy would
+// overwrite the whole register.
+template <class T, int N, class Lg, int... Js>
+struct SHADER_MATH_MAY_ALIAS nswz {
+    static constexpr int K = static_cast<int>(sizeof...(Js));
+    T d[N == 1 ? 1 : 4];
+
+    nswz() = default;
+    nswz(const nswz&) = default;
+    nswz& operator=(const nswz&) = delete;
+
+    SHADER_MATH_INLINE operator T() const
+        requires(K == 1 && comp_converts_v<T>)
+    {
+        constexpr int j[] = {Js...};
+        return d[j[0]];
+    }
+    template <class S>
+        requires(K == 1 && CompToScalar<S, T>)
+    SHADER_MATH_INLINE explicit(!CompWidens<S, T>) operator S() const {
+        constexpr int j[] = {Js...};
+        return elem_cast<S>(d[j[0]]);
+    }
+    SHADER_MATH_INLINE operator fvec<(K >= 2 ? K : 2), T, Lg>() const
+        requires(K >= 2)
+    {
+        return fvec<(K >= 2 ? K : 2), T, Lg>(d[Js]...);
+    }
+    SHADER_MATH_INLINE T operator[](int i) const
+        requires(K >= 2)
+    {
+        constexpr int j[] = {Js...};
+        return d[j[i]];
+    }
+};
+
+// Storage of a swizzle proxy: the register bytes it overlays, plus the nested
+// members of 2- and 3-component swizzles. I0, I1 (, I2) are the register
+// lanes of the enclosing swizzle; the members name them directly, since an
+// array lookup there costs a constant evaluation per member (tens of
+// thousands per TU).
+template <int M, class T, int N, class Lg, int... Is>
+struct SHADER_MATH_MAY_ALIAS swz_store {
+    T d[N == 1 ? 1 : 4];
+};
+
+#  define SM_NW1(name, i0) ::shader_math::detail::nswz<T, N, Lg, I##i0> name;
+#  define SM_NW2(name, i0, i1) ::shader_math::detail::nswz<T, N, Lg, I##i0, I##i1> name;
+#  define SM_NW3(name, i0, i1, i2) \
+      ::shader_math::detail::nswz<T, N, Lg, I##i0, I##i1, I##i2> name;
+#  define SM_NW4(name, i0, i1, i2, i3) \
+      ::shader_math::detail::nswz<T, N, Lg, I##i0, I##i1, I##i2, I##i3> name;
+// two-letter set (L0, L1); the parameters never share a spelling with the
+// pasted letters, which arrive as arguments
+#  define SM_NA2_2(pre, i0, L0, L1) SM_NW2(pre##L0, i0, 0) SM_NW2(pre##L1, i0, 1)
+#  define SM_NA2_3(pre, i0, i1, L0, L1) SM_NW3(pre##L0, i0, i1, 0) SM_NW3(pre##L1, i0, i1, 1)
+#  define SM_NA2_P3(pre, i0, L0, L1) \
+      SM_NA2_3(pre##L0, i0, 0, L0, L1) SM_NA2_3(pre##L1, i0, 1, L0, L1)
+#  define SM_NA2_4(pre, i0, i1, i2, L0, L1) \
+      SM_NW4(pre##L0, i0, i1, i2, 0) SM_NW4(pre##L1, i0, i1, i2, 1)
+#  define SM_NA2_P4(pre, i0, i1, L0, L1) \
+      SM_NA2_4(pre##L0, i0, i1, 0, L0, L1) SM_NA2_4(pre##L1, i0, i1, 1, L0, L1)
+#  define SM_NA2_C4(pre, i0, L0, L1) \
+      SM_NA2_P4(pre##L0, i0, 0, L0, L1) SM_NA2_P4(pre##L1, i0, 1, L0, L1)
+#  define SM_NGEN2(L0, L1)                                \
+      SM_NW1(L0, 0) SM_NW1(L1, 1)                         \
+      SM_NA2_2(L0, 0, L0, L1) SM_NA2_2(L1, 1, L0, L1)     \
+      SM_NA2_P3(L0, 0, L0, L1) SM_NA2_P3(L1, 1, L0, L1)   \
+      SM_NA2_C4(L0, 0, L0, L1) SM_NA2_C4(L1, 1, L0, L1)
+// three-letter set (L0, L1, L2)
+#  define SM_NA3_2(pre, i0, L0, L1, L2) \
+      SM_NW2(pre##L0, i0, 0) SM_NW2(pre##L1, i0, 1) SM_NW2(pre##L2, i0, 2)
+#  define SM_NA3_3(pre, i0, i1, L0, L1, L2) \
+      SM_NW3(pre##L0, i0, i1, 0) SM_NW3(pre##L1, i0, i1, 1) SM_NW3(pre##L2, i0, i1, 2)
+#  define SM_NA3_P3(pre, i0, L0, L1, L2)                                        \
+      SM_NA3_3(pre##L0, i0, 0, L0, L1, L2) SM_NA3_3(pre##L1, i0, 1, L0, L1, L2) \
+      SM_NA3_3(pre##L2, i0, 2, L0, L1, L2)
+#  define SM_NA3_4(pre, i0, i1, i2, L0, L1, L2)                     \
+      SM_NW4(pre##L0, i0, i1, i2, 0) SM_NW4(pre##L1, i0, i1, i2, 1) \
+      SM_NW4(pre##L2, i0, i1, i2, 2)
+#  define SM_NA3_P4(pre, i0, i1, L0, L1, L2)                                            \
+      SM_NA3_4(pre##L0, i0, i1, 0, L0, L1, L2) SM_NA3_4(pre##L1, i0, i1, 1, L0, L1, L2) \
+      SM_NA3_4(pre##L2, i0, i1, 2, L0, L1, L2)
+#  define SM_NA3_C4(pre, i0, L0, L1, L2)                                          \
+      SM_NA3_P4(pre##L0, i0, 0, L0, L1, L2) SM_NA3_P4(pre##L1, i0, 1, L0, L1, L2) \
+      SM_NA3_P4(pre##L2, i0, 2, L0, L1, L2)
+#  define SM_NGEN3(L0, L1, L2)                                                             \
+      SM_NW1(L0, 0) SM_NW1(L1, 1) SM_NW1(L2, 2)                                            \
+      SM_NA3_2(L0, 0, L0, L1, L2) SM_NA3_2(L1, 1, L0, L1, L2) SM_NA3_2(L2, 2, L0, L1, L2)  \
+      SM_NA3_P3(L0, 0, L0, L1, L2) SM_NA3_P3(L1, 1, L0, L1, L2)                            \
+      SM_NA3_P3(L2, 2, L0, L1, L2)                                                         \
+      SM_NA3_C4(L0, 0, L0, L1, L2) SM_NA3_C4(L1, 1, L0, L1, L2)                            \
+      SM_NA3_C4(L2, 2, L0, L1, L2)
+// one component: v.x.xxx
+template <class T, int N, class Lg, int I0>
+struct SHADER_MATH_MAY_ALIAS swz_store<1, T, N, Lg, I0> {
+    union {
+        T d[N == 1 ? 1 : 4];
+        SM_NW1(x, 0) SM_NW2(xx, 0, 0) SM_NW3(xxx, 0, 0, 0) SM_NW4(xxxx, 0, 0, 0, 0)
+        SM_NW1(r, 0) SM_NW2(rr, 0, 0) SM_NW3(rrr, 0, 0, 0) SM_NW4(rrrr, 0, 0, 0, 0)
+    };
+};
+template <class T, int N, class Lg, int I0, int I1>
+struct SHADER_MATH_MAY_ALIAS swz_store<2, T, N, Lg, I0, I1> {
+    union {
+        T d[N == 1 ? 1 : 4];
+        SM_NGEN2(x, y) SM_NGEN2(r, g)
+    };
+};
+template <class T, int N, class Lg, int I0, int I1, int I2>
+struct SHADER_MATH_MAY_ALIAS swz_store<3, T, N, Lg, I0, I1, I2> {
+    union {
+        T d[N == 1 ? 1 : 4];
+        SM_NGEN3(x, y, z) SM_NGEN3(r, g, b)
+    };
+};
+template <class T, int N, int I0, int I1>
+struct SHADER_MATH_MAY_ALIAS swz_store<2, T, N, glsl::lang_tag, I0, I1> {
+    using Lg = glsl::lang_tag;
+    union {
+        T d[N == 1 ? 1 : 4];
+        SM_NGEN2(x, y) SM_NGEN2(r, g) SM_NGEN2(s, t)
+    };
+};
+template <class T, int N, int I0, int I1, int I2>
+struct SHADER_MATH_MAY_ALIAS swz_store<3, T, N, glsl::lang_tag, I0, I1, I2> {
+    using Lg = glsl::lang_tag;
+    union {
+        T d[N == 1 ? 1 : 4];
+        SM_NGEN3(x, y, z) SM_NGEN3(r, g, b) SM_NGEN3(s, t, p)
+    };
+};
+#  undef SM_NW1
+#  undef SM_NW2
+#  undef SM_NW3
+#  undef SM_NW4
+#  undef SM_NA2_2
+#  undef SM_NA2_3
+#  undef SM_NA2_P3
+#  undef SM_NA2_4
+#  undef SM_NA2_P4
+#  undef SM_NA2_C4
+#  undef SM_NGEN2
+#  undef SM_NA3_2
+#  undef SM_NA3_3
+#  undef SM_NA3_P3
+#  undef SM_NA3_4
+#  undef SM_NA3_P4
+#  undef SM_NA3_C4
+#  undef SM_NGEN3
+#endif
+
+// The float of the opt-in syntax headers (syntax.hpp)
+template <class Lg>
+struct shader_float;
+template <class S>
+inline constexpr bool is_shader_float_v = false;
+template <class Lg>
+inline constexpr bool is_shader_float_v<shader_float<Lg>> = true;
+
+// Swizzle proxy. Lives inside fvec's union; d overlays the register storage.
+// T = element type, N = parent vector width, Lg = language tag,
+// Is... = selected component indices.
+template <class T, int N, class Lg, int... Is>
+struct SHADER_MATH_MAY_ALIAS swz
+#if defined(SHADER_MATH_NESTED_SWIZZLE)
+    : swz_store<static_cast<int>(sizeof...(Is)), T, N, Lg, Is...>
+#endif
+{
+    static constexpr int M = static_cast<int>(sizeof...(Is));
+    static constexpr int idx[M] = {Is...};
+    static constexpr bool writable = swz_unique<Is...>();
+#if defined(SHADER_MATH_NESTED_SWIZZLE)
+    using swz_store<M, T, N, Lg, Is...>::d;
+#else
+    T d[N == 1 ? 1 : 4];
+#endif
+
+    // Trivial copy (a proxy passed by value, e.g. float3(v.x, v.y, v.z)) is
+    // declared explicitly because the copy assignment below is user-defined.
+    swz() = default;
+    swz(const swz&) = default;
+    // ---- reads --------------------------------------------------------
+    SHADER_MATH_INLINE operator T() const
+        requires(M == 1 && comp_converts_v<T>)
+    {
+        return d[idx[0]];
+    }
+    // f(v.x) for an inout / out parameter: void f(float& s)
+    // (or shader_float&, which float is between the syntax headers)
+    SHADER_MATH_INLINE operator T&() &
+        requires(M == 1 && writable && comp_converts_v<T>)
+    {
+        return d[idx[0]];
+    }
+    template <class S>
+        requires(M == 1 && writable && !comp_converts_v<T> &&
+                 (std::is_same_v<S, T> || (std::is_same_v<S, shader_float<Lg>> && std::is_same_v<T, float>)))
+    SHADER_MATH_INLINE operator S&() & {
+        return reinterpret_cast<S&>(d[idx[0]]);
+    }
+    // the software half converts to float itself; a cast of the proxy would
+    // need two user-defined conversions
+    template <class F>
+        requires(M == 1 && is_soft_half_v<T> && std::is_floating_point_v<F>)
+    SHADER_MATH_INLINE explicit operator F() const {
+        return static_cast<F>(static_cast<float>(d[idx[0]]));
+    }
+    // Width is clamped in the *declaration* so that fvec<1, ...> is never named:
+    // MSVC instantiates member declaration types while building the enclosing
+    // class, which would trip fvec's width static_assert for M == 1 swizzles.
+    // The requires-clause still limits the operator to M >= 2.
+    SHADER_MATH_INLINE operator fvec<(M >= 2 ? M : 2), T, Lg>() const
+        requires(M >= 2)
+    {
+        return fvec<(M >= 2 ? M : 2), T, Lg>(d[Is]...);
+    }
+
+    // the other swizzle of a ?:
+    template <int N2, int... Js>
+        requires(M >= 2 && sizeof...(Js) == sizeof...(Is) &&
+                 swz_converts(N, lane_list<Is...>{}, N2, lane_list<Js...>{}))
+    SHADER_MATH_INLINE operator swz<T, N2, Lg, Js...>() const {
+        swz<T, N2, Lg, Js...> r{};
+        ((r.d[Js] = d[Is]), ...);
+        return r;
+    }
+
+    // the first component (float(v.zyx)), as for vectors; of a single floating
+    // component, the value itself implicitly and int(v.x) explicitly
+    template <class S>
+        requires(M >= 2 ? VecToScalar<S> : CompToScalar<S, T>)
+    SHADER_MATH_INLINE explicit(M >= 2 || !CompWidens<S, T>) operator S() const {
+        return elem_cast<S>(d[idx[0]]);
+    }
+
+    // v.zyx[i]
+    SHADER_MATH_INLINE T operator[](int i) const
+        requires(M >= 2)
+    {
+        return d[idx[i]];
+    }
+    SHADER_MATH_INLINE T& operator[](int i)
+        requires(M >= 2 && writable)
+    {
+        return d[idx[i]];
+    }
+
+    // ---- writes (constraint-based: misuse is a compile error) ----------
+    template <class S>
+        requires(M == 1 && writable && CompAssign<S, T, Lg>)
+    SHADER_MATH_INLINE swz& operator=(const S& s) {
+        d[idx[0]] = elem_cast<T>(s);
+        return *this;
+    }
+    // HLSL: the first component of a vector or matrix
+    template <class S>
+        requires(M == 1 && writable && !is_glsl_v<Lg> && (ctor_arg_size<T, Lg, true, S>() > 1))
+    SHADER_MATH_INLINE swz& operator=(const S& s) {
+        int k = 0;
+        put_components<T>(&d[idx[0]], k, 1, s);
+        return *this;
+    }
+    SHADER_MATH_INLINE swz& operator=(const fvec<(M >= 2 ? M : 2), T, Lg>& v)
+        requires(M >= 2 && writable)
+    {
+        T t[4];
+        vops<T>::store4(v.q_, t);
+        int k = 0;
+        ((d[Is] = t[k++]), ...);
+        return *this;
+    }
+    SHADER_MATH_INLINE swz& operator=(const swz& o)
+        requires(writable)
+    {
+        if constexpr (M == 1) {
+            d[idx[0]] = o.d[idx[0]];
+        } else {
+            *this = fvec<M, T, Lg>(o);  // gather first: handles aliasing (v.xy = v.yx)
+        }
+        return *this;
+    }
+    template <int N2, int... Js>
+    SHADER_MATH_INLINE swz& operator=(const swz<T, N2, Lg, Js...>& o)
+        requires(static_cast<int>(sizeof...(Js)) == M && M >= 2 && writable)
+    {
+        return *this = fvec<M, T, Lg>(o);
+    }
+
+    // ---- compound assignment (HLSL: the operators of hlsl.hpp) ---------
+#define SM_SWZ_COMPOUND(sym)                                     \
+    template <class S>                                           \
+        requires(is_glsl_v<Lg> && M == 1 && writable && CompAssign<S, T, Lg>) \
+    SHADER_MATH_INLINE swz& operator sym##=(const S& s) {        \
+        d[idx[0]] sym## = elem_cast<T>(s);                       \
+        return *this;                                            \
+    }                                                            \
+    template <class V>                                           \
+    SHADER_MATH_INLINE swz& operator sym##=(const V& v)          \
+        requires(is_glsl_v<Lg> && M >= 2 && writable)            \
+    {                                                            \
+        *this = fvec<M, T, Lg>(*this) sym v;                     \
+        return *this;                                            \
+    }
+
+    SM_SWZ_COMPOUND(+)
+    SM_SWZ_COMPOUND(-)
+    SM_SWZ_COMPOUND(*)
+    SM_SWZ_COMPOUND(/)
+#undef SM_SWZ_COMPOUND
+
+    // ++ / -- add or subtract 1 in the selected components (v.x++, v.xy++)
+#define SM_SWZ_STEP(sym)                                         \
+    SHADER_MATH_INLINE swz& operator sym##sym()                  \
+        requires writable                                        \
+    {                                                            \
+        *this sym## = T(1.0f);                                   \
+        return *this;                                            \
+    }                                                            \
+    SHADER_MATH_INLINE auto operator sym##sym(int)               \
+        requires writable                                        \
+    {                                                            \
+        if constexpr (M == 1) {                                  \
+            const T old = d[idx[0]];                             \
+            d[idx[0]] = old sym T(1.0f);                         \
+            return old;                                          \
+        } else {                                                 \
+            const fvec<M, T, Lg> old(*this);                     \
+            *this = old sym T(1.0f);                             \
+            return old;                                          \
+        }                                                        \
+    }
+    SM_SWZ_STEP(+)
+    SM_SWZ_STEP(-)
+#undef SM_SWZ_STEP
+};
+
+// ---- swizzle member generation ------------------------------------------
+// A vector of width K declares every swizzle of 1 to 4 components over its
+// first K letters of each set (xyzw, rgba and, for glsl, stpq), so a
+// component past the width (float2(...).z) is not a member at all. Swizzles
+// that select the same lanes share one proxy type, whichever set names them.
+// The letters arrive as arguments L0..; the parameters (pre, i0..i2, L0..L3)
+// never share a spelling with them.
+#define SM_SW1(name, i0) ::shader_math::detail::swz<T, N, Lg, i0> name;
+#define SM_SW2(name, i0, i1) ::shader_math::detail::swz<T, N, Lg, i0, i1> name;
+#define SM_SW3(name, i0, i1, i2) ::shader_math::detail::swz<T, N, Lg, i0, i1, i2> name;
+#define SM_SW4(name, i0, i1, i2, i3) ::shader_math::detail::swz<T, N, Lg, i0, i1, i2, i3> name;
+
+#define SM_S2_R2(pre, i0, L0, L1) \
+    SM_SW2(pre##L0, i0, 0)        \
+    SM_SW2(pre##L1, i0, 1)
+#define SM_S2_R3(pre, i0, i1, L0, L1) \
+    SM_SW3(pre##L0, i0, i1, 0)        \
+    SM_SW3(pre##L1, i0, i1, 1)
+#define SM_S2_P3(pre, i0, L0, L1)    \
+    SM_S2_R3(pre##L0, i0, 0, L0, L1) \
+    SM_S2_R3(pre##L1, i0, 1, L0, L1)
+#define SM_S2_R4(pre, i0, i1, i2, L0, L1) \
+    SM_SW4(pre##L0, i0, i1, i2, 0)        \
+    SM_SW4(pre##L1, i0, i1, i2, 1)
+#define SM_S2_P4(pre, i0, i1, L0, L1)    \
+    SM_S2_R4(pre##L0, i0, i1, 0, L0, L1) \
+    SM_S2_R4(pre##L1, i0, i1, 1, L0, L1)
+#define SM_S2_C4(pre, i0, L0, L1)    \
+    SM_S2_P4(pre##L0, i0, 0, L0, L1) \
+    SM_S2_P4(pre##L1, i0, 1, L0, L1)
+#define SM_SGEN2(L0, L1)    \
+    SM_SW1(L0, 0)           \
+    SM_SW1(L1, 1)           \
+    SM_S2_R2(L0, 0, L0, L1) \
+    SM_S2_R2(L1, 1, L0, L1) \
+    SM_S2_P3(L0, 0, L0, L1) \
+    SM_S2_P3(L1, 1, L0, L1) \
+    SM_S2_C4(L0, 0, L0, L1) \
+    SM_S2_C4(L1, 1, L0, L1)
+
+#define SM_S3_R2(pre, i0, L0, L1, L2) \
+    SM_SW2(pre##L0, i0, 0)            \
+    SM_SW2(pre##L1, i0, 1)            \
+    SM_SW2(pre##L2, i0, 2)
+#define SM_S3_R3(pre, i0, i1, L0, L1, L2) \
+    SM_SW3(pre##L0, i0, i1, 0)            \
+    SM_SW3(pre##L1, i0, i1, 1)            \
+    SM_SW3(pre##L2, i0, i1, 2)
+#define SM_S3_P3(pre, i0, L0, L1, L2)    \
+    SM_S3_R3(pre##L0, i0, 0, L0, L1, L2) \
+    SM_S3_R3(pre##L1, i0, 1, L0, L1, L2) \
+    SM_S3_R3(pre##L2, i0, 2, L0, L1, L2)
+#define SM_S3_R4(pre, i0, i1, i2, L0, L1, L2) \
+    SM_SW4(pre##L0, i0, i1, i2, 0)            \
+    SM_SW4(pre##L1, i0, i1, i2, 1)            \
+    SM_SW4(pre##L2, i0, i1, i2, 2)
+#define SM_S3_P4(pre, i0, i1, L0, L1, L2)    \
+    SM_S3_R4(pre##L0, i0, i1, 0, L0, L1, L2) \
+    SM_S3_R4(pre##L1, i0, i1, 1, L0, L1, L2) \
+    SM_S3_R4(pre##L2, i0, i1, 2, L0, L1, L2)
+#define SM_S3_C4(pre, i0, L0, L1, L2)    \
+    SM_S3_P4(pre##L0, i0, 0, L0, L1, L2) \
+    SM_S3_P4(pre##L1, i0, 1, L0, L1, L2) \
+    SM_S3_P4(pre##L2, i0, 2, L0, L1, L2)
+#define SM_SGEN3(L0, L1, L2)    \
+    SM_SW1(L0, 0)               \
+    SM_SW1(L1, 1)               \
+    SM_SW1(L2, 2)               \
+    SM_S3_R2(L0, 0, L0, L1, L2) \
+    SM_S3_R2(L1, 1, L0, L1, L2) \
+    SM_S3_R2(L2, 2, L0, L1, L2) \
+    SM_S3_P3(L0, 0, L0, L1, L2) \
+    SM_S3_P3(L1, 1, L0, L1, L2) \
+    SM_S3_P3(L2, 2, L0, L1, L2) \
+    SM_S3_C4(L0, 0, L0, L1, L2) \
+    SM_S3_C4(L1, 1, L0, L1, L2) \
+    SM_S3_C4(L2, 2, L0, L1, L2)
+
+#define SM_S4_R2(pre, i0, L0, L1, L2, L3) \
+    SM_SW2(pre##L0, i0, 0)                \
+    SM_SW2(pre##L1, i0, 1)                \
+    SM_SW2(pre##L2, i0, 2)                \
+    SM_SW2(pre##L3, i0, 3)
+#define SM_S4_R3(pre, i0, i1, L0, L1, L2, L3) \
+    SM_SW3(pre##L0, i0, i1, 0)                \
+    SM_SW3(pre##L1, i0, i1, 1)                \
+    SM_SW3(pre##L2, i0, i1, 2)                \
+    SM_SW3(pre##L3, i0, i1, 3)
+#define SM_S4_P3(pre, i0, L0, L1, L2, L3)    \
+    SM_S4_R3(pre##L0, i0, 0, L0, L1, L2, L3) \
+    SM_S4_R3(pre##L1, i0, 1, L0, L1, L2, L3) \
+    SM_S4_R3(pre##L2, i0, 2, L0, L1, L2, L3) \
+    SM_S4_R3(pre##L3, i0, 3, L0, L1, L2, L3)
+#define SM_S4_R4(pre, i0, i1, i2, L0, L1, L2, L3) \
+    SM_SW4(pre##L0, i0, i1, i2, 0)                \
+    SM_SW4(pre##L1, i0, i1, i2, 1)                \
+    SM_SW4(pre##L2, i0, i1, i2, 2)                \
+    SM_SW4(pre##L3, i0, i1, i2, 3)
+#define SM_S4_P4(pre, i0, i1, L0, L1, L2, L3)    \
+    SM_S4_R4(pre##L0, i0, i1, 0, L0, L1, L2, L3) \
+    SM_S4_R4(pre##L1, i0, i1, 1, L0, L1, L2, L3) \
+    SM_S4_R4(pre##L2, i0, i1, 2, L0, L1, L2, L3) \
+    SM_S4_R4(pre##L3, i0, i1, 3, L0, L1, L2, L3)
+#define SM_S4_C4(pre, i0, L0, L1, L2, L3)    \
+    SM_S4_P4(pre##L0, i0, 0, L0, L1, L2, L3) \
+    SM_S4_P4(pre##L1, i0, 1, L0, L1, L2, L3) \
+    SM_S4_P4(pre##L2, i0, 2, L0, L1, L2, L3) \
+    SM_S4_P4(pre##L3, i0, 3, L0, L1, L2, L3)
+#define SM_SGEN4(L0, L1, L2, L3)    \
+    SM_SW1(L0, 0)                   \
+    SM_SW1(L1, 1)                   \
+    SM_SW1(L2, 2)                   \
+    SM_SW1(L3, 3)                   \
+    SM_S4_R2(L0, 0, L0, L1, L2, L3) \
+    SM_S4_R2(L1, 1, L0, L1, L2, L3) \
+    SM_S4_R2(L2, 2, L0, L1, L2, L3) \
+    SM_S4_R2(L3, 3, L0, L1, L2, L3) \
+    SM_S4_P3(L0, 0, L0, L1, L2, L3) \
+    SM_S4_P3(L1, 1, L0, L1, L2, L3) \
+    SM_S4_P3(L2, 2, L0, L1, L2, L3) \
+    SM_S4_P3(L3, 3, L0, L1, L2, L3) \
+    SM_S4_C4(L0, 0, L0, L1, L2, L3) \
+    SM_S4_C4(L1, 1, L0, L1, L2, L3) \
+    SM_S4_C4(L2, 2, L0, L1, L2, L3) \
+    SM_S4_C4(L3, 3, L0, L1, L2, L3)
+
+}  // namespace detail
+}  // namespace shader_math
