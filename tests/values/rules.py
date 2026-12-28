@@ -363,6 +363,8 @@ class Rule:
         if calls("refract", e) and finite(*[x for v in inp for x in v]):
             # eta * i - (eta * d + sqrt(k)) * n, where sqrt(k) is no larger than sqrt(size)
             s = max(s, self.refract(e, inp)[1] * max(mags))
+        for m in re.finditer(r"\breflect\s*(?=\()", e):  # i - 2 * dot(n, i) * n, with n a literal
+            s *= max([1.0] + [abs(float(x)) for x in split_args(e, m.end()) if re.fullmatch(r"-?[\d.]+", x)]) ** 2
         return s * max(mags) if calls("reflect refract", e) else s
 
     def degenerate(self, m):
@@ -430,7 +432,7 @@ class Rule:
             near_1 = abs(b) if None not in (a, b) and 0.5 < a < 2 and finite(b) else 0  # the error of log2(a), times b
             if d <= ((24 if k == "f" else 6) + abs(math.log2(abs(r))) + near_1) * eps * abs(r):
                 return True
-        if self.is_sum(e) and d <= SUM_ULPS * eps * self.scale(e, inp):
+        if self.is_sum(e) and d <= SUM_ULPS * eps * max(abs(r), self.scale(e, inp)):
             return True
         if calls("inverse", e):
             return d <= 500 * eps * max(1.0, abs(r))
