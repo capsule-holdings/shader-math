@@ -327,11 +327,13 @@ genType = スカラー / ベクトルだけなので `glsl` で `abs(mat3)` は�
   x と y の大きさに関係なく正確）。違いは丸めだけ
 - `hlsl::fmod` と `glsl::mod` は**意味が違う**: `fmod` は trunc 基準で結果は x の符号
   （`fmod(-7, 3) = -1`）、`mod` は floor 基準で y の符号（`mod(-7, 3) = 2`）
-- 2 引数の逆正接は HLSL が `atan2(y, x)`、GLSL が `atan(y, x)`。どちらも y が先
+- 2 引数の逆正接は HLSL が `atan2(y, x)`、GLSL が `atan(y, x)`。どちらも y が先。
+  y がゼロで x が負のとき、HLSL は DXC の DXIL と同じくゼロの符号によらず +π、GLSL は -0 なら -π
 - `mad` / `fma` は backend に FMA があれば融合（単一丸め）、無ければ乗算 + 加算
   （両言語とも `precise` 指定時以外は融合を保証しない）
 - `refract` は全反射（k < 0）でゼロベクトル。`reflect` / `refract` の法線は正規化済みを前提
-- `modf(x, ip)` の戻り値は x と同符号の小数部、`ip` に整数部。±inf は小数部 ±0
+- `modf(x, ip)` の戻り値は x と同符号の小数部、`ip` に整数部。±inf の小数部は HLSL が NaN、GLSL が ±0
+- `frexp` の仮数は、HLSL は DXC の DXIL と同じく |x| のもの、GLSL は x の符号付き
 - `isnan` / `isinf` / `isfinite` / `isnormal` は `bool2/3/4` を返す（`-ffast-math` 下では NaN 判定が消えうる）
 - Windows で `<windows.h>` を使う場合は `NOMINMAX` が必要（`min` / `max` マクロと衝突）
 
@@ -360,6 +362,8 @@ HLSL:
 - HLSL の暗黙変換が、情報を失うものも含めて効くようになった: `float3 v = v4;` はエラーにならず、成分を 1 つ落とす
 - `sign` は HLSL と同じく int を返す（以前は引数と同じ型）。そのため `sign(v) / 2` は整数の割り算になり、
   `auto s = sign(v)` は `int3` になる
+- `frexp` の仮数は x の符号を持たず、`modf(±inf, ip)` の小数部は NaN（以前は ±0）。`atan2` はゼロの y の符号を見ず
+  （`atan2(-0.0, -1.0)` は +π。以前は -π）、ゼロどうしは π/2、無限大どうしは NaN。どれも DXC の DXIL と同じ
 
 GLSL:
 

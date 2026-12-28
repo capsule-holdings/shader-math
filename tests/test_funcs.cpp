@@ -530,6 +530,17 @@ static void test_funcs_scalar() {
         CHECK_EQF(e, 129.0f);
         CHECK_EQF(frexp(-std::numeric_limits<float>::denorm_min(), e), 0.5f);
         CHECK_EQF(e, -148.0f);
+        // the quadrant as DXC's DXIL chooses it: -0 counts as positive.
+        // Qualified, because libc++ and MSVC declare a global atan2(float, float)
+        const float inf = std::numeric_limits<float>::infinity();
+        CHECK_NEAR(shader_math::hlsl::atan2(-0.0f, -1.0f), 3.14159265f);
+        CHECK_NEAR(shader_math::hlsl::atan2(0.0f, 0.0f), 1.57079633f);
+        CHECK_NEAR(shader_math::hlsl::atan2(-0.0f, -0.0f), 1.57079633f);
+        CHECK_NEAR(shader_math::hlsl::atan2(-1.0f, -0.0f), -1.57079633f);
+        CHECK_NEAR(shader_math::hlsl::atan2(-1.0f, -inf), -3.14159265f);
+        CHECK(std::signbit(shader_math::hlsl::atan2(-0.0f, 1.0f)));
+        CHECK(std::isnan(shader_math::hlsl::atan2(inf, -inf)) && std::isnan(shader_math::hlsl::atan2(std::nanf(""), 0.0f)));
+        CHECK_NEAR(atan2(float4(-0.0f, 0.0f, 2.0f, -2.0f), float4(-3.0f, 0.0f, 0.0f, 0.0f))[0], 3.14159265f);
         float s = 0.0f, c = 0.0f;
         sincos(0.0f, s, c);
         CHECK_EQF(s, 0.0f);
@@ -737,6 +748,7 @@ static void test_funcs_geometry_glsl() {
     CHECK_NEAR(md[2], 1.5f);
     CHECK_NEAR(mod(vec2(-7.0f, 7.0f), 3.0f)[0], 2.0f);
     CHECK_NEAR(atan(vec2(1.0f, -1.0f), vec2(-1.0f, -1.0f))[1], std::atan2(-1.0f, -1.0f));
+    CHECK_NEAR(atan(vec2(-0.0f, 0.0f), vec2(-1.0f, -0.0f))[0], -3.14159265f);  // unlike hlsl::atan2
     CHECK_NEAR(atan(vec2(1.0f, 0.0f))[0], std::atan(1.0f));
     CHECK_NEAR(fma(vec2(2.0f, 3.0f), vec2(4.0f, 5.0f), vec2(1.0f, -1.0f))[0], 9.0f);
     CHECK_EQF(distance(vec2(0.0f, 0.0f), vec2(3.0f, 4.0f)), 5.0f);

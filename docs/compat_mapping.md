@@ -133,7 +133,7 @@ matrices is HLSL only (GLSL functions take only genType).
 | `log10` | − | ○ / − | |
 | `sin` `cos` `tan` `asin` `acos` `atan` `sinh` `cosh` `tanh` | Same names | ○ / ○ | In GLSL, `glsl::sin(d)` of a plain C++ `double` computes in float, because `d` is taken for a literal or a value computed with one; `exp`, `log`, `pow` and the others without a `double` form do the same. An unqualified `sin(d)` calls the C function |
 | − | `asinh` `acosh` `atanh` | − / ○ | |
-| `atan2(y, x)` | `atan(y, x)` | ○ / ○ | y comes first in both |
+| `atan2(y, x)` | `atan(y, x)` | ○ / ○ | y comes first in both. A y of -0 counts as positive in HLSL (as in DXIL) and is negative in GLSL |
 | `degrees` `radians` | Same names | ○ / ○ | |
 | `mad`, `fma` (`double` only) | `fma` | ○ / ○ | Fused on backends with FMA (`double` always uses `std::fma`). HLSL `fma` is double-only (error for float; same in shader-math) |
 | `asdouble(lo, hi)`, `asuint(d, out lo, out hi)` | `packDouble2x32`, `unpackDouble2x32`, `doubleBitsToInt64` / `Uint64`, `int64` / `uint64BitsToDouble` | ○ / ○ | 64-bit double bit reinterpretation and packing |
