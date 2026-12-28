@@ -21,6 +21,7 @@
 #else
 #  include "detail/simd_scalar.hpp"
 #endif
+#include "detail/half_lanes.hpp"
 
 // AVX1+FMA3 two-row packing for the float 4x4 matrix product. Kernel-internal
 // only: freg stays __m128 and no public type changes width.

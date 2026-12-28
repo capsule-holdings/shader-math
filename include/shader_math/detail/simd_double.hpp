@@ -62,8 +62,15 @@ struct dops {
 #endif
     static SHADER_MATH_INLINE dreg neg(dreg a) { return {{-a.v[0], -a.v[1], -a.v[2], -a.v[3]}}; }
     static SHADER_MATH_INLINE dreg fmadd(dreg a, dreg b, dreg c) {
+#if defined(SHADER_MATH_ISA_NEON)
+        dreg r;
+        for (int i = 0; i < 4; i += 2)
+            vst1q_f64(r.v + i, vfmaq_f64(vld1q_f64(c.v + i), vld1q_f64(a.v + i), vld1q_f64(b.v + i)));
+        return r;
+#else
         return {{std::fma(a.v[0], b.v[0], c.v[0]), std::fma(a.v[1], b.v[1], c.v[1]),
                  std::fma(a.v[2], b.v[2], c.v[2]), std::fma(a.v[3], b.v[3], c.v[3])}};
+#endif
     }
 
 #define SM_DOUBLE_MAP1(name, expr)                                                   \
@@ -82,6 +89,47 @@ struct dops {
     // min / max ignore a NaN operand (IEEE minNum / maxNum), as D3D defines them
     static SHADER_MATH_INLINE double min1(double a, double b) { return b != b ? a : (a < b ? a : b); }
     static SHADER_MATH_INLINE double max1(double a, double b) { return b != b ? a : (a > b ? a : b); }
+#if defined(SHADER_MATH_ISA_NEON)
+    static SHADER_MATH_INLINE dreg min(dreg a, dreg b) {
+        dreg r;
+        for (int i = 0; i < 4; i += 2) {
+            const float64x2_t x = vld1q_f64(a.v + i), y = vld1q_f64(b.v + i);
+            vst1q_f64(r.v + i, vbslq_f64(vorrq_u64(vcltq_f64(x, y), nan_lanes(y)), x, y));
+        }
+        return r;
+    }
+    static SHADER_MATH_INLINE dreg max(dreg a, dreg b) {
+        dreg r;
+        for (int i = 0; i < 4; i += 2) {
+            const float64x2_t x = vld1q_f64(a.v + i), y = vld1q_f64(b.v + i);
+            vst1q_f64(r.v + i, vbslq_f64(vorrq_u64(vcgtq_f64(x, y), nan_lanes(y)), x, y));
+        }
+        return r;
+    }
+    // the lanes that are NaN
+    static SHADER_MATH_INLINE uint64x2_t nan_lanes(float64x2_t v) {
+        return vreinterpretq_u64_u32(vmvnq_u32(vreinterpretq_u32_u64(vceqq_f64(v, v))));
+    }
+#elif defined(SHADER_MATH_ISA_SSE2)
+    static SHADER_MATH_INLINE dreg min(dreg a, dreg b) {
+        dreg r;
+        for (int i = 0; i < 4; i += 2) {
+            const __m128d x = _mm_loadu_pd(a.v + i), y = _mm_loadu_pd(b.v + i);
+            const __m128d m = _mm_or_pd(_mm_cmplt_pd(x, y), _mm_cmpunord_pd(y, y));
+            _mm_storeu_pd(r.v + i, _mm_or_pd(_mm_and_pd(m, x), _mm_andnot_pd(m, y)));
+        }
+        return r;
+    }
+    static SHADER_MATH_INLINE dreg max(dreg a, dreg b) {
+        dreg r;
+        for (int i = 0; i < 4; i += 2) {
+            const __m128d x = _mm_loadu_pd(a.v + i), y = _mm_loadu_pd(b.v + i);
+            const __m128d m = _mm_or_pd(_mm_cmpgt_pd(x, y), _mm_cmpunord_pd(y, y));
+            _mm_storeu_pd(r.v + i, _mm_or_pd(_mm_and_pd(m, x), _mm_andnot_pd(m, y)));
+        }
+        return r;
+    }
+#else
     static SHADER_MATH_INLINE dreg min(dreg a, dreg b) {
         return {{min1(a.v[0], b.v[0]), min1(a.v[1], b.v[1]), min1(a.v[2], b.v[2]),
                  min1(a.v[3], b.v[3])}};
@@ -90,6 +138,7 @@ struct dops {
         return {{max1(a.v[0], b.v[0]), max1(a.v[1], b.v[1]), max1(a.v[2], b.v[2]),
                  max1(a.v[3], b.v[3])}};
     }
+#endif
 
     // m ? a : b, per lane
     static SHADER_MATH_INLINE dreg sel(mreg m, dreg a, dreg b) {

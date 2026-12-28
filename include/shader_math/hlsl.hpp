@@ -727,28 +727,28 @@ SHADER_MATH_INLINE decltype(auto) hconv(const A& a) {
     }
 }
 
-// A row as the glsl vector the shared functions run on (of two lanes for one
+// A row as the vector the shared functions run on (of two lanes for one
 // component), and a result of theirs as an hlsl value
 template <class E>
-SHADER_MATH_INLINE gvec<2, E> hlanes(const E& s) {
-    return gvec<2, E>(s);
+SHADER_MATH_INLINE lvec<2, E> hlanes(const E& s) {
+    return lvec<2, E>(s);
 }
 template <int N, class E>
 SHADER_MATH_INLINE auto hlanes(const hvec<N, E>& v) {
     if constexpr (N == 1)
-        return gvec<2, E>(v.comp_[0]);
+        return lvec<2, E>(v.comp_[0]);
     else
-        return gvec<N, E>(v.q_);
+        return lvec<N, E>(v.q_);
 }
 template <int C, int N, class E>
-SHADER_MATH_INLINE hvec<C, E> hresult(const gvec<N, E>& v) {
+SHADER_MATH_INLINE hvec<C, E> hresult(const lvec<N, E>& v) {
     if constexpr (C == 1)
         return hvec<1, E>(v[0]);
     else
         return hvec<C, E>(v.q_);
 }
 template <int C, int N>
-SHADER_MATH_INLINE hvec_of_t<C, bool> hresult(const bvec<N, glsl::lang_tag>& v) {
+SHADER_MATH_INLINE hvec_of_t<C, bool> hresult(const bvec<N, lane_tag>& v) {
     if constexpr (C == 1)
         return hvec<1, bool>(v[0]);
     else
@@ -759,7 +759,7 @@ struct hresult_elem {
     using type = bool;
 };
 template <int N, class E>
-struct hresult_elem<gvec<N, E>> {
+struct hresult_elem<lvec<N, E>> {
     using type = E;
 };
 // f on every row of the arguments, converted to shape S of element E
@@ -782,14 +782,14 @@ SHADER_MATH_INLINE auto hmap(F f, const As&... as) {
 }
 // a bool value as a mask register, for the selection of rows
 template <int N>
-SHADER_MATH_INLINE bvec<N, glsl::lang_tag> hmask(const bvec<N, hlsl::lang_tag>& b) {
-    return bvec<N, glsl::lang_tag>(b.m_);
+SHADER_MATH_INLINE bvec<N, lane_tag> hmask(const bvec<N, hlsl::lang_tag>& b) {
+    return bvec<N, lane_tag>(b.m_);
 }
-SHADER_MATH_INLINE bvec<2, glsl::lang_tag> hmask(const hvec<1, bool>& b) {
-    return bvec<2, glsl::lang_tag>(b.comp_[0]);
+SHADER_MATH_INLINE bvec<2, lane_tag> hmask(const hvec<1, bool>& b) {
+    return bvec<2, lane_tag>(b.comp_[0]);
 }
-SHADER_MATH_INLINE bvec<2, glsl::lang_tag> hmask(bool b) {
-    return bvec<2, glsl::lang_tag>(b);
+SHADER_MATH_INLINE bvec<2, lane_tag> hmask(bool b) {
+    return bvec<2, lane_tag>(b);
 }
 
 // ---- calls
@@ -918,7 +918,7 @@ namespace hlsl {
             [](const auto& x, const auto& y) { return expr; }, a, b);                    \
     }
 #define SM_HLSL_CMP(fn) \
-    (detail::bvec<std::remove_cvref_t<decltype(x)>::size_v, glsl::lang_tag>(detail::vops<E>::fn(x.q_, y.q_)))
+    (detail::bvec<std::remove_cvref_t<decltype(x)>::size_v, detail::lane_tag>(detail::vops<E>::fn(x.q_, y.q_)))
 #define SM_HLSL_COMMON hop_elem_t<A, B>
 SM_HLSL_BINOP(+, HlslArith, SM_HLSL_COMMON, x + y)
 SM_HLSL_BINOP(-, HlslArith, SM_HLSL_COMMON, x - y)
@@ -978,7 +978,7 @@ SHADER_MATH_INLINE auto operator!(const A& a) {
     using E = detail::hop_elem_t<A>;
     return detail::hmap<E, detail::hshape_v<A>>(
         [](const auto& x) {
-            return detail::bvec<std::remove_cvref_t<decltype(x)>::size_v, glsl::lang_tag>(
+            return detail::bvec<std::remove_cvref_t<decltype(x)>::size_v, detail::lane_tag>(
                 detail::vops<E>::cmp_eq(x.q_, detail::vops<E>::zero()));
         },
         a);
@@ -1125,10 +1125,10 @@ SHADER_MATH_INLINE auto hmad(const V& a, const V& b, const V& c) {
 }
 // -1, 0 or 1 as an int; 0 for NaN
 template <int N, class T>
-SHADER_MATH_INLINE auto hsign(const gvec<N, T>& v) {
-    using B = bvec<N, glsl::lang_tag>;
-    return gvec<N, int>(B(vops<T>::cmp_gt(v.q_, vops<T>::zero()))) -
-           gvec<N, int>(B(vops<T>::cmp_lt(v.q_, vops<T>::zero())));
+SHADER_MATH_INLINE auto hsign(const lvec<N, T>& v) {
+    using B = bvec<N, lane_tag>;
+    return lvec<N, int>(B(vops<T>::cmp_gt(v.q_, vops<T>::zero()))) -
+           lvec<N, int>(B(vops<T>::cmp_lt(v.q_, vops<T>::zero())));
 }
 }  // namespace detail
 namespace hlsl {
@@ -1539,6 +1539,11 @@ template <class E, class R, class F, class A>
 SHADER_MATH_INLINE auto hmap_lanes(F f, const A& a) {
     return hmap<E, hshape_v<A>>([f](const auto& x) { return map_int_lanes<R>(x, f); }, a);
 }
+// f on each register, as f(lvec)
+template <class E, class F, class A>
+SHADER_MATH_INLINE auto hmap_row(F f, const A& a) {
+    return hmap<E, hshape_v<A>>(f, a);
+}
 // a matrix of one row as a vector, anything else as it is
 template <class A>
 SHADER_MATH_INLINE const auto& hrow(const A& a) {
@@ -1582,8 +1587,8 @@ template <class... As>
     requires detail::HlslCallOf<2, As...>
 SHADER_MATH_INLINE auto asdouble(const As&... as) {
     return detail::hmap<uint, detail::hfn_shape<As...>()>(
-        []<int N>(const detail::gvec<N, uint>& lo, const detail::gvec<N, uint>& hi) {
-            detail::gvec<N, double> d;
+        []<int N>(const detail::lvec<N, uint>& lo, const detail::lvec<N, uint>& hi) {
+            detail::lvec<N, double> d;
             for (int i = 0; i < N; ++i)
                 d[i] = detail::bitcast_lane<double>(static_cast<uint64_t>(lo[i]) |
                                                     (static_cast<uint64_t>(hi[i]) << 32));
@@ -1636,8 +1641,11 @@ SHADER_MATH_INLINE auto f32tof16(const A& a) {
     if constexpr (!detail::HlslScalar<A> && detail::hsingle_v<A>)
         return detail::half_to_bits_toward_zero(detail::hat<float>(a, 0));
     else
-        return detail::hmap_lanes<float, uint>([](float x) { return detail::half_to_bits_toward_zero(x); },
-                                               detail::hrow(a));
+        return detail::hmap_row<float>(
+            []<int N>(const detail::lvec<N, float>& x) {
+                return detail::lvec<N, uint>(detail::half_lanes::from_f32_toward_zero(x.q_));
+            },
+            detail::hrow(a));
 }
 template <class A>
     requires detail::HlslCall<A>
@@ -1645,7 +1653,11 @@ SHADER_MATH_INLINE auto f16tof32(const A& a) {
     if constexpr (!detail::HlslScalar<A> && detail::hsingle_v<A>)
         return detail::half_from_bits(detail::hat<uint>(a, 0));
     else
-        return detail::hmap_lanes<uint, float>([](uint x) { return detail::half_from_bits(x); }, detail::hrow(a));
+        return detail::hmap_row<uint>(
+            []<int N>(const detail::lvec<N, uint>& x) {
+                return detail::lvec<N, float>(detail::half_lanes::to_f32(x.q_));
+            },
+            detail::hrow(a));
 }
 
 // msad4(ref, src, accum): accum plus the sums of absolute differences between
@@ -1657,15 +1669,16 @@ template <class A, class B, class D, class U = uint>
 SHADER_MATH_INLINE detail::hvec<4, U> msad4(const A& ref0, const B& src0, const D& accum0) {
     const uint ref = detail::hat<uint>(ref0, 0);
     const detail::hvec<2, U> src = detail::hconv<uint, detail::hshape_vec(2)>(src0);
-    detail::hvec<4, U> sum = detail::hconv<uint, detail::hshape_vec(4)>(accum0);
+    detail::ireg sum = detail::hvec<4, U>(detail::hconv<uint, detail::hshape_vec(4)>(accum0)).q_;
     const uint64_t bytes = src[0] | (static_cast<uint64_t>(src[1]) << 32);
-    for (int i = 0; i < 4; ++i)
-        for (int b = 0; b < 4; ++b) {
-            const uint r = (ref >> (8 * b)) & 0xFFu;
-            const uint s = static_cast<uint>(bytes >> (8 * (i + b))) & 0xFFu;
-            if (r != 0u) sum[i] += r > s ? r - s : s - r;
-        }
-    return sum;
+    using detail::iops;
+    for (int b = 0; b < 4; ++b) {
+        const uint r = (ref >> (8 * b)) & 0xFFu;
+        if (r == 0u) continue;
+        const auto at = [&](int i) { return static_cast<int>(static_cast<uint>(bytes >> (8 * (i + b))) & 0xFFu); };
+        sum = iops::add(sum, iops::abs(iops::sub(iops::set(at(0), at(1), at(2), at(3)), iops::splat(static_cast<int>(r)))));
+    }
+    return detail::hvec<4, U>(sum);
 }
 
 // ---- packed bytes and small dot products ------------------------------------------------
@@ -1875,7 +1888,7 @@ SHADER_MATH_INLINE auto determinant(const A& a) {
         return detail::hmap<E, detail::hop_shape<A, B>()>(                                         \
             [](const auto& x, const auto& y) {                                                     \
                 const auto zero = detail::vops<E>::zero();                                         \
-                return detail::bvec<std::remove_cvref_t<decltype(x)>::size_v, glsl::lang_tag>(     \
+                return detail::bvec<std::remove_cvref_t<decltype(x)>::size_v, detail::lane_tag>(    \
                     detail::vops<float>::fn(detail::vops<E>::cmp_ne(x.q_, zero),                   \
                                             detail::vops<E>::cmp_ne(y.q_, zero)));                 \
             },                                                                                     \
