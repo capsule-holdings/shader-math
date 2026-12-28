@@ -282,6 +282,33 @@ void test_register_paths() {
             sn |= (static_cast<std::uint32_t>(int_lane::snorm(vi, 127.0f)) & 0xFFu) << (8 * i);
         }
         ok = ok && glsl::packUnorm4x8(v) == un && glsl::packSnorm4x8(v) == sn;
+        hlsl::float4 whole, ex;
+        const hlsl::float4 x(a[0], a[1], b[2], b[3]);
+        const hlsl::float4 fr = hlsl::modf(x, whole);
+        const hlsl::float4 m = hlsl::frexp(x, ex);
+        glsl::ivec4 ei;
+        const glsl::vec4 gm = glsl::frexp(v, ei);
+        glsl::vec4 gw;
+        const glsl::vec4 gf = glsl::modf(v, gw);
+        for (int i = 0; i < 4; ++i) {
+            const float vi = v[i];
+            float w = 0.0f;
+            int k = 0;
+            const float fi = std::modf(vi, &w);
+            const float mi = std::frexp(vi, &k);
+            ok = ok && same(gf[i], fi) && same(gw[i], w) && same(gm[i], mi) && ei[i] == k;
+            // HLSL: x - trunc(x), and the mantissa's bits under the exponent of 0.5
+            float hm = std::fabs(mi);
+            float he = static_cast<float>(k);
+            if (!std::isfinite(vi)) {
+                std::uint32_t bits;
+                std::memcpy(&bits, &vi, sizeof(bits));
+                bits = (bits & 0x007FFFFFu) | 0x3F000000u;
+                std::memcpy(&hm, &bits, sizeof(hm));
+                he = 129.0f;
+            }
+            ok = ok && same(fr[i], vi - std::trunc(vi)) && same(whole[i], w) && same(m[i], hm) && ex[i] == he;
+        }
         if (!ok) report("register paths", it, a, 4);
     }
     for (std::uint32_t k = 0; k < 0x10000u && ok; ++k) {
@@ -293,6 +320,58 @@ void test_register_paths() {
     CHECK(ok);
 }
 
+// 16-bit integer lanes and msad4 on registers, and the transposes of every shape
+void test_integer_paths() {
+    using namespace shader_math;
+    Rng rng{kSeed ^ 5};
+    bool ok = true;
+    for (int it = 0; it < kIters && ok; ++it) {
+        const auto r0 = static_cast<std::uint32_t>(rng.next() >> 32);
+        const auto r1 = static_cast<std::uint32_t>(rng.next() >> 32);
+        const auto r2 = static_cast<std::uint32_t>(rng.next() >> 32);
+        const auto a = static_cast<std::int16_t>(r0);
+        const auto b = static_cast<std::int16_t>(r1);
+        const glsl::i16vec4 x(a, b, a, b);
+        const glsl::i16vec4 y(b, a, a, b);
+        const glsl::i16vec4 sum = x + y;
+        const glsl::i16vec4 prod = x * y;
+        const glsl::u16vec4 shifted = glsl::u16vec4(x) >> glsl::u16vec4(y);
+        ok = sum[0] == static_cast<std::int16_t>(a + b) && sum[2] == static_cast<std::int16_t>(a + a) &&
+             prod[1] == static_cast<std::int16_t>(static_cast<std::uint32_t>(a) * static_cast<std::uint32_t>(b)) &&
+             shifted[0] == static_cast<std::uint16_t>(static_cast<std::uint16_t>(a) >> (static_cast<std::uint32_t>(b) & 15u));
+        const std::uint32_t ref = (it & 1) != 0 ? r0 & 0xFF00FFFFu : r0;
+        const hlsl::uint4 sad = hlsl::msad4(ref, hlsl::uint2(r1, r2), hlsl::uint4(1u, 2u, 3u, r0));
+        const std::uint64_t bytes = r1 | (static_cast<std::uint64_t>(r2) << 32);
+        for (int i = 0; i < 4; ++i) {
+            std::uint32_t want = i == 3 ? r0 : static_cast<std::uint32_t>(i + 1);
+            for (int k = 0; k < 4; ++k) {
+                const std::uint32_t p = (ref >> (8 * k)) & 0xFFu;
+                const std::uint32_t q = static_cast<std::uint32_t>(bytes >> (8 * (i + k))) & 0xFFu;
+                if (p != 0u) want += p > q ? p - q : q - p;
+            }
+            ok = ok && sad[i] == want;
+        }
+    }
+    CHECK(ok);
+    const auto transposed = []<class T, int R, int C>(hlsl::matrix<T, R, C> m) {
+        for (int r = 0; r < R; ++r)
+            for (int c = 0; c < C; ++c) m[r][c] = static_cast<T>(r * 10 + c);
+        const hlsl::matrix<T, C, R> t = hlsl::transpose(m);
+        bool good = true;
+        for (int r = 0; r < R; ++r)
+            for (int c = 0; c < C; ++c) good = good && t[c][r] == static_cast<T>(r * 10 + c);
+        return good;
+    };
+    const auto shapes = [&]<class T>(T) {
+        return transposed(hlsl::matrix<T, 2, 2>()) && transposed(hlsl::matrix<T, 2, 3>()) &&
+               transposed(hlsl::matrix<T, 2, 4>()) && transposed(hlsl::matrix<T, 3, 2>()) &&
+               transposed(hlsl::matrix<T, 3, 3>()) && transposed(hlsl::matrix<T, 3, 4>()) &&
+               transposed(hlsl::matrix<T, 4, 2>()) && transposed(hlsl::matrix<T, 4, 3>()) &&
+               transposed(hlsl::matrix<T, 4, 4>());
+    };
+    CHECK(shapes(1.0f) && shapes(1.0) && shapes(1) && shapes(1u));
+}
+
 }  // namespace
 
 void test_random() {
@@ -300,4 +379,5 @@ void test_random() {
     test_dot_and_products();
     test_inverse();
     test_register_paths();
+    test_integer_paths();
 }

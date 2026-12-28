@@ -1669,15 +1669,16 @@ template <class A, class B, class D, class U = uint>
 SHADER_MATH_INLINE detail::hvec<4, U> msad4(const A& ref0, const B& src0, const D& accum0) {
     const uint ref = detail::hat<uint>(ref0, 0);
     const detail::hvec<2, U> src = detail::hconv<uint, detail::hshape_vec(2)>(src0);
-    detail::hvec<4, U> sum = detail::hconv<uint, detail::hshape_vec(4)>(accum0);
+    detail::ireg sum = detail::hvec<4, U>(detail::hconv<uint, detail::hshape_vec(4)>(accum0)).q_;
     const uint64_t bytes = src[0] | (static_cast<uint64_t>(src[1]) << 32);
-    for (int i = 0; i < 4; ++i)
-        for (int b = 0; b < 4; ++b) {
-            const uint r = (ref >> (8 * b)) & 0xFFu;
-            const uint s = static_cast<uint>(bytes >> (8 * (i + b))) & 0xFFu;
-            if (r != 0u) sum[i] += r > s ? r - s : s - r;
-        }
-    return sum;
+    using detail::iops;
+    for (int b = 0; b < 4; ++b) {
+        const uint r = (ref >> (8 * b)) & 0xFFu;
+        if (r == 0u) continue;
+        const auto at = [&](int i) { return static_cast<int>(static_cast<uint>(bytes >> (8 * (i + b))) & 0xFFu); };
+        sum = iops::add(sum, iops::abs(iops::sub(iops::set(at(0), at(1), at(2), at(3)), iops::splat(static_cast<int>(r)))));
+    }
+    return detail::hvec<4, U>(sum);
 }
 
 // ---- packed bytes and small dot products ------------------------------------------------

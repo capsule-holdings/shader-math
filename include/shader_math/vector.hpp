@@ -253,6 +253,28 @@ SHADER_MATH_INLINE T elem_cast(const U& u) {
     }
 }
 
+// Four lanes of float, half or an integer type through float. A half or a
+// 16-bit integer converts to float exactly; an integer beyond float's 24 bits
+// is beyond half's range too, so rounding twice gives the same half.
+template <class T>
+SHADER_MATH_INLINE freg to_f32_regs(const vreg<T>& r) {
+    if constexpr (std::is_same_v<T, float>)
+        return r;
+    else if constexpr (is_int_elem_v<T>)
+        return vops<T>::to_f32(r);
+    else
+        return vops<T>::widen(r);
+}
+template <class T>
+SHADER_MATH_INLINE vreg<T> from_f32_regs(freg f) {
+    if constexpr (std::is_same_v<T, float>)
+        return f;
+    else if constexpr (is_int_elem_v<T>)
+        return vops<T>::from_f32(f);
+    else
+        return vops<T>::narrow(f);
+}
+
 // Vector-like operands (vectors and swizzles of two or more components) are
 // described by vec_traits; its specializations follow the types below.
 template <class V>
@@ -1212,10 +1234,9 @@ private:
     static SHADER_MATH_INLINE reg_t convert(const fvec<N, U, Lg2>& o) {
         if constexpr (std::is_same_v<U, T> || (is_int32_elem_v<U> && is_int32_elem_v<T>)) {
             return o.q_;  // same type, or 32-bit int <-> uint: the same register
-        } else if constexpr (std::is_same_v<U, float> && is_int_elem_v<T>) {
-            return ops_t::from_f32(o.q_);
-        } else if constexpr (is_int_elem_v<U> && std::is_same_v<T, float>) {
-            return vops<U>::to_f32(o.q_);
+        } else if constexpr (((std::is_same_v<U, float> || is_half_elem_v<U>) && !std::is_same_v<T, double>) ||
+                             (is_int_elem_v<U> && (std::is_same_v<T, float> || is_half_elem_v<T>))) {
+            return from_f32_regs<T>(to_f32_regs<U>(o.q_));
         } else {
             return ops_t::set(elem_cast<T>(o[0]), elem_cast<T>(o[1]),
                               N > 2 ? elem_cast<T>(o[2]) : T(0.0f),
@@ -2178,23 +2199,20 @@ SHADER_MATH_INLINE auto rsqrt_impl(const A& a) {
 // half computes in f32 and narrows.
 template <int N, class T, class Lg, class F>
 SHADER_MATH_INLINE fvec<N, T, Lg> map_lanes(const fvec<N, T, Lg>& v, F&& f) {
-    T in[4];
-    vops<T>::store4(v.q_, in);
-    T out[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
-    for (int i = 0; i < N; ++i) out[i] = static_cast<T>(f(static_cast<float>(in[i])));
-    return fvec<N, T, Lg>(vops<T>::load4(out));
+    float t[4];
+    ops::store4(to_f32_regs<T>(v.q_), t);
+    for (int i = 0; i < 4; ++i) t[i] = i < N ? f(t[i]) : 0.0f;
+    return fvec<N, T, Lg>(from_f32_regs<T>(ops::load4(t)));
 }
 template <int N, class T, class Lg, class F>
 SHADER_MATH_INLINE fvec<N, T, Lg> map_lanes2(const fvec<N, T, Lg>& a, const fvec<N, T, Lg>& b,
                                              F&& f) {
-    T ta[4];
-    T tb[4];
-    vops<T>::store4(a.q_, ta);
-    vops<T>::store4(b.q_, tb);
-    T out[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
-    for (int i = 0; i < N; ++i)
-        out[i] = static_cast<T>(f(static_cast<float>(ta[i]), static_cast<float>(tb[i])));
-    return fvec<N, T, Lg>(vops<T>::load4(out));
+    float ta[4];
+    float tb[4];
+    ops::store4(to_f32_regs<T>(a.q_), ta);
+    ops::store4(to_f32_regs<T>(b.q_), tb);
+    for (int i = 0; i < 4; ++i) ta[i] = i < N ? f(ta[i], tb[i]) : 0.0f;
+    return fvec<N, T, Lg>(from_f32_regs<T>(ops::load4(ta)));
 }
 
 #define SM_VEC_LIBM_FN(name, call)                                   \
@@ -2288,6 +2306,23 @@ SHADER_MATH_INLINE auto ldexp_impl(const A& a, const B& b) {
     return map_lanes2(av, bv, [](float x, float e) { return x * std::exp2(e); });
 }
 
+// std::frexp on lanes that are normal numbers or zeros (false otherwise)
+SHADER_MATH_INLINE bool frexp_regs(freg x, int n, freg& m, ireg& e) {
+    const ireg u = iops::bits_from_f32(x);
+    const ireg a = iops::band(u, iops::splat(INT32_MAX));
+    const mreg zero = iops::cmp_eq(a, iops::zero());
+    const mreg normal = ops::m_and(iops::cmp_ge(a, iops::splat(0x00800000)), iops::cmp_lt(a, iops::splat(0x7F800000)));
+    if (!ops::all_n(iops::cmp_ne(iops::bor(iops::from_mask(zero), iops::from_mask(normal)), iops::zero()), n))
+        return false;
+    // the exponent bits, read as a float: 2^23 times the biased exponent
+    const ireg biased = iops::from_f32(ops::mul(iops::to_f32(iops::band(a, iops::splat(0x7F800000))),
+                                                ops::splat(1.0f / 8388608.0f)));
+    e = iops::sel(zero, iops::zero(), iops::sub(biased, iops::splat(126)));
+    m = iops::bits_to_f32(iops::sel(
+        zero, u, iops::bor(iops::band(u, iops::splat(static_cast<int>(0x807FFFFFu))), iops::splat(0x3F000000))));
+    return true;
+}
+
 // The mantissa's bits under the exponent of 0.5, which is how DXC lowers frexp
 // to DXIL: no sign, and 0.5 for an infinity
 SHADER_MATH_INLINE float frexp_lane(float x, float& e) {
@@ -2309,6 +2344,12 @@ SHADER_MATH_INLINE float frexp_lane(float x, float& e) {
 template <class A, int N, class T, class Lg>
     requires(NonDoubleFloatVec<A> && std::is_same_v<vec_t<A>, fvec<N, T, Lg>>)
 SHADER_MATH_INLINE fvec<N, T, Lg> frexp_impl(const A& a, fvec<N, T, Lg>& e) {
+    freg mr = ops::zero();
+    ireg er = iops::zero();
+    if (frexp_regs(to_f32_regs<T>(to_vec(a).q_), N, mr, er)) {
+        e = fvec<N, T, Lg>(from_f32_regs<T>(iops::to_f32(er)));
+        return fvec<N, T, Lg>(from_f32_regs<T>(ops::abs(mr)));
+    }
     T in[4];
     vops<T>::store4(to_vec(a).q_, in);
     T m[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
@@ -2338,11 +2379,23 @@ SHADER_MATH_INLINE auto atan2_impl(const A& y, const B& x) {
     return atan2_impl(M(to_vec(y)), M(to_vec(x)));
 }
 
-#if defined(SHADER_MATH_ISA_NEON) || (defined(SHADER_MATH_ISA_SSE2) && defined(SHADER_MATH_HAS_FMA))
-#  define SM_FMOD_FUSED 1
+#if defined(SHADER_MATH_ISA_NEON) || defined(SHADER_MATH_ISA_SSE2)
+#  define SM_FMOD_REGS 1
+// a - q * b rounded once, for an integer |q| < 2^23
+SHADER_MATH_INLINE freg fmod_step(freg q, freg b, freg a) {
+#  if defined(SHADER_MATH_ISA_SSE2) && !defined(SHADER_MATH_HAS_FMA)
+    // the product of 24-bit significands is exact in double
+    const auto half = [](__m128 q2, __m128 b2, __m128 a2) {
+        return _mm_cvtpd_ps(_mm_sub_pd(_mm_cvtps_pd(a2), _mm_mul_pd(_mm_cvtps_pd(q2), _mm_cvtps_pd(b2))));
+    };
+    return _mm_movelh_ps(half(q, b, a), half(_mm_movehl_ps(q, q), _mm_movehl_ps(b, b), _mm_movehl_ps(a, a)));
+#  else
+    return ops::fnmadd(q, b, a);
+#  endif
+}
 // std::fmod on the lanes of a register, exact while |a / b| < 2^23 and b is
 // finite (false otherwise). a - q * b is representable for q = trunc(a / b), so
-// the fused step does not round; the division may round up to the next integer,
+// fmod_step is exact; the division may round up to the next integer,
 // which leaves the wrong sign and is undone by one b.
 SHADER_MATH_INLINE bool fmod_regs(freg a, freg b, int n, freg& r) {
     const freg zero = ops::zero();
@@ -2352,7 +2405,7 @@ SHADER_MATH_INLINE bool fmod_regs(freg a, freg b, int n, freg& r) {
                                ops::cmp_le(ab, ops::splat(std::numeric_limits<float>::max()))),
                     n))
         return false;
-    const freg m = ops::fnmadd(ops::rnd_trunc(d), b, a);
+    const freg m = fmod_step(ops::rnd_trunc(d), b, a);
     const mreg neg = ops::cmp_lt(a, zero);
     // on |a|, so that one comparison finds the lanes to correct
     const freg p = ops::sel(neg, ops::neg(m), m);
@@ -2368,12 +2421,12 @@ template <class A, class B>
 SHADER_MATH_INLINE auto fmod_impl(const A& a, const B& b) {
     const vec_t<A> av = to_vec(a);
     const vec_t<A> bv = to_vec(b);
-#if defined(SM_FMOD_FUSED)
-    if constexpr (std::is_same_v<vec_elem_t<A>, float>) {
-        freg r;
-        if (fmod_regs(av.q_, bv.q_, vec_size_v<A>, r)) return vec_t<A>(r);
-    }
-#  undef SM_FMOD_FUSED
+#if defined(SM_FMOD_REGS)
+    using T = vec_elem_t<A>;
+    freg r = ops::zero();
+    if (fmod_regs(to_f32_regs<T>(av.q_), to_f32_regs<T>(bv.q_), vec_size_v<A>, r))
+        return vec_t<A>(from_f32_regs<T>(r));
+#  undef SM_FMOD_REGS
 #endif
     return map_lanes2(av, bv, [](float x, float y) { return std::fmod(x, y); });
 }
@@ -2442,23 +2495,25 @@ SHADER_MATH_INLINE auto degrees(const A& a) {
 template <class A, int N, class T, class Lg>
     requires(GlslDoubleOrFloatVec<A> && std::is_same_v<vec_t<A>, fvec<N, T, Lg>>)
 SHADER_MATH_INLINE fvec<N, T, Lg> modf(const A& a, fvec<N, T, Lg>& ip) {
-    T in[4];
-    vops<T>::store4(to_vec(a).q_, in);
-    T fr[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
-    T ir[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
-    for (int i = 0; i < N; ++i) {
-        if constexpr (std::is_same_v<T, double>) {
-            double whole = 0.0;
-            fr[i] = std::modf(in[i], &whole);
-            ir[i] = whole;
-        } else {
-            float whole = 0.0f;
-            fr[i] = static_cast<T>(std::modf(static_cast<float>(in[i]), &whole));
-            ir[i] = static_cast<T>(whole);
-        }
+    if constexpr (!std::is_same_v<T, double>) {
+        const freg x = to_f32_regs<T>(to_vec(a).q_);
+        const freg whole = ops::rnd_trunc(x);
+        // x - x is NaN for an infinity; the fraction is then 0
+        const mreg inf = ops::cmp_eq(ops::abs(x), ops::splat(std::numeric_limits<float>::infinity()));
+        const freg fr = ops::sel(inf, ops::zero(), ops::sub(x, whole));
+        const ireg sign = iops::band(iops::bits_from_f32(x), iops::splat(INT32_MIN));
+        ip = fvec<N, T, Lg>(from_f32_regs<T>(whole));
+        return fvec<N, T, Lg>(from_f32_regs<T>(iops::bits_to_f32(
+            iops::bor(sign, iops::band(iops::bits_from_f32(fr), iops::splat(INT32_MAX))))));
+    } else {
+        double in[4];
+        dops::store4(to_vec(a).q_, in);
+        double fr[4] = {0.0, 0.0, 0.0, 0.0};
+        double ir[4] = {0.0, 0.0, 0.0, 0.0};
+        for (int i = 0; i < N; ++i) fr[i] = std::modf(in[i], &ir[i]);
+        ip = fvec<N, T, Lg>(dops::load4(ir));
+        return fvec<N, T, Lg>(dops::load4(fr));
     }
-    ip = fvec<N, T, Lg>(vops<T>::load4(ir));
-    return fvec<N, T, Lg>(vops<T>::load4(fr));
 }
 
 // hlsl::sincos(x, out s, out c)

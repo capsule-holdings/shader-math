@@ -460,6 +460,14 @@ template <class A, int N>
 SHADER_MATH_INLINE auto frexp(const A& a, detail::gvec<N, int>& e) {
     using T = detail::vec_elem_t<A>;
     const detail::vec_t<A> v = detail::to_vec(a);
+    if constexpr (!std::is_same_v<T, double>) {
+        detail::freg mr = detail::ops::zero();
+        detail::ireg er = detail::iops::zero();
+        if (detail::core::frexp_regs(detail::to_f32_regs<T>(v.q_), N, mr, er)) {
+            e = detail::gvec<N, int>(er);
+            return detail::vec_t<A>(detail::from_f32_regs<T>(mr));
+        }
+    }
     T m[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
     int ex[4] = {0, 0, 0, 0};
     for (int i = 0; i < N; ++i) {

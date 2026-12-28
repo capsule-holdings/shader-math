@@ -34,6 +34,37 @@ struct narrow_ops {
     using WO = int_ops<is_signed>;
     using reg = nreg<T>;
 
+#if defined(SHADER_MATH_ISA_NEON)
+    static SHADER_MATH_INLINE ireg widen(reg r) {
+        if constexpr (is_signed)
+            return vmovl_s16(vld1_s16(r.v));
+        else
+            return vreinterpretq_s32_u32(vmovl_u16(vld1_u16(r.v)));
+    }
+    static SHADER_MATH_INLINE reg narrow(ireg w) {
+        reg r;
+        if constexpr (is_signed)
+            vst1_s16(r.v, vmovn_s32(w));
+        else
+            vst1_u16(r.v, vmovn_u32(vreinterpretq_u32_s32(w)));
+        return r;
+    }
+#elif defined(SHADER_MATH_ISA_SSE2)
+    static SHADER_MATH_INLINE ireg widen(reg r) {
+        const __m128i v = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(r.v));
+        if constexpr (is_signed)
+            return _mm_srai_epi32(_mm_unpacklo_epi16(v, v), 16);
+        else
+            return _mm_unpacklo_epi16(v, _mm_setzero_si128());
+    }
+    static SHADER_MATH_INLINE reg narrow(ireg w) {
+        // sign-extended from 16 bits, so that the signed pack does not saturate
+        const __m128i s = _mm_srai_epi32(_mm_slli_epi32(w, 16), 16);
+        reg r;
+        _mm_storel_epi64(reinterpret_cast<__m128i*>(r.v), _mm_packs_epi32(s, s));
+        return r;
+    }
+#else
     static SHADER_MATH_INLINE ireg widen(reg r) {
         return WO::set(static_cast<W>(r.v[0]), static_cast<W>(r.v[1]), static_cast<W>(r.v[2]),
                        static_cast<W>(r.v[3]));
@@ -45,6 +76,7 @@ struct narrow_ops {
         return {{static_cast<T>(t[0]), static_cast<T>(t[1]), static_cast<T>(t[2]),
                  static_cast<T>(t[3])}};
     }
+#endif
 
     static SHADER_MATH_INLINE reg zero() { return {{T(0), T(0), T(0), T(0)}}; }
     static SHADER_MATH_INLINE reg splat(T s) { return {{s, s, s, s}}; }

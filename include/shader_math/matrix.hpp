@@ -655,19 +655,42 @@ SHADER_MATH_INLINE void inv_regs(const fvec<N, T, Lg>* in, fvec<N, T, Lg>* out) 
 // out[j][i] = in[i][j]  (in: NI regs x LI lanes, out: LI regs x NI lanes)
 template <int NI, int LI, class T, class LgI, class LgO>
 SHADER_MATH_INLINE void transpose_regs(const fvec<LI, T, LgI>* in, fvec<NI, T, LgO>* out) {
-    if constexpr (NI == 4 && LI == 4 && std::is_same_v<T, float>) {
-        const freg a = ops::even(in[0].q_, in[1].q_);
-        const freg b = ops::odd(in[0].q_, in[1].q_);
-        const freg c = ops::even(in[2].q_, in[3].q_);
-        const freg d = ops::odd(in[2].q_, in[3].q_);
-        out[0] = fvec<4, T, LgO>(ops::even(a, c));
-        out[1] = fvec<4, T, LgO>(ops::even(b, d));
-        out[2] = fvec<4, T, LgO>(ops::odd(a, c));
-        out[3] = fvec<4, T, LgO>(ops::odd(b, d));
-        return;
+    if constexpr (NI >= 2 && LI >= 2 && (std::is_same_v<T, float> || is_int32_elem_v<T>)) {
+        const auto row = [in](int i) {
+            if constexpr (std::is_same_v<T, float>)
+                return i < NI ? in[i].q_ : ops::zero();
+            else
+                return i < NI ? iops::bits_to_f32(in[i].q_) : ops::zero();
+        };
+        const auto put = [out](int j, freg r) {
+            if constexpr (std::is_same_v<T, float>)
+                out[j] = fvec<NI, T, LgO>(r);
+            else
+                out[j] = fvec<NI, T, LgO>(iops::bits_from_f32(r));
+        };
+        const freg a = ops::even(row(0), row(1));
+        const freg b = ops::odd(row(0), row(1));
+        const freg c = ops::even(row(2), row(3));
+        const freg d = ops::odd(row(2), row(3));
+        put(0, ops::even(a, c));
+        put(1, ops::even(b, d));
+        if constexpr (LI > 2) put(2, ops::odd(a, c));
+        if constexpr (LI > 3) put(3, ops::odd(b, d));
+#if defined(SHADER_MATH_ISA_NEON)
+    } else if constexpr (NI >= 2 && LI >= 2) {
+        // whole registers in and out (slower than lanes on x86)
+        T t[4][4] = {};
+        for (int i = 0; i < NI; ++i) {
+            T r[4];
+            vops<T>::store4(in[i].q_, r);
+            for (int j = 0; j < LI; ++j) t[j][i] = r[j];
+        }
+        for (int j = 0; j < LI; ++j) out[j] = fvec<NI, T, LgO>(vops<T>::load4(t[j]));
+#endif
+    } else {
+        for (int i = 0; i < NI; ++i)
+            for (int j = 0; j < LI; ++j) out[j][i] = in[i][j];
     }
-    for (int i = 0; i < NI; ++i)
-        for (int j = 0; j < LI; ++j) out[j][i] = in[i][j];
 }
 
 }  // namespace detail
@@ -803,7 +826,7 @@ struct matrix
         requires(!std::is_same_v<U, bool> && R2 >= R && C2 >= C && !(R2 == R && C2 == C))
     SHADER_MATH_INLINE matrix(const matrix<U, R2, C2>& o) SM_HMAT_INIT {
         for (int r = 0; r < R; ++r) {
-            if constexpr (C >= 2 && std::is_same_v<U, T>)
+            if constexpr (C >= 2)
                 row_[r] = detail::hvec<C, T>(o.row_[r]);
             else
                 for (int c = 0; c < C; ++c) row_[r][c] = detail::elem_cast<T>(o.row_[r][c]);
