@@ -3,7 +3,7 @@
 #pragma once
 
 #include <boost/config.hpp>
-#include <boost/predef.h>
+#include <boost/predef/hardware/simd.h>  // all of <boost/predef.h> would take longer
 
 #define SHADER_MATH_INLINE BOOST_FORCEINLINE
 

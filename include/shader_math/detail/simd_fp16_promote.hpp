@@ -11,7 +11,7 @@
 #endif
 
 #if defined(SHADER_MATH_HAS_F16C)
-#  include <immintrin.h>
+#  include "x86_vex.hpp"
 #endif
 
 namespace shader_math {
@@ -26,12 +26,12 @@ struct hops {
     // One instruction each way. vcvtps2ph with an explicit round-to-nearest-
     // even immediate gives the same bits as static_cast<half_t>(float).
     static SHADER_MATH_INLINE freg widen(hreg v) {
-        return _mm_cvtph_ps(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(v.h)));
+        return vex::half_to_float(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(v.h)));
     }
     static SHADER_MATH_INLINE hreg narrow(freg f) {
         hreg r;
         _mm_storel_epi64(reinterpret_cast<__m128i*>(r.h),
-                         _mm_cvtps_ph(f, _MM_FROUND_TO_NEAREST_INT));
+                         vex::float_to_half<_MM_FROUND_TO_NEAREST_INT>(f));
         return r;
     }
 #elif defined(SHADER_MATH_ISA_NEON) && defined(_MSC_VER) && !defined(__clang__)

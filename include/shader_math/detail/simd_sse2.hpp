@@ -7,7 +7,7 @@
 #endif
 
 #if defined(SHADER_MATH_HAS_FMA)
-#  include <immintrin.h>  // SSE2 + FMA3 (VEX)
+#  include "x86_vex.hpp"  // SSE2 + FMA3 (VEX)
 #elif defined(SHADER_MATH_HAS_SSE41)
 #  include <smmintrin.h>  // SSE2 + SSE4.1
 #else
@@ -72,7 +72,7 @@ struct ops {
     // a*b + c: single rounding with FMA3, two roundings on plain SSE2
     static SHADER_MATH_INLINE freg fmadd(freg a, freg b, freg c) {
 #if defined(SHADER_MATH_HAS_FMA)
-        return _mm_fmadd_ps(a, b, c);
+        return vex::fmadd(a, b, c);
 #else
         return _mm_add_ps(_mm_mul_ps(a, b), c);
 #endif
@@ -80,7 +80,7 @@ struct ops {
     // c - a*b, rounded like fmadd
     static SHADER_MATH_INLINE freg fnmadd(freg a, freg b, freg c) {
 #if defined(SHADER_MATH_HAS_FMA)
-        return _mm_fnmadd_ps(a, b, c);
+        return vex::fnmadd(a, b, c);
 #else
         return _mm_sub_ps(c, _mm_mul_ps(a, b));
 #endif

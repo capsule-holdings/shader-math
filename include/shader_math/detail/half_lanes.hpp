@@ -9,7 +9,7 @@
 #endif
 
 #if defined(SHADER_MATH_HAS_F16C)
-#  include <immintrin.h>
+#  include "x86_vex.hpp"
 #endif
 
 namespace shader_math {
@@ -35,10 +35,10 @@ struct half_lanes {
     // (a CPU with F16C has SSE4.1)
     static SHADER_MATH_INLINE freg to_f32(ireg h) {
         const __m128i low = _mm_and_si128(h, _mm_set1_epi32(0xFFFF));
-        return _mm_cvtph_ps(_mm_packus_epi32(low, low));
+        return vex::half_to_float(_mm_packus_epi32(low, low));
     }
     static SHADER_MATH_INLINE ireg from_f32(freg f) {
-        return _mm_cvtepu16_epi32(_mm_cvtps_ph(f, _MM_FROUND_TO_NEAREST_INT));
+        return _mm_cvtepu16_epi32(vex::float_to_half<_MM_FROUND_TO_NEAREST_INT>(f));
     }
 #else
     static SHADER_MATH_INLINE freg to_f32(ireg h) {
@@ -60,7 +60,7 @@ struct half_lanes {
     // f32tof16 as D3D12 computes it (half_to_bits_toward_zero)
     static SHADER_MATH_INLINE ireg from_f32_toward_zero(freg f) {
 #if defined(SHADER_MATH_HAS_F16C) && !defined(SHADER_MATH_ISA_NEON)
-        const ireg h = _mm_cvtepu16_epi32(_mm_cvtps_ph(f, _MM_FROUND_TO_ZERO));
+        const ireg h = _mm_cvtepu16_epi32(vex::float_to_half<_MM_FROUND_TO_ZERO>(f));
 #else
         const ireg n = from_f32(f);
         // the mask of the lanes that were rounded up is -1
