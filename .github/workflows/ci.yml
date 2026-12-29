@@ -92,7 +92,7 @@ jobs:
             runner: blacksmith-2vcpu-ubuntu-2404
             cxx: g++
             bench: true
-            cmake_extra: -DCMAKE_CXX_FLAGS=-march=x86-64-v3 -DSHADER_MATH_STORED_VALUES=ON -DSHADER_MATH_STORED_VALUES_OPT=-O3 -DSHADER_MATH_STORED_VALUES_CONSTANT=2
+            cmake_extra: -DCMAKE_CXX_FLAGS=-march=x86-64-v3 -DSHADER_MATH_STORED_VALUES=ON '-DSHADER_MATH_STORED_VALUES_OPT=-O3,-O3 -flto' -DSHADER_MATH_STORED_VALUES_CONSTANT=2
             interop_tests: stored_values
           - name: linux-x64-clang-v2
             runner: blacksmith-2vcpu-ubuntu-2404
@@ -134,7 +134,7 @@ jobs:
           - name: windows-x64-clang-cl
             runner: blacksmith-2vcpu-windows-2025
             cxx: clang-cl
-            cmake_extra: -G Ninja -DCMAKE_BUILD_TYPE=Release '-DCMAKE_CXX_COMPILER=C:/Program Files/LLVM/bin/clang-cl.exe' -DSHADER_MATH_STORED_VALUES=ON -DSHADER_MATH_STORED_VALUES_OPT=-O2 -DSHADER_MATH_STORED_VALUES_CONSTANT=2
+            cmake_extra: -G Ninja -DCMAKE_BUILD_TYPE=Release '-DCMAKE_CXX_COMPILER=C:/Program Files/LLVM/bin/clang-cl.exe' -DSHADER_MATH_STORED_VALUES=ON '-DSHADER_MATH_STORED_VALUES_OPT=-O2,-O2 -flto -fuse-ld=lld' -DSHADER_MATH_STORED_VALUES_CONSTANT=2
             interop_tests: stored_values
           # MSVC on AArch64: NEON through MSVC's arm64_neon.h (float32x4_t
           # is the __n128 union there). GitHub-hosted, free for public repos.
@@ -142,6 +142,12 @@ jobs:
             runner: windows-11-arm
             cxx: cl
             cmake_extra: -DSHADER_MATH_STORED_VALUES=ON '-DSHADER_MATH_STORED_VALUES_OPT=-O1,-O2'
+            interop_tests: stored_values
+          # link-time code generation, in a job of its own for the time it takes
+          - name: windows-arm64-msvc-ltcg
+            runner: windows-11-arm
+            cxx: cl
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON '-DSHADER_MATH_STORED_VALUES_OPT=-O2 /GL'
             interop_tests: stored_values
           # source-based coverage of include/ over the SIMD and scalar test
           # binaries; the report goes to the job summary (nothing is gated)
