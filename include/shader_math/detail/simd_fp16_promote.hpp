@@ -126,11 +126,15 @@ struct hops {
         const half_t z = static_cast<half_t>(0.0f);
         return {{z, z, z, z}};
     }
-    static SHADER_MATH_INLINE hreg splat(half_t s) { return {{s, s, s, s}}; }
+    static SHADER_MATH_INLINE hreg splat(half_t s) { return set(s, s, s, s); }
     static SHADER_MATH_INLINE hreg set(half_t x, half_t y, half_t z, half_t w) {
+#if defined(SHADER_MATH_ISA_NEON) && defined(_MSC_VER) && !defined(__clang__)
+        return pack_lanes16<hreg>(x.bits_, y.bits_, z.bits_, w.bits_);
+#else
         return {{x, y, z, w}};
+#endif
     }
-    static SHADER_MATH_INLINE hreg load4(const half_t* p) { return {{p[0], p[1], p[2], p[3]}}; }
+    static SHADER_MATH_INLINE hreg load4(const half_t* p) { return set(p[0], p[1], p[2], p[3]); }
     static SHADER_MATH_INLINE void store4(hreg v, half_t* p) {
         p[0] = v.h[0];
         p[1] = v.h[1];

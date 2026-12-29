@@ -1,18 +1,575 @@
+# CI on Blacksmith runners: Ubuntu x64 (SSE2, plus x86-64-v2/SSE4.1,
+# ivybridge/AVX+F16C without FMA, and x86-64-v3/FMA jobs),
+# Ubuntu ARM (NEON, plus one armv8.2-a+fp16 job for native half), Windows x64
+# (SSE2 via MSVC, plus one /arch:AVX2 job), Windows ARM64 (NEON via MSVC,
+# GitHub-hosted), plus FORCE_SCALAR builds on both Linux architectures, and
+# one Slang cross-compilation job (pinned Slang release, see docs/slang_compat.md),
+# one GLSL cross-check job (glslang -> SPIR-V -> lavapipe, see docs/glsl_interop.md),
+# one DXC cross-check job (DXC -> SPIR-V -> lavapipe, see docs/slang_compat.md),
+# one DXIL cross-check job (DXC -> DXIL -> D3D12 WARP on Windows x64),
+# macOS arm64 (Apple Clang), the README's minimum compiler versions, and one
+# Debug ASan/UBSan job, a coverage job, and the SDL_GPU demo rendered headless
+# on lavapipe.
+# Warnings are errors in this repo's own targets.
+# NOTE: the fp16 job compiles FEAT_FP16 instructions unconditionally; the ARM
+# runners must support them (check fphp/asimdhp in /proc/cpuinfo) or the
+# tests SIGILL.
+# Prerequisite: the Blacksmith app must be installed on the GitHub org.
 name: ci
-on: workflow_dispatch
+
+# push builds main only; other branches are built by their pull_request run.
+# Changes that touch only Markdown or docs/ build nothing (docs.yml checks
+# them). Pull requests always run this workflow so that ci_succeeded, the
+# required status check, is always reported; the changes job skips the builds.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+# A new push to a PR cancels its in-flight run; main keeps every run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  probe:
-    name: probe
-    runs-on: windows-11-arm
-    timeout-minutes: 25
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: cmake -S . -B build
-      - shell: python
+        with:
+          fetch-depth: 0
+      - id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          import glob, os, subprocess, sys
-          cl = sorted(glob.glob("C:/Program Files/Microsoft Visual Studio/*/*/VC/Tools/MSVC/*/bin/Hostarm64/arm64/cl.exe"))[-1]
-          inc = ["-I" + d.replace(chr(92), "/") for d in glob.glob(os.getcwd() + "/build/_deps/boost_*-src/include")]
-          sys.exit(subprocess.run([sys.executable, "probe.py", cl, *inc]).returncode)
+          set -euo pipefail
+          # push and workflow_dispatch always build; a pull request builds
+          # unless it touches only Markdown or docs/
+          if [ "$EVENT" != pull_request ] || git diff --name-only "$BASE" HEAD | grep -qvE '(\.md$|^docs/)'; then
+            echo "code=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "code=false" >>"$GITHUB_OUTPUT"
+          fi
+
+  build-test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64-gcc
+            runner: blacksmith-2vcpu-ubuntu-2404
+            cxx: g++
+            package: true
+            bench: true
+            compile_time: true
+            conformance: true
+          - name: linux-x64-clang
+            runner: blacksmith-2vcpu-ubuntu-2404
+            cxx: clang++
+            compile_time: true
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
+          - name: linux-arm-gcc
+            runner: blacksmith-2vcpu-ubuntu-2404-arm
+            cxx: g++
+            bench: true
+          - name: linux-arm-clang
+            runner: blacksmith-2vcpu-ubuntu-2404-arm
+            cxx: clang++
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
+          - name: linux-x64-gcc-v3
+            runner: blacksmith-2vcpu-ubuntu-2404
+            cxx: g++
+            bench: true
+            cmake_extra: -DCMAKE_CXX_FLAGS=-march=x86-64-v3 -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
+          - name: linux-x64-clang-v2
+            runner: blacksmith-2vcpu-ubuntu-2404
+            cxx: clang++
+            cmake_extra: -DCMAKE_CXX_FLAGS=-march=x86-64-v2
+          # AVX + F16C without FMA (Sandy/Ivy Bridge class): F16C half
+          # conversion on the 128-bit float path, no 2-row 4x4 kernel
+          - name: linux-x64-clang-ivybridge
+            runner: blacksmith-2vcpu-ubuntu-2404
+            cxx: clang++
+            cmake_extra: -DCMAKE_CXX_FLAGS=-march=ivybridge
+          - name: linux-x64-gcc-scalar
+            runner: blacksmith-2vcpu-ubuntu-2404
+            cxx: g++
+            cmake_extra: -DSHADER_MATH_FORCE_SCALAR=ON
+          - name: linux-arm-gcc-fp16
+            runner: blacksmith-2vcpu-ubuntu-2404-arm
+            cxx: g++
+            cmake_extra: -DCMAKE_CXX_FLAGS=-march=armv8.2-a+fp16 -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
+          - name: linux-arm-gcc-scalar
+            runner: blacksmith-2vcpu-ubuntu-2404-arm
+            cxx: g++
+            cmake_extra: -DSHADER_MATH_FORCE_SCALAR=ON
+          - name: windows-x64-msvc
+            runner: blacksmith-2vcpu-windows-2025
+            cxx: cl
+            package: true
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
+          # MSVC detects FMA / SSE4.1 / AVX from /arch (__AVX2__ / __AVX__),
+          # not from the GCC-style macros; _INIT keeps MSVC's default flags.
+          - name: windows-x64-msvc-avx2
+            runner: blacksmith-2vcpu-windows-2025
+            cxx: cl
+            cmake_extra: -DCMAKE_CXX_FLAGS_INIT=/arch:AVX2
+          # MSVC on AArch64: NEON through MSVC's arm64_neon.h (float32x4_t
+          # is the __n128 union there). GitHub-hosted, free for public repos.
+          - name: windows-arm64-msvc
+            runner: windows-11-arm
+            cxx: cl
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
+          # source-based coverage of include/ over the SIMD and scalar test
+          # binaries; the report goes to the job summary (nothing is gated)
+          - name: linux-x64-clang-coverage
+            runner: blacksmith-2vcpu-ubuntu-2404
+            cxx: clang++
+            build_type: Debug
+            coverage: true
+            packages: llvm libclang-rt-dev
+            cmake_extra: >-
+              -DCMAKE_CXX_FLAGS="-fprofile-instr-generate -fcoverage-mapping"
+          - name: linux-x64-clang-asan-ubsan
+            runner: blacksmith-2vcpu-ubuntu-2404
+            cxx: clang++
+            build_type: Debug
+            packages: libclang-rt-dev
+            cmake_extra: >-
+              -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+          - name: linux-x64-gcc10-min
+            runner: blacksmith-2vcpu-ubuntu-2204
+            cxx: g++-10
+            packages: g++-10
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
+          - name: linux-arm-gcc10-min
+            runner: blacksmith-2vcpu-ubuntu-2204-arm
+            cxx: g++-10
+            packages: g++-10
+          - name: linux-x64-clang14-min
+            runner: blacksmith-2vcpu-ubuntu-2204
+            cxx: clang++-14
+            packages: clang-14
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
+          - name: macos-arm-appleclang
+            runner: macos-15
+            cxx: clang++
+            package: true
+            # NEON's values against those of the real shader compilers
+            interop_tests: stored_values
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON
+          - name: linux-x64-sdl-demo
+            runner: blacksmith-2vcpu-ubuntu-2404
+            cxx: g++
+            demo: true
+            # lavapipe (software Vulkan) for the headless SDL_GPU run
+            packages: mesa-vulkan-drivers libvulkan1
+            # headless only: SDL without X11 / Wayland
+            cmake_extra: -DSHADER_MATH_DEMO_SDLGPU=ON -DSDL_UNIX_CONSOLE_BUILD=ON
+          # GLSL cross-check: glslang -> SPIR-V -> lavapipe vs shader-math glsl
+          - name: linux-x64-glsl-interop
+            runner: blacksmith-2vcpu-ubuntu-2404
+            cxx: g++
+            packages: glslang-tools libvulkan-dev mesa-vulkan-drivers
+            interop_tests: glsl_interop
+            cmake_extra: -DSHADER_MATH_INTEROP_GLSL=ON
+          # HLSL against the official compiler: DXC -> SPIR-V -> lavapipe
+          - name: linux-x64-dxc-interop
+            runner: blacksmith-2vcpu-ubuntu-2404
+            cxx: g++
+            # DXC release (Renovate updates it); the asset is looked up by name
+            dxc_tag: "v1.10.2611"
+            dxc_asset_regex: '^linux_dxc_[0-9_]+\.x86_x64\.tar\.gz$'
+            packages: libvulkan-dev mesa-vulkan-drivers
+            interop_tests: dxc_interop
+            cmake_extra: -DSHADER_MATH_INTEROP_DXC=ON -DSHADER_MATH_DXC_DIR=/tmp/dxc
+          # the same HLSL through DXC's DXIL backend, run on D3D12 WARP
+          - name: windows-x64-dxil-interop
+            runner: blacksmith-2vcpu-windows-2025
+            cxx: cl
+            dxc_tag: "v1.10.2611"
+            dxc_asset_regex: '^dxc_[0-9_]+\.zip$'
+            interop_tests: dxil_interop
+            cmake_extra: -DSHADER_MATH_INTEROP_DXIL=ON -DSHADER_MATH_DXC_DIR=C:/dxc
+          - name: linux-x64-slang-interop
+            runner: blacksmith-2vcpu-ubuntu-2404
+            cxx: g++
+            # Slang release and the sha256 of its slang-<version>-linux-x86_64.tar.gz
+            # (Renovate updates both)
+            slang_tag: "v2026.24"
+            slang_sha256: 3fca796a0b71bee278f1cde48fd8fb4e3d18033dd62cd3e556a2661377dc5b47
+            # lavapipe runs the half cases compiled to SPIR-V
+            packages: libvulkan-dev mesa-vulkan-drivers
+            interop_tests: slang_interop
+            cmake_extra: -DSHADER_MATH_INTEROP_SLANG=ON -DSHADER_MATH_SLANG_DIR=/tmp/slang
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install dependencies (Linux)
+        if: runner.os == 'Linux'
+        env:
+          CXX_NAME: ${{ matrix.cxx }}
+          EXTRA_PACKAGES: ${{ matrix.packages }}
+        run: |
+          pkgs=(libboost-dev)
+          command -v cmake >/dev/null 2>&1 || pkgs+=(cmake)
+          command -v make >/dev/null 2>&1 || pkgs+=(make)
+          case "$CXX_NAME" in
+            g++) pkgs+=(g++) ;;
+            clang++) pkgs+=(clang g++) ;;
+            clang++-*) pkgs+=(g++) ;;
+          esac
+          if [ -n "$EXTRA_PACKAGES" ]; then
+            read -r -a extra <<< "$EXTRA_PACKAGES"
+            pkgs+=("${extra[@]}")
+          fi
+          missing=()
+          for pkg in "${pkgs[@]}"; do
+            if ! dpkg-query -W -f='${Status}\n' "$pkg" 2>/dev/null | grep -qx 'install ok installed'; then
+              missing+=("$pkg")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            apt_opts=(
+              -o Acquire::Retries=3
+              -o Acquire::http::Timeout=30
+              -o Acquire::https::Timeout=30
+              -o Acquire::ForceIPv4=true
+            )
+            sudo DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" update -qq
+            sudo DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y -qq --no-install-recommends "${missing[@]}"
+          fi
+
+      - name: Install Slang (interop job only)
+        if: matrix.slang_tag != ''
+        env:
+          TAG: ${{ matrix.slang_tag }}
+        run: |
+          curl -fsSL -o /tmp/slang.tar.gz \
+            "https://github.com/shader-slang/slang/releases/download/$TAG/slang-${TAG#v}-linux-x86_64.tar.gz"
+          echo "${{ matrix.slang_sha256 }}  /tmp/slang.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/slang
+          tar -xzf /tmp/slang.tar.gz -C /tmp/slang
+          /tmp/slang/bin/slangc -v
+
+      - name: Committed SPIR-V matches shader.slang (interop job only)
+        if: matrix.slang_tag != ''
+        run: |
+          bash examples/sdl_gpu_skinning/build_shaders.sh /tmp/slang/bin/slangc
+          git diff --exit-code -- examples/sdl_gpu_skinning/
+
+      # DXC releases are immutable (their assets cannot be replaced), so the
+      # digest GitHub records for an asset pins it just as a sha256 kept here
+      # would; a release that is not immutable is refused.
+      - name: Install DXC (dxc interop job only)
+        if: matrix.dxc_tag != '' && runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ matrix.dxc_tag }}
+          ASSET_REGEX: ${{ matrix.dxc_asset_regex }}
+        run: |
+          rel=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/microsoft/DirectXShaderCompiler/releases/tags/$TAG")
+          test "$(jq -r .immutable <<<"$rel")" = true
+          assets=$(jq -c --arg re "$ASSET_REGEX" '[.assets[] | select(.name | test($re))]' <<<"$rel")
+          test "$(jq length <<<"$assets")" = 1
+          curl -fsSL -o /tmp/dxc.tar.gz "$(jq -r '.[0].browser_download_url' <<<"$assets")"
+          echo "$(jq -r '.[0].digest | ltrimstr("sha256:")' <<<"$assets")  /tmp/dxc.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/dxc
+          tar -xzf /tmp/dxc.tar.gz -C /tmp/dxc
+          LD_LIBRARY_PATH=/tmp/dxc/lib /tmp/dxc/bin/dxc --version
+
+      - name: Install DXC (dxil interop job only)
+        if: matrix.dxc_tag != '' && runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ matrix.dxc_tag }}
+          ASSET_REGEX: ${{ matrix.dxc_asset_regex }}
+        run: |
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN" }
+          $rel = Invoke-RestMethod -Headers $headers `
+            -Uri "https://api.github.com/repos/microsoft/DirectXShaderCompiler/releases/tags/$env:TAG"
+          if (-not $rel.immutable) { throw "DXC $env:TAG is not an immutable release" }
+          $assets = @($rel.assets | Where-Object { $_.name -match $env:ASSET_REGEX })
+          if ($assets.Count -ne 1) { throw "expected one DXC asset, found $($assets.Count)" }
+          $zip = "$env:RUNNER_TEMP\dxc.zip"
+          Invoke-WebRequest -Uri $assets[0].browser_download_url -OutFile $zip
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+          if ("sha256:$hash" -ne $assets[0].digest) { throw "dxc sha256 mismatch: $hash" }
+          Expand-Archive -Path $zip -DestinationPath C:\dxc
+          C:\dxc\bin\x64\dxc.exe --version
+
+      - name: Configure (Linux / macOS)
+        if: runner.os != 'Windows'
+        # macOS: Boost headers are fetched by CMake (FetchContent).
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type || 'Release' }} \
+            -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DSHADER_MATH_WARNINGS_AS_ERRORS=ON \
+            ${{ matrix.cmake_extra }}
+
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        # Boost headers are fetched by CMake (FetchContent) when not installed.
+        run: cmake -S . -B build -DSHADER_MATH_WARNINGS_AS_ERRORS=ON ${{ matrix.cmake_extra }}
+
+      # One compile job per CPU (cmake --build alone is serial with Unix
+      # Makefiles and with MSBuild). CL=-MP also runs MSVC's compiles of one
+      # target in parallel; the dash form, because Git Bash would turn /MP
+      # into a path.
+      - name: Build
+        shell: bash
+        env:
+          CL: -MP
+        run: |
+          jobs=${NUMBER_OF_PROCESSORS:-$(getconf _NPROCESSORS_ONLN)}
+          cmake --build build --config ${{ matrix.build_type || 'Release' }} --parallel $jobs
+
+      - name: Test
+        # read only by -fprofile-instr-generate binaries (the coverage job)
+        env:
+          LLVM_PROFILE_FILE: ${{ github.workspace }}/build/prof/%p-%m.profraw
+        shell: bash
+        run: |
+          jobs=${NUMBER_OF_PROCESSORS:-$(getconf _NPROCESSORS_ONLN)}
+          ctest --test-dir build --output-on-failure -C ${{ matrix.build_type || 'Release' }} --parallel $jobs
+
+      # CMake only warns when an interop prerequisite is missing, which would
+      # leave the cross-check unregistered and the Test step green
+      - name: Cross-check is registered (interop jobs)
+        if: matrix.interop_tests
+        shell: bash
+        run: |
+          ctest --test-dir build -C ${{ matrix.build_type || 'Release' }} -N -R ${{ matrix.interop_tests }} | tee registered.txt
+          grep -q "Total Tests: [1-9]" registered.txt
+
+      # Fail if any previously-agreeing conformance case regresses or a new
+      # unexpected mismatch is introduced against tests/conformance/known_mismatches.txt
+      - name: Conformance regression check
+        if: matrix.conformance
+        run: >-
+          python3 tests/conformance/run.py --cxx ${{ matrix.cxx }}
+          --check tests/conformance/known_mismatches.txt
+
+      - name: Coverage report (informational)
+        if: matrix.coverage
+        continue-on-error: true
+        run: |
+          llvm-profdata merge -sparse build/prof/*.profraw -o build/merged.profdata
+          llvm-cov report build/shader_math_tests -object build/shader_math_tests_scalar \
+            -instr-profile=build/merged.profdata "$PWD/include" | sed "s|$PWD/||" > coverage.txt
+          cat coverage.txt
+          {
+            echo "### Coverage of include/ (shader_math_tests + scalar twin)"
+            echo '```'
+            cat coverage.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Informational only: shared runners are noisy, so nothing is gated on
+      # the numbers. SIMD and the scalar reference go to the job summary.
+      - name: Benchmark (informational)
+        if: matrix.bench
+        continue-on-error: true
+        run: |
+          ./build/shader_math_bench
+          ./build/shader_math_bench_scalar
+          {
+            echo "### ${{ matrix.name }}"
+            ./build/shader_math_bench --markdown
+            echo
+            ./build/shader_math_bench_scalar --markdown
+          } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p bench-out
+          python3 -c 'import json, subprocess, sys; print(json.dumps([e for b in sys.argv[1:] for e in json.loads(subprocess.check_output([b, "--json"]))], indent=1))' \
+            ./build/shader_math_bench ./build/shader_math_bench_scalar > bench-out/${{ matrix.name }}.json
+
+      # main only: the publish-bench job appends it to the gh-pages history
+      - name: Upload benchmark result
+        if: matrix.bench && github.event_name == 'push'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-${{ matrix.name }}
+          path: bench-out/${{ matrix.name }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # Informational only, like the benchmark: front-end time of a TU that
+      # includes the library, per opt-in macro set, to catch header cost.
+      - name: Header compile time (informational)
+        if: matrix.compile_time
+        continue-on-error: true
+        run: |
+          python3 bench/compile_time.py ${{ matrix.cxx }} --markdown | tee compile-time.md
+          {
+            echo "### ${{ matrix.name }}"
+            cat compile-time.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The clip animates, so identical first / last frames mean the
+      # skinned positions never reached the GPU. External assets cover
+      # other FBX exporters (downloaded from the pinned ufbx tag).
+      - name: SDL_GPU demo (headless, lavapipe)
+        if: matrix.demo
+        env:
+          SDL_VIDEO_DRIVER: offscreen
+        run: |
+          demo=build/sdl_gpu_skinning
+          for backend in scalar simd4; do
+            out=/tmp/frames-$backend
+            mkdir -p $out
+            $demo --headless 3 --backend $backend --out $out
+            test -s $out/frame_02.bmp
+            if cmp -s $out/frame_00.bmp $out/frame_02.bmp; then
+              echo "::error::$backend: frames 0 and 2 are identical"
+              exit 1
+            fi
+          done
+          examples/sdl_gpu_skinning/test_external_assets.sh $demo /tmp/ext_assets
+
+      # Downstream use: install + find_package, and add_subdirectory (which
+      # must not build shader-math's own tests). Where CMake fetched Boost,
+      # the consumer is pointed at those headers explicitly.
+      - name: Package consumers
+        if: matrix.package
+        shell: bash
+        run: |
+          root="$(cygpath -m "$PWD" 2>/dev/null || pwd)"
+          cfg=${{ matrix.build_type || 'Release' }}
+          extra=()
+          if [ "$RUNNER_OS" != "Windows" ]; then
+            extra+=(-DCMAKE_BUILD_TYPE=$cfg -DCMAKE_CXX_COMPILER=${{ matrix.cxx }})
+          fi
+          if [ -d build/_deps/boost_config-src ]; then
+            extra+=(-DSHADER_MATH_BOOST_INCLUDE="$root/build/_deps/boost_config-src/include"
+                    -DSHADER_MATH_BOOST_PREDEF_INCLUDE="$root/build/_deps/boost_predef-src/include")
+          fi
+          cmake --install build --prefix "$root/pkg" --config $cfg
+          cmake -S tests/package -B build-pkg-find -DSHADER_MATH_CONSUME=find_package \
+            -DCMAKE_PREFIX_PATH="$root/pkg" "${extra[@]}"
+          cmake --build build-pkg-find --config $cfg
+          ctest --test-dir build-pkg-find --output-on-failure -C $cfg
+          cmake -S tests/package -B build-pkg-sub -DSHADER_MATH_CONSUME=subdirectory \
+            -DSHADER_MATH_SOURCE_DIR="$root" "${extra[@]}"
+          cmake --build build-pkg-sub --config $cfg
+          ctest --test-dir build-pkg-sub --output-on-failure -C $cfg
+          # SHADER_MATH_FORCE_SCALAR reaches consumers through the target
+          # (tests/package/main.cpp #errors otherwise), both ways
+          for mode in find_package subdirectory; do
+            cmake -S tests/package -B build-pkg-scalar-$mode -DSHADER_MATH_CONSUME=$mode \
+              -DCMAKE_PREFIX_PATH="$root/pkg" -DSHADER_MATH_SOURCE_DIR="$root" \
+              -DSHADER_MATH_FORCE_SCALAR=ON "${extra[@]}"
+            cmake --build build-pkg-scalar-$mode --config $cfg
+          done
+          # pkg-config (not on Windows): compile the consumer with its flags
+          if [ "$RUNNER_OS" != "Windows" ] && command -v pkg-config > /dev/null; then
+            boost=()
+            if [ -d build/_deps/boost_config-src ]; then
+              boost=(-I"$root/build/_deps/boost_config-src/include" -I"$root/build/_deps/boost_predef-src/include")
+            fi
+            flags=$(PKG_CONFIG_PATH="$root/pkg/share/pkgconfig" pkg-config --cflags shader_math)
+            echo "pkg-config --cflags shader_math: $flags"
+            ${{ matrix.cxx }} -std=c++20 $flags "${boost[@]}" tests/package/main.cpp -o build-pkg-config-consumer
+            ./build-pkg-config-consumer
+          fi
+
+  # Benchmark history on gh-pages (bench/index.html, served by GitHub Pages):
+  # each main push appends the numbers of the bench jobs that produced them.
+  # Informational like the step summary; nothing is gated on it.
+  publish-bench:
+    needs: build-test
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ${{ vars.RUNNER_DEFAULT }}
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-bench
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bench-*
+          path: bench-out
+          merge-multiple: true
+
+      - name: Append linux-x64-gcc
+        if: hashFiles('bench-out/linux-x64-gcc.json') != ''
+        uses: benchmark-action/github-action-benchmark@4322e5726e6334590d251fc4f92bec0efafc45dc # v1.22.2
+        with:
+          name: linux-x64-gcc
+          tool: customSmallerIsBetter
+          output-file-path: bench-out/linux-x64-gcc.json
+          gh-pages-branch: gh-pages
+          benchmark-data-dir-path: bench
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          auto-push: true
+          comment-on-alert: false
+          fail-on-alert: false
+
+      - name: Append linux-x64-gcc-v3
+        if: hashFiles('bench-out/linux-x64-gcc-v3.json') != ''
+        uses: benchmark-action/github-action-benchmark@4322e5726e6334590d251fc4f92bec0efafc45dc # v1.22.2
+        with:
+          name: linux-x64-gcc-v3
+          tool: customSmallerIsBetter
+          output-file-path: bench-out/linux-x64-gcc-v3.json
+          gh-pages-branch: gh-pages
+          benchmark-data-dir-path: bench
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          auto-push: true
+          comment-on-alert: false
+          fail-on-alert: false
+
+      - name: Append linux-arm-gcc
+        if: hashFiles('bench-out/linux-arm-gcc.json') != ''
+        uses: benchmark-action/github-action-benchmark@4322e5726e6334590d251fc4f92bec0efafc45dc # v1.22.2
+        with:
+          name: linux-arm-gcc
+          tool: customSmallerIsBetter
+          output-file-path: bench-out/linux-arm-gcc.json
+          gh-pages-branch: gh-pages
+          benchmark-data-dir-path: bench
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          auto-push: true
+          comment-on-alert: false
+          fail-on-alert: false
+
+  # Single required status check for the branch ruleset: succeeds when every
+  # build-test job succeeded, or when the builds were skipped because the pull
+  # request touches only Markdown or docs/.
+  ci_succeeded:
+    needs: [changes, build-test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          set -euo pipefail
+          echo "results: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) exit 1 ;; esac
+          done

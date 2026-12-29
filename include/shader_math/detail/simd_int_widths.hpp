@@ -79,9 +79,16 @@ struct narrow_ops {
 #endif
 
     static SHADER_MATH_INLINE reg zero() { return {{T(0), T(0), T(0), T(0)}}; }
-    static SHADER_MATH_INLINE reg splat(T s) { return {{s, s, s, s}}; }
-    static SHADER_MATH_INLINE reg set(T x, T y, T z, T w) { return {{x, y, z, w}}; }
-    static SHADER_MATH_INLINE reg load4(const T* p) { return {{p[0], p[1], p[2], p[3]}}; }
+    static SHADER_MATH_INLINE reg splat(T s) { return set(s, s, s, s); }
+    static SHADER_MATH_INLINE reg set(T x, T y, T z, T w) {
+#if defined(SHADER_MATH_ISA_NEON) && defined(_MSC_VER) && !defined(__clang__)
+        return pack_lanes16<reg>(static_cast<std::uint16_t>(x), static_cast<std::uint16_t>(y),
+                                 static_cast<std::uint16_t>(z), static_cast<std::uint16_t>(w));
+#else
+        return {{x, y, z, w}};
+#endif
+    }
+    static SHADER_MATH_INLINE reg load4(const T* p) { return set(p[0], p[1], p[2], p[3]); }
     static SHADER_MATH_INLINE void store4(reg r, T* p) {
         for (int i = 0; i < 4; ++i) p[i] = r.v[i];
     }

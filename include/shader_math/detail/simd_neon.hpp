@@ -9,6 +9,7 @@
 #include <arm_neon.h>
 
 #include <cstdint>
+#include <cstring>
 #include <type_traits>
 
 namespace shader_math {
@@ -16,6 +17,20 @@ namespace detail {
 
 using freg = float32x4_t;
 using mreg = uint32x4_t;
+
+#if defined(_MSC_VER) && !defined(__clang__)
+// Four 16-bit lanes as the struct S, stored at once: from four stores and a load
+// of the 64 bits, MSVC for ARM64 (seen in 19.52) can lose the first lane
+template <class S>
+SHADER_MATH_INLINE S pack_lanes16(std::uint16_t x, std::uint16_t y, std::uint16_t z, std::uint16_t w) {
+    const std::uint64_t b = x | static_cast<std::uint64_t>(y) << 16 | static_cast<std::uint64_t>(z) << 32 |
+                            static_cast<std::uint64_t>(w) << 48;
+    S r;
+    static_assert(sizeof(r) == sizeof(b));
+    std::memcpy(&r, &b, sizeof(b));
+    return r;
+}
+#endif
 
 struct ops {
     static SHADER_MATH_INLINE freg zero() { return vdupq_n_f32(0.0f); }
