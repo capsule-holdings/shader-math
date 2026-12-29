@@ -393,6 +393,11 @@ static void test_half_select() {
         CHECK(float(r1) == (c ? 1.0f : 2.0f) && float(r2) == (c ? 2.0f : 1.0f));
         CHECK(float(r3) == (c ? 3.0f : 7.0f) && float(r4) == (c ? 7.0f : 3.0f));
     }
+    // a compound assignment with a half on both sides
+    H3 v = a;
+    v.y += d::half_t(b.x);
+    v.y *= d::half_t(2.0f);
+    CHECK(float(v.y) == 12.0f);
 }
 static void test_half_select_matrix() {
     namespace h = shader_math::hlsl;
