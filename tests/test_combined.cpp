@@ -359,7 +359,7 @@ static void test_literal_suffixes() {
         CHECK(is<std::int16_t>(7s) && 7s == 7 && 0x7Fs == 127 && 017s == 15 && 40000s == -25536);
         CHECK(is<std::uint16_t>(7us) && 0xFFFFus == 65535 && 0us == 0);
         CHECK(i16vec3(1s, 2s, 3s) * 2s == i16vec3(2s, 4s, 6s));
-#if defined(__GNUC__) && !defined(__clang__)
+#if !defined(__clang__)
         CHECK(is<std::int16_t>(0x7FS) && 0x7FS == 127);
         CHECK(is<std::uint16_t>(1US) && 1US == 1 && 2uS == 2 && 3Us == 3);
         CHECK(is<double>(0.1lf) && 0.1lf == 0.1 && 2.5LF == 2.5);
@@ -378,7 +378,7 @@ static void test_literal_suffixes() {
     CHECK(static_cast<float>(65504.0h) == 65504.0f && static_cast<float>(0.000000059604644775390625h) == 0x1p-24f);
     const half3 h(float3(1.0f, 2.0f, 3.0f));
     CHECK(is<half3>(h * 2.0h) && is<float3>(float3(h) * 2.0h));
-#if defined(__GNUC__) && !defined(__clang__)
+#if !defined(__clang__)
     CHECK(is<half>(1.5H) && 1.5H == 1.5h);
 #endif
 #endif

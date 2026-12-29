@@ -625,6 +625,37 @@ static void test_int_functions() {
     }
 }
 
+// Values the compiler does not know: MSVC for ARM64 widened the first 16-bit
+// lane together with the second, and dropped abs(abs(v))
+static void test_int_runtime() {
+    using namespace shader_math::hlsl;
+    volatile int in[4] = {-5, -12, 7, -20};
+    const int4 v(in[0], in[1], in[2], in[3]);
+    const int16_t4 s(static_cast<int16_t>(in[0]), static_cast<int16_t>(in[1]), static_cast<int16_t>(in[2]),
+                     static_cast<int16_t>(in[3]));
+    const uint16_t4 u(s);
+    const int4 w = s;
+    CHECK(w.x == -5 && w.y == -12 && w.z == 7 && w.w == -20);
+    const uint4 x = u;
+    CHECK(x.x == 65531u && x.y == 65524u && x.z == 7u && x.w == 65516u);
+    const float4 f = s;
+    CHECK(f.x == -5.0f && f.y == -12.0f && f.z == 7.0f && f.w == -20.0f);
+    const int4 a = abs(abs(v)), n = -(-v), an = abs(-v);
+    CHECK(a.x == 5 && a.y == 12 && a.z == 7 && a.w == 20);
+    CHECK(n.x == -5 && n.y == -12 && n.z == 7 && n.w == -20);
+    CHECK(an.x == 5 && an.y == 12 && an.z == 7 && an.w == 20);
+    const int16_t4 as = abs(abs(s));
+    CHECK(as.x == 5 && as.y == 12 && as.z == 7 && as.w == 20);
+    const float4 g(v);
+    const float4 ag = abs(abs(g)), ng = -(-g), nag = -abs(-abs(g));
+    CHECK(ag.x == 5.0f && ag.y == 12.0f && ag.z == 7.0f && ag.w == 20.0f);
+    CHECK(ng.x == -5.0f && ng.y == -12.0f && ng.z == 7.0f && ng.w == -20.0f);
+    CHECK(nag.x == -5.0f && nag.y == -12.0f && nag.z == -7.0f && nag.w == -20.0f);
+    const double2 d(in[0], in[2]);
+    const double2 ad = abs(abs(d));
+    CHECK(ad.x == 5.0 && ad.y == 7.0);
+}
+
 static void test_int_std() {
     using namespace shader_math::hlsl;
     std::ostringstream os;
@@ -651,5 +682,6 @@ void test_int_vectors() {
     test_int_operators();
     test_int_comparisons();
     test_int_functions();
+    test_int_runtime();
     test_int_std();
 }

@@ -211,7 +211,12 @@ struct int_ops {
     // abs(INT_MIN) wraps to INT_MIN; unsigned lanes are returned unchanged
     static SHADER_MATH_INLINE ireg abs(ireg a) {
         if constexpr (Signed)
+#if defined(_MSC_VER) && !defined(__clang__)
+            // MSVC for ARM64 (seen in 19.52) drops both of vabsq_s32(vabsq_s32(a))
+            return vmaxq_s32(a, vnegq_s32(a));
+#else
             return vabsq_s32(a);
+#endif
         else
             return a;
     }

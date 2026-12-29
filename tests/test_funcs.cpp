@@ -754,6 +754,9 @@ static void test_funcs_geometry_glsl() {
     CHECK_EQF(distance(vec2(0.0f, 0.0f), vec2(3.0f, 4.0f)), 5.0f);
     CHECK_EQF(reflect(vec2(1.0f, -1.0f), vec2(0.0f, 1.0f))[1], 1.0f);
     const bvec2 nan2 = isnan(vec2(std::numeric_limits<float>::quiet_NaN(), 0.0f));
+    // 64-bit integers convert to double
+    const i64vec3 wide(1, 2, 3);
+    CHECK(!any(isnan(wide)) && !any(isinf(wide)) && !any(isinf(u64vec2(wide.zx))) && !any(isnan(wide.xzxx)));
     CHECK(nan2[0] && !nan2[1]);
 }
 

@@ -150,8 +150,8 @@ SM_LITERALS_END
 }  // namespace int16_literals
 
 // clang only accepts the suffixes of the standard library, so these work with
-// gcc alone: 1S, 2US, 1.5hf, and 1.5lf for a double
-#if defined(__GNUC__) && !defined(__clang__)
+// gcc and MSVC alone: 1S, 2US, 1.5hf, and 1.5lf for a double
+#if !defined(__clang__)
 inline namespace literals {
 SM_LITERALS_BEGIN
 template <char... Cs>
@@ -314,6 +314,17 @@ template <class T, int N, int... Is>
 SHADER_MATH_INLINE auto isnan(const detail::swz<T, N, lang_tag, Is...>& s) {
     return detail::core::isnan(s);
 }
+// 64-bit integers convert to double; named for the same templates
+template <int N, class T>
+    requires(detail::is_int_elem_v<T> && sizeof(T) == 8)
+SHADER_MATH_INLINE detail::bvec<N, lang_tag> isnan(const detail::gvec<N, T>&) {
+    return detail::bvec<N, lang_tag>(false);
+}
+template <class T, int N, int... Is>
+    requires(sizeof...(Is) >= 2 && detail::is_int_elem_v<T> && sizeof(T) == 8)
+SHADER_MATH_INLINE detail::bvec<sizeof...(Is), lang_tag> isnan(const detail::swz<T, N, lang_tag, Is...>&) {
+    return detail::bvec<sizeof...(Is), lang_tag>(false);
+}
 template <class A>
     requires detail::FloatScalarCall<A>
 SHADER_MATH_INLINE bool isnan(A a) {
@@ -328,6 +339,16 @@ template <class T, int N, int... Is>
     requires(sizeof...(Is) >= 2 && !detail::is_int_elem_v<T>)
 SHADER_MATH_INLINE auto isinf(const detail::swz<T, N, lang_tag, Is...>& s) {
     return detail::core::isinf(s);
+}
+template <int N, class T>
+    requires(detail::is_int_elem_v<T> && sizeof(T) == 8)
+SHADER_MATH_INLINE detail::bvec<N, lang_tag> isinf(const detail::gvec<N, T>&) {
+    return detail::bvec<N, lang_tag>(false);
+}
+template <class T, int N, int... Is>
+    requires(sizeof...(Is) >= 2 && detail::is_int_elem_v<T> && sizeof(T) == 8)
+SHADER_MATH_INLINE detail::bvec<sizeof...(Is), lang_tag> isinf(const detail::swz<T, N, lang_tag, Is...>&) {
+    return detail::bvec<sizeof...(Is), lang_tag>(false);
 }
 template <class A>
     requires detail::FloatScalarCall<A>

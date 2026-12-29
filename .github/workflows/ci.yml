@@ -358,9 +358,10 @@ jobs:
       # leave the cross-check unregistered and the Test step green
       - name: Cross-check is registered (interop jobs)
         if: matrix.interop_tests
-        run: >-
-          ctest --test-dir build -C ${{ matrix.build_type || 'Release' }} --no-tests=error
-          -R ${{ matrix.interop_tests }}
+        shell: bash
+        run: |
+          ctest --test-dir build -C ${{ matrix.build_type || 'Release' }} -N -R ${{ matrix.interop_tests }} | tee registered.txt
+          grep -q "Total Tests: [1-9]" registered.txt
 
       # Fail if any previously-agreeing conformance case regresses or a new
       # unexpected mismatch is introduced against tests/conformance/known_mismatches.txt
