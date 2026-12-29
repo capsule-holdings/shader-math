@@ -37,8 +37,8 @@ struct ops {
     static SHADER_MATH_INLINE freg splat(float s) { return vdupq_n_f32(s); }
     static SHADER_MATH_INLINE freg set(float x, float y, float z, float w) {
 #if defined(_MSC_VER) && !defined(__clang__)
-        // Through an array, MSVC for ARM64 (seen in 19.52) at /O1 reads a lane
-        // that comes from memory without its offset: v.x for v.w
+        // Through an array, MSVC for ARM64 (seen in 19.52) can read a lane that
+        // comes from memory without its offset: v.x for v.w
         const auto pair = [](float a, float b) {
             std::uint32_t p, q;
             std::memcpy(&p, &a, sizeof(p));
