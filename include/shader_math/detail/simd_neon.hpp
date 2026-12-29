@@ -109,19 +109,15 @@ struct int_ops {
     static SHADER_MATH_INLINE ireg zero() { return vdupq_n_s32(0); }
     static SHADER_MATH_INLINE ireg splat(T s) { return vdupq_n_s32(static_cast<std::int32_t>(s)); }
     static SHADER_MATH_INLINE ireg set(T x, T y, T z, T w) {
-#if defined(SM_SET) && SM_SET == 1
-        ireg r = vdupq_n_s32(static_cast<std::int32_t>(x));
-        r = vsetq_lane_s32(static_cast<std::int32_t>(y), r, 1);
-        r = vsetq_lane_s32(static_cast<std::int32_t>(z), r, 2);
-        return vsetq_lane_s32(static_cast<std::int32_t>(w), r, 3);
-#elif defined(SM_SET) && SM_SET == 2
-        const std::uint64_t lo = static_cast<std::uint32_t>(x) | (static_cast<std::uint64_t>(static_cast<std::uint32_t>(y)) << 32);
-        const std::uint64_t hi = static_cast<std::uint32_t>(z) | (static_cast<std::uint64_t>(static_cast<std::uint32_t>(w)) << 32);
-        return vcombine_s32(vcreate_s32(lo), vcreate_s32(hi));
-#elif defined(SM_SET) && SM_SET == 3
-        const ireg a = vzip1q_s32(vdupq_n_s32(static_cast<std::int32_t>(x)), vdupq_n_s32(static_cast<std::int32_t>(z)));
-        const ireg b = vzip1q_s32(vdupq_n_s32(static_cast<std::int32_t>(y)), vdupq_n_s32(static_cast<std::int32_t>(w)));
-        return vzip1q_s32(a, b);
+#if defined(_MSC_VER) && !defined(__clang__)
+        // Through an array {x, y, z, 0} of widened 16-bit integers, MSVC for
+        // ARM64 (seen in 19.52) reads x as 32 bits, with y in the high half,
+        // and through vsetq_lane_s32 it can take the wrong lane
+        const auto pair = [](T a, T b) {
+            return vcreate_s32(static_cast<std::uint32_t>(a) |
+                               static_cast<std::uint64_t>(static_cast<std::uint32_t>(b)) << 32);
+        };
+        return vcombine_s32(pair(x, y), pair(z, w));
 #else
         const std::int32_t t[4] = {static_cast<std::int32_t>(x), static_cast<std::int32_t>(y),
                                    static_cast<std::int32_t>(z), static_cast<std::int32_t>(w)};

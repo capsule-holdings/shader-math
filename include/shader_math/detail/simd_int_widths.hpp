@@ -36,22 +36,10 @@ struct narrow_ops {
 
 #if defined(SHADER_MATH_ISA_NEON)
     static SHADER_MATH_INLINE ireg widen(reg r) {
-#if defined(SM_WID) && SM_WID == 1
-        if constexpr (is_signed) {
-            const int16x8_t v = vcombine_s16(vld1_s16(r.v), vdup_n_s16(0));
-            return vshrq_n_s32(vreinterpretq_s32_s16(vzip1q_s16(v, v)), 16);
-        } else {
-            const uint16x8_t v = vcombine_u16(vld1_u16(r.v), vdup_n_u16(0));
-            return vreinterpretq_s32_u16(vzip1q_u16(v, vdupq_n_u16(0)));
-        }
-#elif defined(SM_WID) && SM_WID == 2
-        return WO::set(static_cast<W>(r.v[0]), static_cast<W>(r.v[1]), static_cast<W>(r.v[2]), static_cast<W>(r.v[3]));
-#else
         if constexpr (is_signed)
             return vmovl_s16(vld1_s16(r.v));
         else
             return vreinterpretq_s32_u32(vmovl_u16(vld1_u16(r.v)));
-#endif
     }
     static SHADER_MATH_INLINE reg narrow(ireg w) {
         reg r;

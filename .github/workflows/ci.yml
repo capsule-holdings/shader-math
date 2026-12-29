@@ -4,11 +4,7 @@ permissions:
   contents: read
 jobs:
   probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        flags: ["SM_SET=0 SM_WID=0", "SM_SET=0 SM_WID=1", "SM_SET=2 SM_WID=0", "SM_SET=2 SM_WID=1", "SM_SET=2 SM_WID=2", "SM_SET=3 SM_WID=1"]
-    name: probe ${{ matrix.flags }}
+    name: probe
     runs-on: windows-11-arm
     timeout-minutes: 25
     steps:
@@ -17,26 +13,6 @@ jobs:
       - shell: python
         run: |
           import glob, os, subprocess, sys
-          sys.path.insert(0, "tests/conformance")
           cl = sorted(glob.glob("C:/Program Files/Microsoft Visual Studio/*/*/VC/Tools/MSVC/*/bin/Hostarm64/arm64/cl.exe"))[-1]
-          inc = ["-I" + d.replace("\\", "/") for d in glob.glob(os.getcwd() + "/build/_deps/boost_*-src/include")]
-          defs = ["/D" + d for d in "${{ matrix.flags }}".split()]
-          import run
-          env = run.msvc_env(cl)
-          for opt in ("/O1", "/O2"):
-              c = subprocess.run([cl, "/nologo", "/std:c++20", "/Zc:__cplusplus", "/permissive-", "/EHsc", opt, "/FAs", "/Faprobe.asm", "-Iinclude", *inc, *defs, "probe.cpp", "/Feprobe.exe"], env=env, capture_output=True, text=True)
-              print("== probe", opt, c.returncode, c.stdout[-2000:] if c.returncode else "", flush=True)
-              print(subprocess.run(["probe.exe"], capture_output=True, text=True).stdout, flush=True)
-              text = open("probe.asm", errors="replace").read()
-              import re
-              for m in re.finditer(r"(?ms)^\|\?(p_\w+)@.*?PROC.*?ENDP", text):
-                  if m.group(1) in ("p_clamp", "p_lo", "p_pack", "p_max"):
-                      print("\n".join(ln for ln in m.group(0).splitlines() if ln.strip() and not ln.lstrip().startswith(";")), flush=True)
-          for opt in ("-O1", "-O2"):
-              for tool, extra in (("random_cases.py", ["--stored-refs"]), ("run.py", ["--gpu-refs"])):
-                  if opt == "-O1" and tool == "run.py" and "SM_SET=0" in "${{ matrix.flags }}":
-                      continue
-                  for lang in ("glsl", "hlsl"):
-                      p = subprocess.run([sys.executable, "tests/values/" + tool, "--lang", lang, *extra, "--cxx", cl, "--opt=" + opt, "--", *inc, *defs], capture_output=True, text=True)
-                      print("==", opt, tool, lang, p.returncode, flush=True)
-                      print("\n".join(ln[:500] for ln in (p.stdout + p.stderr[-1500:]).splitlines() if "values (" not in ln), flush=True)
+          inc = ["-I" + d.replace(chr(92), "/") for d in glob.glob(os.getcwd() + "/build/_deps/boost_*-src/include")]
+          sys.exit(subprocess.run([sys.executable, "probe.py", cl, *inc]).returncode)
