@@ -221,6 +221,13 @@ inline constexpr bool int_cut_v = false;
 template <class A>
     requires(IntVec<A> && !is_glsl_v<vec_lang_t<A>>)
 inline constexpr bool int_cut_v<int, A> = sizeof(vec_elem_t<A>) == 2;
+template <class S>
+constexpr bool beyond_16_bits(const S& k) {
+    if constexpr (std::is_same_v<S, int>)
+        return k < -32768 || k > 65535;
+    else
+        return false;
+}
 template <class A, class... S>
 concept PromotingScalars = IntVec<A> && VecOf<A, glsl::lang_tag> && !std::is_void_v<int_scalar_op_t<A, S...>> &&
                            !std::is_same_v<int_scalar_op_t<A, S...>, vec_elem_t<A>>;

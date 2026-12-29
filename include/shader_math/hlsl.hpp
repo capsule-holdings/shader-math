@@ -931,10 +931,10 @@ SHADER_MATH_INLINE float half_from_bits(std::uint32_t x) {
 }  // namespace detail
 namespace hlsl {
 
-// whether argument x of type X is an int variable that the element type (the
-// rest) cuts to 16 bits
+// whether the element type (the rest) cuts the argument x of type X, an int
+// variable or a constant beyond 16 bits, to 16 bits
 #define SM_HLSL_CUT(X, x, ...) \
-    (detail::hint_cut_v<detail::__VA_ARGS__, X> && SHADER_MATH_IS_VARIABLE(x))
+    (detail::hint_cut_v<detail::__VA_ARGS__, X> && SHADER_MATH_MAY_CUT(x))
 
 // ---- operators ----------------------------------------------------------------
 // Component-wise on scalars, vectors and matrices (float3x4 * float4x3 does
