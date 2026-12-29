@@ -596,6 +596,14 @@ static void test_int_functions() {
         const int16_t2 sv(5);
         CHECK(max(k, s16) == k && max(s16, k) == k && max(sv.x, k) == k && max(k, std::uint16_t(5)) == uint(k));
         CHECK(min(-k, s16) == -k && clamp(s16, k, k + 1) == k && mad(k, s16, s16) == 500005);
+        CHECK(sv.x * k == 500000 && k - sv.y == 99995);
+        CHECK(sv.x % k == 5 && (sv.x & k) == (5 & k));
+        int16_t2 quotient(500, -500);
+        quotient /= k;
+        CHECK(quotient.x == 0 && quotient.y == 0);
+        int16_t2 rest(500, -500);
+        rest %= k;
+        CHECK(rest.x == 500 && rest.y == -500);
         CHECK(select(true, k, s16) == k && mul(k, s16) == 500000 && dot(k, s16) == 500000);
         static_assert(std::is_same_v<decltype(max(w.x, 6)), int>);
         // bit casts
