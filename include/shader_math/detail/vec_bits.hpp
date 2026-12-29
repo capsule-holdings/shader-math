@@ -14,7 +14,7 @@ template <class R, class A, class F>
 SHADER_MATH_INLINE fvec<vec_size_v<A>, R, vec_lang_t<A>> map_int_lanes(const A& a, F f) {
     constexpr int n = vec_size_v<A>;
     const vec_t<A> v = to_vec(a);
-#if defined(SHADER_MATH_ISA_NEON) && defined(_MSC_VER) && !defined(__clang__)
+#if (defined(SHADER_MATH_ISA_NEON) || defined(SM_MAP)) && defined(_MSC_VER) && !defined(__clang__)
     // no array: see int_ops::set in simd_neon.hpp
     return fvec<n, R, vec_lang_t<A>>(vops<R>::set(f(v[0]), f(v[1]), n > 2 ? f(v[n > 2 ? 2 : 0]) : R(0),
                                                   n > 3 ? f(v[n > 3 ? 3 : 0]) : R(0)));

@@ -279,7 +279,7 @@ if(SHADER_MATH_BUILD_TESTS)
         endif()
         string(REPLACE "," ";" SM_VALUE_LEVELS "${SHADER_MATH_STORED_VALUES_OPT}")
         foreach(level IN LISTS SM_VALUE_LEVELS)
-            string(REPLACE "-" "_" suffix "${level}")
+            string(MAKE_C_IDENTIFIER "${level}" suffix)
             foreach(lang hlsl glsl)
                 set(name stored_values_${lang}${suffix})
                 add_test(NAME ${name}

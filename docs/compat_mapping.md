@@ -271,8 +271,9 @@ Values:
 
 - Whether FMA is available (SSE2 only, or `x86-64-v3` / NEON) changes the rounding of `mad` / `fma`, `lerp`,
   `smoothstep`, and matrix products
-- Contraction of the user's own scalar expressions (`-ffp-contract`) depends on the compiler (clang contracts by
-  default; gcc does not in ISO mode)
+- Contraction of `a * b + c` to one rounding (`-ffp-contract`) depends on the compiler. clang contracts scalar
+  expressions; gcc, from `-O2` on, scalars and vectors, where the target has the instruction. It shows most in half
+  vectors with `-march=armv8.2-a+fp16` (`h * 0.1h + .5h`, `mod`). `-ffp-contract=off` turns it off
 - An unqualified scalar `pow(s, t)` under `using namespace` calls the C library's global `::pow` with libc++ and MSVC,
   which computes `pow(-2, 3)` as -8 instead of NaN. So does `atan2(s, t)`, which is then -π for a `y` of -0 and a negative
   `x`, and 0 or ±π for two zeros, where `hlsl::atan2` gives +π and π/2. Calls with a vector argument or a component
