@@ -110,6 +110,8 @@ option(SHADER_MATH_INTEROP_DXIL
        "Build the DXIL cross-check on D3D12 WARP (Windows; needs dxc, python3; set SHADER_MATH_DXC_DIR)" OFF)
 option(SHADER_MATH_STORED_VALUES
        "Compare with the stored values of the real shader compilers (needs python3)" OFF)
+set(SHADER_MATH_STORED_VALUES_OPT "-O1" CACHE STRING
+    "Optimization levels of SHADER_MATH_STORED_VALUES, separated by commas")
 option(SHADER_MATH_INTEROP_GLSL
        "Build the GLSL cross-check (needs glslangValidator, Vulkan, python3)" OFF)
 option(SHADER_MATH_WARNINGS_AS_ERRORS
@@ -275,19 +277,24 @@ if(SHADER_MATH_BUILD_TESTS)
         if(SHADER_MATH_FORCE_SCALAR)
             list(APPEND SM_VALUE_FLAGS -DSHADER_MATH_FORCE_SCALAR)
         endif()
-        foreach(lang hlsl glsl)
-            add_test(NAME stored_values_${lang}
-                     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/run.py
-                             --lang ${lang} --cxx ${CMAKE_CXX_COMPILER} --gpu-refs --
-                             "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>" ${SM_VALUE_FLAGS}
-                     COMMAND_EXPAND_LISTS)
-            add_test(NAME stored_values_${lang}_random
-                     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/random_cases.py
-                             --lang ${lang} --cxx ${CMAKE_CXX_COMPILER} --stored-refs --
-                             "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>" ${SM_VALUE_FLAGS}
-                     COMMAND_EXPAND_LISTS)
-            # they use every CPU by themselves
-            set_tests_properties(stored_values_${lang} stored_values_${lang}_random PROPERTIES RUN_SERIAL ON)
+        string(REPLACE "," ";" SM_VALUE_LEVELS "${SHADER_MATH_STORED_VALUES_OPT}")
+        foreach(level IN LISTS SM_VALUE_LEVELS)
+            string(MAKE_C_IDENTIFIER "${level}" suffix)
+            foreach(lang hlsl glsl)
+                set(name stored_values_${lang}${suffix})
+                add_test(NAME ${name}
+                         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/run.py
+                                 --lang ${lang} --cxx ${CMAKE_CXX_COMPILER} --opt=${level} --gpu-refs --
+                                 "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>" ${SM_VALUE_FLAGS}
+                         COMMAND_EXPAND_LISTS)
+                add_test(NAME ${name}_random
+                         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/random_cases.py
+                                 --lang ${lang} --cxx ${CMAKE_CXX_COMPILER} --opt=${level} --stored-refs --
+                                 "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>" ${SM_VALUE_FLAGS}
+                         COMMAND_EXPAND_LISTS)
+                # they use every CPU by themselves
+                set_tests_properties(${name} ${name}_random PROPERTIES RUN_SERIAL ON)
+            endforeach()
         endforeach()
     endif()
 

@@ -303,6 +303,13 @@ static void test_half_matrix_glsl() {
     const f16mat2 t = transpose(m);
     CHECK_EQF(static_cast<float>(t[0][1]), 3.0f);
 
+    // from values the compiler does not know, component by component, and
+    // converted: g++ 13 lost the components with -march=armv8.2-a+fp16
+    volatile float in[3] = {2.0f, 3.0f, 5.0f};
+    const f16vec3 rt(in[0], in[1], in[2]);
+    const mat2 wide = mat2(f16mat2(rt, 7.0));
+    CHECK(wide[0][0] == 2.0f && wide[0][1] == 3.0f && wide[1][0] == 5.0f && wide[1][1] == 7.0f);
+
     // det / inverse on the simple scale: relaxed
     CHECK_NEAR_H(determinant(scale), 64.0f);
     const f16mat3 inv = inverse(scale);
