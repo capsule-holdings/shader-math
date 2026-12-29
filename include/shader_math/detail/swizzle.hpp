@@ -237,6 +237,11 @@ struct SHADER_MATH_MAY_ALIAS swz
     // declared explicitly because the copy assignment below is user-defined.
     swz() = default;
     swz(const swz&) = default;
+    template <class V>
+        requires cuts_v<V, T, Lg>
+    swz(const V&) {
+        static_assert(!cuts_v<V, T, Lg>, "shader-math: this vector cannot be assigned here");
+    }
     // ---- reads --------------------------------------------------------
     SHADER_MATH_INLINE operator T() const
         requires(M == 1 && comp_converts_v<T>)
@@ -273,9 +278,10 @@ struct SHADER_MATH_MAY_ALIAS swz
         return fvec<(M >= 2 ? M : 2), T, Lg>(d[Is]...);
     }
 
-    // the other swizzle of a ?:
+    // the other swizzle of a ?:, or the other component of half vectors, which
+    // clang finds ambiguous otherwise (half and float would both do)
     template <int N2, int... Js>
-        requires(M >= 2 && sizeof...(Js) == sizeof...(Is) &&
+        requires((M >= 2 || is_half_elem_v<T>) && sizeof...(Js) == sizeof...(Is) &&
                  swz_converts(N, lane_list<Is...>{}, N2, lane_list<Js...>{}))
     SHADER_MATH_INLINE operator swz<T, N2, Lg, Js...>() const {
         swz<T, N2, Lg, Js...> r{};
@@ -326,6 +332,12 @@ struct SHADER_MATH_MAY_ALIAS swz
         int k = 0;
         ((d[Is] = t[k++]), ...);
         return *this;
+    }
+    template <class V>
+        requires(M >= 2 && writable && cuts_v<V, T, Lg>)
+    SHADER_MATH_INLINE swz& operator=(const V& v) {
+        const fvec<M, T, Lg> t = v;
+        return *this = t;
     }
     SHADER_MATH_INLINE swz& operator=(const swz& o)
         requires(writable)

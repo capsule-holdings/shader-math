@@ -365,7 +365,10 @@ DXC, so shader-math rejects them. What is left:
 
 - `?:` whose branches have different element types or sizes, or whose condition is a vector (most of the HLSL ones). The
   operator cannot be overloaded; use `select`. Two swizzles of the same type do work (`c ? v.xy : v.yx`),
-  unless each repeats a component where the other does not (`c ? v.xxy : v.xyy`)
+  unless each repeats a component where the other does not (`c ? v.xxy : v.xyy`).
+  Beware of plain C++ scalars, whose conversions cannot be changed: `c ? 1.5 : iv` takes the type of the vector and
+  `c ? iv.x : s16` that of the scalar, which can cut the value without an error (`c ? u.x : 1` is an `int`). Write the
+  type (`int2(1.5)` or `float2(iv)`)
 - A plain `double` variable next to vectors counts as an unsuffixed literal, which has the same type in C++
   (`max(half3, d)`, GLSL `vec3 + d`, HLSL `v % d`). On the left of a compound assignment it can only be a variable, and
   stays a double (HLSL `d += a`)

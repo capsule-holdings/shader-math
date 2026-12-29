@@ -108,6 +108,8 @@ option(SHADER_MATH_INTEROP_DXC
        "Build the DXC cross-check (needs dxc, Vulkan, python3; set SHADER_MATH_DXC_DIR)" OFF)
 option(SHADER_MATH_INTEROP_DXIL
        "Build the DXIL cross-check on D3D12 WARP (Windows; needs dxc, python3; set SHADER_MATH_DXC_DIR)" OFF)
+option(SHADER_MATH_STORED_VALUES
+       "Compare with the stored values of the real shader compilers (needs python3)" OFF)
 option(SHADER_MATH_INTEROP_GLSL
        "Build the GLSL cross-check (needs glslangValidator, Vulkan, python3)" OFF)
 option(SHADER_MATH_WARNINGS_AS_ERRORS
@@ -263,6 +265,26 @@ if(SHADER_MATH_BUILD_TESTS)
         # they use every CPU by themselves
         set_tests_properties(${name} ${name}_random PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON)
     endfunction()
+
+    # The same comparisons with the stored values of a GPU (gpu/) and of
+    # lavapipe (random_refs/), for the platforms without the shader compilers.
+    if(SHADER_MATH_STORED_VALUES)
+        find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        foreach(lang hlsl glsl)
+            add_test(NAME stored_values_${lang}
+                     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/run.py
+                             --lang ${lang} --cxx ${CMAKE_CXX_COMPILER} --gpu-refs --
+                             "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>"
+                     COMMAND_EXPAND_LISTS)
+            add_test(NAME stored_values_${lang}_random
+                     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/random_cases.py
+                             --lang ${lang} --cxx ${CMAKE_CXX_COMPILER} --stored-refs --
+                             "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>"
+                     COMMAND_EXPAND_LISTS)
+            # they use every CPU by themselves
+            set_tests_properties(stored_values_${lang} stored_values_${lang}_random PROPERTIES RUN_SERIAL ON)
+        endforeach()
+    endif()
 
     # Slang cross-compilation check: the same math_cases.hlsli is built with
     # slangc (-target cpp, CPU execution) and with shader-math, and compare.py

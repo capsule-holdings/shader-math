@@ -44,6 +44,11 @@ struct SHADER_MATH_MAY_ALIAS mswz {
     // declared explicitly because the copy assignment below is user-defined.
     mswz() = default;
     mswz(const mswz&) = default;
+    template <class V>
+        requires cuts_v<V, T, hlsl::lang_tag>
+    mswz(const V&) {
+        static_assert(!cuts_v<V, T, hlsl::lang_tag>, "shader-math: this vector cannot be assigned here");
+    }
 
     // the conversions of v.x (comp_converts_v)
     SHADER_MATH_INLINE operator T() const
@@ -62,6 +67,22 @@ struct SHADER_MATH_MAY_ALIAS mswz {
         requires(is_soft_half_v<T> && std::is_floating_point_v<F>)
     SHADER_MATH_INLINE explicit operator F() const {
         return static_cast<F>(static_cast<float>(d[RI * 4 + CI]));
+    }
+    // the other element of a ?: of half matrices, or a component, as for swz
+    template <int R2, int C2, int RJ, int CJ>
+        requires(is_half_elem_v<T> && valid && mswz<T, R2, C2, RJ, CJ>::valid &&
+                 ((R * 4 + C) * 16 + RI * 4 + CI < (R2 * 4 + C2) * 16 + RJ * 4 + CJ))
+    SHADER_MATH_INLINE operator mswz<T, R2, C2, RJ, CJ>() const {
+        mswz<T, R2, C2, RJ, CJ> r{};
+        r.d[RJ * 4 + CJ] = d[RI * 4 + CI];
+        return r;
+    }
+    template <int N, int I>
+        requires(is_half_elem_v<T> && valid && I < N)
+    SHADER_MATH_INLINE operator swz<T, N, hlsl::lang_tag, I>() const {
+        swz<T, N, hlsl::lang_tag, I> r{};
+        r.d[I] = d[RI * 4 + CI];
+        return r;
     }
     template <class S>
         requires(valid && CvtScalar<S, T>)

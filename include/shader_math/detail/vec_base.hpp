@@ -336,6 +336,16 @@ concept CompToScalar =
 // them, as the operator ?: of C++ does not know half.
 template <class S, class T>
 concept CompWidens = std::is_same_v<S, T> || (is_half_elem_v<T> && std::is_floating_point_v<S>);
+// HLSL vectors that an element T converts to implicitly and that cannot hold it.
+// C++ would give `c ? v.xy : ints` their type and cut the values. The proxies
+// declare a conversion back from them, which is an error to use: as both ways
+// exist, C++ rejects the ?:. (A deleted one would not count for clang.)
+template <class V, class T, class Lg>
+inline constexpr bool cuts_v = false;
+template <int N, class U, class T>
+inline constexpr bool cuts_v<fvec<N, U, hlsl::lang_tag>, T, hlsl::lang_tag> = !std::is_same_v<common_elem_t<T, U, hlsl::lang_tag>, U>;
+template <int N, class T>
+inline constexpr bool cuts_v<bvec<N, hlsl::lang_tag>, T, hlsl::lang_tag> = true;
 // Assignment to one component (v.x = s): what the constructors accept, but
 // GLSL has no implicit float or bool -> int conversion (ivec.x = 2.5 fails)
 template <class S, class T, class Lg>

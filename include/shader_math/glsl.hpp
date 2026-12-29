@@ -1133,14 +1133,16 @@ SM_GLSL_SHORT_OP(>, GlslShortOp, bool)
 SM_GLSL_SHORT_OP(>=, GlslShortOp, bool)
 #undef SM_GLSL_SHORT_OP
 #if defined(SHADER_MATH_HAS_HALF)
+// enable_if: clang 17 forms the operator before it checks the requires-clause, and
+// one without a class or enumeration parameter is an error
 #define SM_GLSL_HALF_COMPOUND(sym)                                                       \
-    template <class B>                                                                   \
+    template <class B, class = std::enable_if_t<std::is_class_v<B>>>                     \
         requires(detail::GlslComponent<B> && detail::GlslShortOp<detail::half_t, B> &&   \
                  detail::is_half_elem_v<detail::gshort_t<detail::half_t, B>>)            \
     SHADER_MATH_INLINE detail::half_t& operator sym##=(detail::half_t& a, const B& b) {  \
         return a = a sym b;                                                              \
     }                                                                                    \
-    template <class B>                                                                   \
+    template <class B, class = std::enable_if_t<std::is_class_v<B>>>                     \
         requires(detail::GlslComponent<B> &&                                             \
                  !detail::is_half_elem_v<detail::gshort_t<detail::half_t, B>>)           \
     detail::half_t& operator sym##=(detail::half_t& a, const B& b) = delete;

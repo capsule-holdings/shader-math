@@ -1277,6 +1277,21 @@ SM_HLSL_INT_SCALARS(isnan, bool)
 SM_HLSL_INT_SCALARS(isinf, bool)
 SM_HLSL_INT_SCALARS(isfinite, bool)
 SM_HLSL_INT_SCALARS(isnormal, bool)
+// Older versions of libc++ have only a template for the floating types too
+#if defined(_LIBCPP_VERSION) && _LIBCPP_VERSION < 200000
+#define SM_HLSL_CLASSIFY_SCALAR(name, impl, F) \
+    SHADER_MATH_INLINE bool name(F a) {        \
+        return detail::hmap<detail::hfloat_t<F>, detail::hshape_scalar>( \
+            [](const auto& x) { return detail::core::impl(x); }, a);     \
+    }
+SM_HLSL_CLASSIFY_SCALAR(isnormal, isnormal_impl, float)
+SM_HLSL_CLASSIFY_SCALAR(isnormal, isnormal_impl, double)
+#if _LIBCPP_VERSION < 190000
+SM_HLSL_CLASSIFY_SCALAR(isfinite, isfinite_impl, float)
+SM_HLSL_CLASSIFY_SCALAR(isfinite, isfinite_impl, double)
+#endif
+#undef SM_HLSL_CLASSIFY_SCALAR
+#endif
 #undef SM_HLSL_INT_SCALARS
 #undef SM_HLSL_INT_SCALAR
 #undef SM_HLSL_CLASSIFY

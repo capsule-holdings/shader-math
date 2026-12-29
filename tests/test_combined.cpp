@@ -34,6 +34,9 @@ static void test_hlsl_common_type() {
     CHECK(is<int3>(sign(u)) && all(sign(u) == int3(1, 1, 1)));
     CHECK_EQF(sqrt(4), 2.0f);
     CHECK_EQF(max(a.x, i.x), 2.0f);
+    // the C++ library may declare these for float and double too
+    const float s = 1.5f;
+    CHECK(isnormal(s) && isnormal(1.5) && !isnormal(0.0f) && isfinite(s) && isfinite(1.5));
     CHECK_EQF(max(m[1][2], i[0]), 6.0f);
     CHECK_EQF(distance(a, 1.5f), std::sqrt(12.25f + 2.25f));
     CHECK(all(mul(mad(m, 2.0f, m), float3(1.0f, 0.0f, 0.0f)) == float3(3.0f, 12.0f, 21.0f)));
