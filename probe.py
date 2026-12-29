@@ -28,10 +28,19 @@ if sys.argv[1] == "gcc":
         a.extra = base + inc; run.write(tmp + "/c0.cpp", run.cpp_source("glsl", [c], 0))
         print(run.sh(["g++", *run.cpp_flags(a), "-S", "-o", "-", tmp + "/c0.cpp"])[1][:9000])
 else:
-    cl = sorted(glob.glob("C:/Program Files*/Microsoft Visual Studio/*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/cl.exe"))[-1]
-    for d in (["/DSM_MAP"], []):
-        for opt in ("-O2", "-O1"):
-            for tool, extra in (("run.py", ["--gpu-refs"]), ("random_cases.py", ["--stored-refs"])):
-                p = subprocess.run([sys.executable, "tests/values/" + tool, "--lang", "hlsl", *extra, "--cxx", cl, "--opt=" + opt, "--", *inc, "/arch:AVX2", *d], capture_output=True, text=True)
-                print("==", d, opt, tool, p.returncode, flush=True)
-                print("\n".join(ln[:400] for ln in (p.stdout + p.stderr[-1500:]).splitlines() if "values (" not in ln), flush=True)
+    cl = sorted(glob.glob("C:/Program Files*/Microsoft Visual Studio/*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/cl.exe"))
+    print("== ", cl); cl = cl[-1]
+    def go(only, *f, opt="-O2"):
+        p = subprocess.run([sys.executable, "tests/values/run.py", "--lang", "hlsl", "--gpu-refs", "--only", only, "--show", "1", "--cxx", cl, "--opt=" + opt, "--", *inc, *f], capture_output=True, text=True)
+        print("==", only, opt, f, "ok" if p.returncode == 0 else "WRONG", flush=True)
+        if p.returncode: print("\n".join("  FAIL " + ln[:300] for ln in (p.stdout + p.stderr[-800:]).splitlines() if "values (" not in ln), flush=True)
+    A = "/arch:AVX2"
+    for f in ([A], [], ["/arch:AVX"], [A, "/DSM_MAP"], [A, "/DSM_V2"], [A, "/DSM_V3"], [A, "/Ob1"], [A, "/d2SSAOptimizer-"], [A, "/d2SLP-"], [A, "/Qvec-report:1"]):
+        go("h_double_asdouble", *f)
+    go("h_double", A); go("h_double", A, "/DSM_MAP"); go("h_double", A, "/DSM_V3")
+    d3 = rc.make_case("hlsl", "p", "double3 da", "uint3 lo, hi; asuint(da, lo, hi); double3 r = asdouble(lo, hi);")
+    a = types.SimpleNamespace(cxx=cl, opt="-O2", extra=inc + [A], env=None, lang="hlsl", syntax=False, jobs=2); run.set_compiler(a)
+    with tempfile.TemporaryDirectory() as tmp:
+        run.compile_cpp(a, [d3], tmp); c = run.compile_cmd(a, tmp + "/c0.cpp") + ["/FAs", "/Fa" + tmp + "/x.asm"]
+        r = run.sh(c, a.env) if a.env else run.sh(c); t = open(tmp + "/x.asm", errors="replace").read()
+        i = t.index("run_chunk_0"); print(r[0]); i = t.index("PROC", t.index("?run_chunk_0@@YAXXZ PROC")); print("ASM", t[i:i + 14000])

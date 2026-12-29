@@ -12,7 +12,9 @@
 namespace shader_math {
 namespace detail {
 
-using hreg = float16x4_t;
+// gcc has the elements (__fp16) and half_t (_Float16) not alias each other: a
+// component written through h[i] was not seen by a read of the register
+typedef float16x4_t hreg __attribute__((may_alias));
 
 struct hops {
     static SHADER_MATH_INLINE float32x4_t widen(hreg v) { return vcvt_f32_f16(v); }
