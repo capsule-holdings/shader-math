@@ -321,7 +321,7 @@ struct fvec<1, T, Lg> {
     SHADER_MATH_INLINE operator T() const { return comp_[0]; }
     template <class F>
         requires(is_soft_half_v<T> && std::is_floating_point_v<F>)
-    SHADER_MATH_INLINE explicit operator F() const {
+    SHADER_MATH_INLINE operator F() const {
         return static_cast<F>(static_cast<float>(comp_[0]));
     }
     SHADER_MATH_INLINE T& operator[](int) { return comp_[0]; }

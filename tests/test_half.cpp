@@ -399,6 +399,35 @@ static void test_half_select() {
     v.y *= d::half_t(2.0f);
     CHECK(float(v.y) == 12.0f);
 }
+// half scalars compute with other scalars as _Float16 does, on MSVC too
+static void test_half_scalars() {
+    using shader_math::hlsl::half;
+    half h = half(1.5);
+    const float f = 0.25f;
+    static_assert(std::is_same_v<decltype(h * f), float> && std::is_same_v<decltype(2 * h), half>);
+    static_assert(std::is_same_v<decltype(h * 2.0), double> && std::is_same_v<decltype(+h), half>);
+    CHECK(h - 3.0 == -1.5 && 5 + h == 6.5f && f - h == -1.25f && 0.75 / h == 0.5 && 2u * h == 3.0f);
+    CHECK(h > 1.0 && 2.0f > h && h >= 1 && h != 2u && 1.5 == h && !(h < f));
+    h = half(h + 1.5);
+    h = half(h * f);
+    CHECK(h == 0.75f);
+    CHECK(h++ == 0.75f && --h == 0.75f);
+    // one rounding only: 1 + 2^-11 + 2^-40 is above the middle of two halves
+    h = half(1.0 + 1.0 / 2048 + 1.0 / (1024.0 * 1024 * 1024 * 1024));
+    CHECK(h == 1.0009765625f);
+    h = half(-1.0 - 1.0 / 2048 - 1.0 / (1024.0 * 1024 * 1024 * 1024));
+    CHECK(h == -1.0009765625f);
+    h = half(1.0 + 1.0 / 2048);  // the middle, to even
+    CHECK(h == 1.0f);
+    // components
+    const shader_math::hlsl::int3 i(7, 8, 9);
+    const shader_math::hlsl::float3 v(0.5f, 2.5f, 3.5f);
+    const shader_math::hlsl::half3 w(4.0f, 5.0f, 6.0f);
+    CHECK(half(i.y) == 8 && half(v.y) == 2.5f && half(w.z) == 6.0f && half(v) == 0.5f);
+    const float g = w.x;
+    const double e = w.y;
+    CHECK(g == 4.0f && e == 5.0);
+}
 static void test_half_select_matrix() {
     namespace h = shader_math::hlsl;
     const h::half2x2 m(1.0f, 2.0f, 3.0f, 4.0f);
@@ -414,6 +443,7 @@ void test_half() {
     test_half_select<shader_math::hlsl::half3, shader_math::hlsl::half4>();
     test_half_select<shader_math::glsl::f16vec3, shader_math::glsl::f16vec4>();
     test_half_select_matrix();
+    test_half_scalars();
     test_half_hlsl();
     test_half_glsl();
     test_half_matrix_hlsl();

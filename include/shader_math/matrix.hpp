@@ -65,7 +65,7 @@ struct SHADER_MATH_MAY_ALIAS mswz {
     }
     template <class F>
         requires(is_soft_half_v<T> && std::is_floating_point_v<F>)
-    SHADER_MATH_INLINE explicit operator F() const {
+    SHADER_MATH_INLINE operator F() const {
         return static_cast<F>(static_cast<float>(d[RI * 4 + CI]));
     }
     // the other element of a ?: of half matrices, or a component, as for swz

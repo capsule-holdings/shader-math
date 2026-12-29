@@ -124,9 +124,11 @@ python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner bu
 python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner build/dxc_interop_values_check_runner --cxx g++ --new 7 --count 500 --shape nested
 ```
 
-`tests/values/random_refs` holds lavapipe's values of the stored cases. The macOS job compares NEON and Apple Clang with them and with the values of
-the GPU (below), as it has neither the shader compilers nor Vulkan. A build with `-DSHADER_MATH_STORED_VALUES=ON` does so
-on any platform (`ctest -R stored_values`). After changing `random_cases.txt`, write the values again for each language:
+`tests/values/random_refs` holds lavapipe's values of the stored cases. A build with `-DSHADER_MATH_STORED_VALUES=ON` compares with them
+and with the values of the GPU (below) on any platform (`ctest -R stored_values`); it needs neither the shader compilers nor
+Vulkan. The CI jobs for macOS, MSVC, clang, ARM, `x86-64-v3` and the oldest gcc and clang do so. A case that does not compile is
+listed and fails the test. Left out are the cases with `half` where the compiler has no such type, and with MSVC HLSL's `and()` and
+`or()`, which are operators there. After changing `random_cases.txt`, write the values again for each language:
 
 ```bash
 python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner build/dxc_interop_values_check_runner --save-ref tests/values/random_refs/hlsl.txt.xz

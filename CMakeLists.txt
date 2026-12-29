@@ -270,16 +270,21 @@ if(SHADER_MATH_BUILD_TESTS)
     # lavapipe (random_refs/), for the platforms without the shader compilers.
     if(SHADER_MATH_STORED_VALUES)
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        # the flags and options of this build, such as -march
+        separate_arguments(SM_VALUE_FLAGS NATIVE_COMMAND "${CMAKE_CXX_FLAGS}")
+        if(SHADER_MATH_FORCE_SCALAR)
+            list(APPEND SM_VALUE_FLAGS -DSHADER_MATH_FORCE_SCALAR)
+        endif()
         foreach(lang hlsl glsl)
             add_test(NAME stored_values_${lang}
                      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/run.py
                              --lang ${lang} --cxx ${CMAKE_CXX_COMPILER} --gpu-refs --
-                             "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>"
+                             "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>" ${SM_VALUE_FLAGS}
                      COMMAND_EXPAND_LISTS)
             add_test(NAME stored_values_${lang}_random
                      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/random_cases.py
                              --lang ${lang} --cxx ${CMAKE_CXX_COMPILER} --stored-refs --
-                             "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>"
+                             "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>" ${SM_VALUE_FLAGS}
                      COMMAND_EXPAND_LISTS)
             # they use every CPU by themselves
             set_tests_properties(stored_values_${lang} stored_values_${lang}_random PROPERTIES RUN_SERIAL ON)

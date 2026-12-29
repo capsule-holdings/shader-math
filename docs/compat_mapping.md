@@ -263,7 +263,7 @@ Whether code compiles:
 | Unqualified scalar `round(s)` | Ambiguous (an error) with libc++ and MSVC, because they have a global `::round(float)`. Compiles with libstdc++ |
 | `float16_t` | Ambiguous on ARM with `::float16_t` from `arm_neon.h` |
 | `vector r = v4` (without `<>`) | Compiles with clang and gcc 14, does not compile with gcc 13 |
-| half types | Require `_Float16` usable in C++ (x86: gcc 12+ / clang 15+, AArch64: gcc 13+). MSVC uses a software implementation. Without it, the types do not exist |
+| half types | Require `_Float16` usable in C++ (x86: gcc 12+ / clang 15+, AArch64: gcc 13+). MSVC uses a software implementation with the same conversions and mixed operands (`h * 2.0f` is a `float`, `h * 2` a `half`), but `c ? h : 2.0` with a `half` variable is ambiguous there (write `half(2.0)`). Without either, the types do not exist |
 | `std::format` | Only in environments that have `<format>` (gcc 13+ and others) |
 | `<windows.h>` | Requires `NOMINMAX`, because it conflicts with the `min` / `max` macros |
 

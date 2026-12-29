@@ -77,6 +77,8 @@ jobs:
             runner: blacksmith-2vcpu-ubuntu-2404
             cxx: clang++
             compile_time: true
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
           - name: linux-arm-gcc
             runner: blacksmith-2vcpu-ubuntu-2404-arm
             cxx: g++
@@ -84,11 +86,14 @@ jobs:
           - name: linux-arm-clang
             runner: blacksmith-2vcpu-ubuntu-2404-arm
             cxx: clang++
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
           - name: linux-x64-gcc-v3
             runner: blacksmith-2vcpu-ubuntu-2404
             cxx: g++
             bench: true
-            cmake_extra: -DCMAKE_CXX_FLAGS=-march=x86-64-v3
+            cmake_extra: -DCMAKE_CXX_FLAGS=-march=x86-64-v3 -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
           - name: linux-x64-clang-v2
             runner: blacksmith-2vcpu-ubuntu-2404
             cxx: clang++
@@ -106,7 +111,8 @@ jobs:
           - name: linux-arm-gcc-fp16
             runner: blacksmith-2vcpu-ubuntu-2404-arm
             cxx: g++
-            cmake_extra: -DCMAKE_CXX_FLAGS=-march=armv8.2-a+fp16
+            cmake_extra: -DCMAKE_CXX_FLAGS=-march=armv8.2-a+fp16 -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
           - name: linux-arm-gcc-scalar
             runner: blacksmith-2vcpu-ubuntu-2404-arm
             cxx: g++
@@ -115,6 +121,8 @@ jobs:
             runner: blacksmith-2vcpu-windows-2025
             cxx: cl
             package: true
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
           # MSVC detects FMA / SSE4.1 / AVX from /arch (__AVX2__ / __AVX__),
           # not from the GCC-style macros; _INIT keeps MSVC's default flags.
           - name: windows-x64-msvc-avx2
@@ -126,6 +134,8 @@ jobs:
           - name: windows-arm64-msvc
             runner: windows-11-arm
             cxx: cl
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
           # source-based coverage of include/ over the SIMD and scalar test
           # binaries; the report goes to the job summary (nothing is gated)
           - name: linux-x64-clang-coverage
@@ -147,6 +157,8 @@ jobs:
             runner: blacksmith-2vcpu-ubuntu-2204
             cxx: g++-10
             packages: g++-10
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
           - name: linux-arm-gcc10-min
             runner: blacksmith-2vcpu-ubuntu-2204-arm
             cxx: g++-10
@@ -155,6 +167,8 @@ jobs:
             runner: blacksmith-2vcpu-ubuntu-2204
             cxx: clang++-14
             packages: clang-14
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON
+            interop_tests: stored_values
           - name: macos-arm-appleclang
             runner: macos-15
             cxx: clang++

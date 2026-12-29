@@ -415,8 +415,8 @@ def write(path, text):
         f.write(text)
 
 
-def sh(cmd):
-    p = subprocess.run(cmd, capture_output=True, text=True)
+def sh(cmd, env=None):
+    p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", env=env)
     return p.returncode, p.stdout + p.stderr
 
 
@@ -435,9 +435,9 @@ def runner_cmd(args, input_path, words, files):
     return [args.runner, *vendor, input_path, str(words), str(len(SETS)), *files]
 
 
-def parallel(jobs, cmds):
+def parallel(jobs, cmds, env=None):
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as ex:
-        return list(ex.map(sh, cmds))
+        return list(ex.map(lambda cmd: sh(cmd, env), cmds))
 
 
 def chunks(seq, n):
@@ -561,17 +561,95 @@ def load_ref(path, todo):
 
 
 def cpp_flags(args):
-    return ["-std=c++20", *args.opt.split(), "-I" + os.path.join(ROOT, "include"), "-I" + HERE, *args.extra]
+    include = ["-I" + os.path.join(ROOT, "include"), "-I" + HERE]
+    if conformance.is_msvc(args.cxx):
+        # the defaults of CMake's Release builds; /w: the cases convert as shaders do
+        return ["/nologo", "/std:c++20", "/Zc:__cplusplus", "/permissive-", "/EHsc", "/bigobj", "/utf-8", "/w",
+                "/O2" if args.opt == "-O2" else "/O1", *include, *args.extra]
+    return ["-std=c++20", *args.opt.split(), *include, *args.extra]
+
+
+def compile_cmd(args, src):
+    out = ["/Fo" + src + ".o"] if conformance.is_msvc(args.cxx) else ["-o", src + ".o"]
+    return [args.cxx, *cpp_flags(args), "-c", src, *out]
+
+
+def link_cmd(args, srcs, exe):
+    out = ["/Fe" + exe] if conformance.is_msvc(args.cxx) else ["-o", exe]
+    return [args.cxx, *cpp_flags(args), *[s + ".o" for s in srcs], *out]
+
+
+def blame(name, text, out):
+    """{index of a case: its first error} from what a compiler says about the source `text` of several cases."""
+    owner, k = [None], None  # the case of each line
+    for ln in text.split("\n"):
+        m = re.match(r"(?:static )?void case_(\d+)\(", ln)
+        k = int(m.group(1)) if m else k
+        owner.append(k)
+        k = None if ln == "}" else k
+    name, bad, last = re.escape(name), {}, ""
+    at = re.compile(rf"{name}:(\d+):.*(?:error|requested here|required from)|ERROR: .*{name}:(\d+):"
+                    rf"|{name}\((\d+)(?:,\d+)?\): (?:fatal error|error|note: see reference)")
+    for ln in out.splitlines():
+        if "error" in ln:
+            last = re.sub(r"^.*?error:?\s*", "", ln).strip()
+        m = at.search(ln)
+        if m and owner[int(m.group(1) or m.group(2) or m.group(3))] is not None:
+            bad.setdefault(owner[int(m.group(1) or m.group(2) or m.group(3))], last)
+    return bad
 
 
 def compile_cpp(args, todo, tmp):
-    parts = chunks(todo, 100)
+    """Compile and link the C++ side. Returns the cases that compile, and prints those that do not."""
+    parts, texts, rejected = chunks(todo, 100), {}, set()
     write(f"{tmp}/main.cpp", cpp_main(len(parts), STRIDE))
-    for i, part in enumerate(parts):
-        write(f"{tmp}/c{i}.cpp", cpp_source(args.lang, part, i, args.syntax))
+    fail_on([sh(compile_cmd(args, f"{tmp}/main.cpp"), args.env)], ["main.cpp"])
+    again = list(range(len(parts)))
+    while again:
+        for i in again:
+            texts[i] = cpp_source(args.lang, parts[i], i, args.syntax)
+            write(f"{tmp}/c{i}.cpp", texts[i])
+        results = list(zip(again, parallel(args.jobs, [compile_cmd(args, f"{tmp}/c{i}.cpp") for i in again], args.env)))
+        again = []
+        for i, (rc, out) in results:
+            if rc:
+                bad = blame(f"c{i}.cpp", texts[i], out)
+                if not bad:
+                    fail_on([(rc, out)], [f"c{i}.cpp"])
+                for k, why in sorted(bad.items()):
+                    c = parts[i][k]
+                    print(f"does not compile: {c.cid}: ({', '.join(t.name + ' ' + n for t, n in c.params)}) {c.body}\n     {why[:300]}")
+                    rejected.add(c.cid)
+                parts[i] = [c for k, c in enumerate(parts[i]) if k not in bad]
+                again.append(i)
     srcs = [f"{tmp}/main.cpp"] + [f"{tmp}/c{i}.cpp" for i in range(len(parts))]
-    fail_on(parallel(args.jobs, [[args.cxx, *cpp_flags(args), "-c", s, "-o", s + ".o"] for s in srcs]), srcs)
-    fail_on([sh([args.cxx, *cpp_flags(args), *[s + ".o" for s in srcs], "-o", f"{tmp}/cpp"])], ["link"])
+    fail_on([sh(link_cmd(args, srcs, f"{tmp}/cpp" + ".exe" * conformance.is_msvc(args.cxx)), args.env)], ["link"])
+    if rejected:
+        print(f"{args.lang}: {len(rejected)} of {len(todo)} cases do not compile")
+    return [c for c in todo if c.cid not in rejected]
+
+
+HALF_NAME = re.compile(r"\b(?:half|float16_t|f16vec|f16mat|min16float|min10float|pack2x16float|packFloat2x16)|\d(?:[hH]|hf|HF)\b")
+
+
+def set_compiler(args):
+    """What there is to know about the C++ compiler."""
+    args.env, args.no_half = None, False
+    if args.cxx:
+        if conformance.is_msvc(args.cxx):
+            args.env = conformance.msvc_env(args.cxx)
+        probe_args = argparse.Namespace(cxx=args.cxx, env=args.env, extra=["-I" + os.path.join(ROOT, "include"), *args.extra])
+        args.no_half = not re.search(r"^has_half\s*$", conformance.preprocess(
+            probe_args, "#include <shader_math/config.hpp>\n#if defined(SHADER_MATH_HAS_HALF)\nhas_half\n#endif\n"), re.M)
+
+
+def without_half(args, todo):
+    """The cases without half types, where the compiler has none (gcc before 12)."""
+    if not args.no_half:
+        return todo
+    left = [c for c in todo if not HALF_NAME.search(c.body) and all(t.kind != "h" for t, _ in [*c.params, *c.locals])]
+    print(f"not compared: {len(todo) - len(left)} cases with half, which this compiler does not have")
+    return left
 
 
 def run_cpp(todo, tmp, input_path):
@@ -604,8 +682,8 @@ def probe(args, todo, tmp):
             cmds.append(shader_cmd(args, src, f"{tmp}/p{i}.spv"))
         else:
             write(f"{tmp}/p{i}.cpp", cpp_source(args.lang, [c], 0, args.syntax))
-            cmds.append([args.cxx, *cpp_flags(args), "-fsyntax-only", f"{tmp}/p{i}.cpp"])
-    results = parallel(args.jobs, cmds)
+            cmds.append([args.cxx, *cpp_flags(args), "/Zs" if conformance.is_msvc(args.cxx) else "-fsyntax-only", f"{tmp}/p{i}.cpp"])
+    results = parallel(args.jobs, cmds, args.env)
     if args.runner:
         write_inputs(f"{tmp}/input.bin")
         runs = [i for i, (rc, _) in enumerate(results) if rc == 0]
@@ -744,6 +822,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
     args = ap.parse_args(argv)
     args.extra = extra
+    set_compiler(args)
 
     if args.seeds and not (args.runner and args.cxx):
         ap.error("--seeds needs --runner and --cxx")
@@ -779,8 +858,11 @@ def main():
             save_ref(args.save_ref, todo, ref)
         if not args.cxx:
             return 0
-        cpp_cases, ok = every if args.gpu_refs else todo, True
-        compile_cpp(args, cpp_cases, tmp)
+        run_cases = todo  # what the kernels were made of
+        wanted = without_half(args, every if args.gpu_refs else todo)
+        cpp_cases = compile_cpp(args, wanted, tmp)
+        ok, ids = len(cpp_cases) == len(wanted), {c.cid for c in cpp_cases}
+        every, todo = [c for c in every if c.cid in ids], [c for c in todo if c.cid in ids]
         cpp = run_cpp(cpp_cases, tmp, input_path)
         if ref is not None:
             ok = not compare(args, [c for c in todo if c.cid in ref], ref, cpp, values, args.lang)
@@ -788,7 +870,7 @@ def main():
             ok = compare_gpu(args, every, cpp, values) and ok
         for seed in filter(None, args.seeds.split(",")):
             values = write_inputs(input_path, int(seed))
-            ref = run_reference(args, todo, tmp, input_path)
+            ref = run_reference(args, run_cases, tmp, input_path)
             cpp = run_cpp(cpp_cases, tmp, input_path)
             ok = not compare(args, todo, ref, cpp, values, f"{args.lang}, seed {seed}", reasons=False) and ok
         return 0 if ok else 1
