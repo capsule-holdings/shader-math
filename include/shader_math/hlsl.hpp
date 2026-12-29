@@ -1616,27 +1616,21 @@ template <class A, class Lo, class Hi>
     requires detail::HlslOutCall<A, Lo, Hi>
 SHADER_MATH_INLINE void asuint(const A& a, Lo&& lo, Hi&& hi) {
     constexpr int shape = detail::hfn_shape<A, Lo, Hi>();
-    auto half = [&a](int shift) {
+    // Reads the halves from memory: with shifts of the 64-bit value, MSVC (19.44
+    // and 19.52, /O2) gave one half for the other
+    auto half = [&a](int k) {
         return detail::hmap<double, shape>(
-            [shift](const auto& x) {
-#if defined(SM_V3)
-                return detail::map_int_lanes<uint>(x, [shift](double d) {
-                    uint t[2]; std::memcpy(t, &d, 8); return t[shift / 32];
-                });
-#elif defined(SM_V5)
-                using X = std::remove_cvref_t<decltype(x)>;
-                uint t[8]; std::memcpy(t, x.q_.v, 32); const int k = shift / 32;
-                return detail::lvec<X::size_v, uint>(detail::vops<uint>::set(t[k], t[2 + k], t[4 + k], t[6 + k]));
-#else
-                return detail::map_int_lanes<uint>(x, [shift](double d) {
-                    return static_cast<uint>(detail::bitcast_lane<uint64_t>(d) >> shift);
-                });
-#endif
+            [k](const auto& x) {
+                uint t[8];
+                static_assert(sizeof t == sizeof x.q_.v);
+                std::memcpy(t, x.q_.v, sizeof t);
+                return detail::lvec<std::remove_cvref_t<decltype(x)>::size_v, uint>(
+                    detail::vops<uint>::set(t[k], t[2 + k], t[4 + k], t[6 + k]));
             },
             a);
     };
     const auto l = half(0);
-    const auto h = half(32);
+    const auto h = half(1);
     detail::hassign(lo, l);
     detail::hassign(hi, h);
 }

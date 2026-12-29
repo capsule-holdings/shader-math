@@ -262,8 +262,7 @@ void test_hlsl_double() {
     int3 ivlo, ivhi;
     asuint(bits_in, ivlo, ivhi);
     CHECK(all(asdouble(ivlo, ivhi) == bits_in));
-    // values the compiler does not know: MSVC 19.44 with /arch:AVX2 /O2 took a
-    // high half for the third low half
+    // values the compiler does not know: MSVC with /O2 took one half for the other
     volatile double in[3] = {0.328166976, 1.42544543, -0.814837293};
     const double3 rt(in[0], in[1], in[2]);
     asuint(rt, vlo, vhi);
@@ -462,6 +461,14 @@ void test_glsl_double() {
     CHECK_EQD(packDouble2x32(parts), -2.5);
     CHECK_EQD(packDouble2x32(ivec2(0, 0x3FF00000)), 1.0);
     CHECK(unpackDouble2x32(1.0f) == uvec2(0u, 0x3FF00000u));
+    {
+        volatile double in[2] = {0.328166976, -0.814837293};
+        const double a = in[0], b = in[1];
+        const uvec2 ha = unpackDouble2x32(a), hb = unpackDouble2x32(b), hc = unpackDouble2x32(-2.5);
+        CHECK(ha.x == 0x0F63059Au && packDouble2x32(ha) == a && packDouble2x32(hb) == b);
+        CHECK(hc.x == 0u && hc.y == 0xC0040000u && packDouble2x32(hc) == -2.5);
+        CHECK(packDouble2x32(uvec2(hc.x, ha.y)) == packDouble2x32(uvec2(0u, ha.y)));
+    }
 
     const dvec2 dv(1.0, -2.5);
     const i64vec2 di = doubleBitsToInt64(dv);
