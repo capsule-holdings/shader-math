@@ -112,6 +112,8 @@ option(SHADER_MATH_STORED_VALUES
        "Compare with the stored values of the real shader compilers (needs python3)" OFF)
 set(SHADER_MATH_STORED_VALUES_OPT "-O1" CACHE STRING
     "Optimization levels of SHADER_MATH_STORED_VALUES, separated by commas")
+set(SHADER_MATH_STORED_VALUES_CONSTANT 0 CACHE STRING
+    "SHADER_MATH_STORED_VALUES: also compare with this many input sets of each case as constants")
 option(SHADER_MATH_INTEROP_GLSL
        "Build the GLSL cross-check (needs glslangValidator, Vulkan, python3)" OFF)
 option(SHADER_MATH_WARNINGS_AS_ERRORS
@@ -235,6 +237,13 @@ if(SHADER_MATH_BUILD_TESTS)
         add_test(NAME shader_math_tests_operator_names COMMAND shader_math_tests_operator_names)
     endif()
 
+    # What has to hold with fast-math too.
+    add_executable(shader_math_tests_fast_math tests/test_fast_math.cpp)
+    target_link_libraries(shader_math_tests_fast_math PRIVATE shader_math)
+    target_compile_options(shader_math_tests_fast_math PRIVATE $<IF:$<BOOL:${MSVC}>,/fp:fast,-ffast-math>)
+    shader_math_warnings(shader_math_tests_fast_math)
+    add_test(NAME shader_math_tests_fast_math COMMAND shader_math_tests_fast_math)
+
     # Approximate-equivalence proof for the batch skinning backends (pure CPU,
     # no SDL): oracle bound + pairwise agreement + invariance properties.
     add_executable(skin_batch_check tests/test_skin_batch.cpp)
@@ -278,22 +287,32 @@ if(SHADER_MATH_BUILD_TESTS)
             list(APPEND SM_VALUE_FLAGS -DSHADER_MATH_FORCE_SCALAR)
         endif()
         string(REPLACE "," ";" SM_VALUE_LEVELS "${SHADER_MATH_STORED_VALUES_OPT}")
+        set(SM_VALUE_CONSTANTS 0)
+        if(SHADER_MATH_STORED_VALUES_CONSTANT)
+            list(APPEND SM_VALUE_CONSTANTS ${SHADER_MATH_STORED_VALUES_CONSTANT})
+        endif()
         foreach(level IN LISTS SM_VALUE_LEVELS)
             string(MAKE_C_IDENTIFIER "${level}" suffix)
             foreach(lang hlsl glsl)
-                set(name stored_values_${lang}${suffix})
-                add_test(NAME ${name}
-                         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/run.py
-                                 --lang ${lang} --cxx ${CMAKE_CXX_COMPILER} --opt=${level} --gpu-refs --
-                                 "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>" ${SM_VALUE_FLAGS}
-                         COMMAND_EXPAND_LISTS)
-                add_test(NAME ${name}_random
-                         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/random_cases.py
-                                 --lang ${lang} --cxx ${CMAKE_CXX_COMPILER} --opt=${level} --stored-refs --
-                                 "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>" ${SM_VALUE_FLAGS}
-                         COMMAND_EXPAND_LISTS)
-                # they use every CPU by themselves
-                set_tests_properties(${name} ${name}_random PROPERTIES RUN_SERIAL ON)
+                foreach(constant IN LISTS SM_VALUE_CONSTANTS)
+                    set(name stored_values_${lang}${suffix})
+                    if(constant)
+                        string(APPEND name _constant)
+                    endif()
+                    set(common --lang ${lang} --cxx ${CMAKE_CXX_COMPILER} --opt=${level} --constant ${constant})
+                    add_test(NAME ${name}
+                             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/run.py
+                                     ${common} --gpu-refs --
+                                     "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>" ${SM_VALUE_FLAGS}
+                             COMMAND_EXPAND_LISTS)
+                    add_test(NAME ${name}_random
+                             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/random_cases.py
+                                     ${common} --stored-refs --
+                                     "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>" ${SM_VALUE_FLAGS}
+                             COMMAND_EXPAND_LISTS)
+                    # they use every CPU by themselves
+                    set_tests_properties(${name} ${name}_random PROPERTIES RUN_SERIAL ON)
+                endforeach()
             endforeach()
         endforeach()
     endif()

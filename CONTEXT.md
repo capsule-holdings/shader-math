@@ -218,7 +218,7 @@ nearest ancestor that passed CI contains only documentation).
 - Backends: Linux x64 (SSE2 / x86-64-v2 = SSE4.1 / ivybridge = AVX+F16C without FMA /
   x86-64-v3 = FMA+AVX), Linux ARM
   (NEON / armv8.2-a+fp16), FORCE_SCALAR (x64 / ARM)
-- Compilers: g++ / clang++, MSVC (SSE2 / `/arch:AVX2` / ARM64), Apple Clang (macOS arm64),
+- Compilers: g++ / clang++, MSVC (SSE2 / `/arch:AVX2` / ARM64), clang-cl, Apple Clang (macOS arm64),
   minimum versions (gcc 10 x64 / ARM, clang 14)
 - Quality: Debug ASan/UBSan, codegen checks (disassembly is used to confirm fmadd / roundps / inlining),
   consumer-side validation of the CMake package (install + `find_package` / `add_subdirectory`)

@@ -77,7 +77,7 @@ jobs:
             runner: blacksmith-2vcpu-ubuntu-2404
             cxx: clang++
             compile_time: true
-            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON -DSHADER_MATH_STORED_VALUES_OPT=-O3
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON -DSHADER_MATH_STORED_VALUES_OPT=-O3 -DSHADER_MATH_STORED_VALUES_CONSTANT=2
             interop_tests: stored_values
           - name: linux-arm-gcc
             runner: blacksmith-2vcpu-ubuntu-2404-arm
@@ -92,7 +92,7 @@ jobs:
             runner: blacksmith-2vcpu-ubuntu-2404
             cxx: g++
             bench: true
-            cmake_extra: -DCMAKE_CXX_FLAGS=-march=x86-64-v3 -DSHADER_MATH_STORED_VALUES=ON -DSHADER_MATH_STORED_VALUES_OPT=-O3
+            cmake_extra: -DCMAKE_CXX_FLAGS=-march=x86-64-v3 -DSHADER_MATH_STORED_VALUES=ON -DSHADER_MATH_STORED_VALUES_OPT=-O3 -DSHADER_MATH_STORED_VALUES_CONSTANT=2
             interop_tests: stored_values
           - name: linux-x64-clang-v2
             runner: blacksmith-2vcpu-ubuntu-2404
@@ -128,7 +128,13 @@ jobs:
           - name: windows-x64-msvc-avx2
             runner: blacksmith-2vcpu-windows-2025
             cxx: cl
-            cmake_extra: -DCMAKE_CXX_FLAGS_INIT=/arch:AVX2 -DSHADER_MATH_STORED_VALUES=ON -DSHADER_MATH_STORED_VALUES_OPT=-O2
+            cmake_extra: -DCMAKE_CXX_FLAGS_INIT=/arch:AVX2 -DSHADER_MATH_STORED_VALUES=ON -DSHADER_MATH_STORED_VALUES_OPT=-O2 -DSHADER_MATH_STORED_VALUES_CONSTANT=2
+            interop_tests: stored_values
+          # clang with MSVC's options, library and calling convention
+          - name: windows-x64-clang-cl
+            runner: blacksmith-2vcpu-windows-2025
+            cxx: clang-cl
+            cmake_extra: -G Ninja -DCMAKE_BUILD_TYPE=Release '-DCMAKE_CXX_COMPILER=C:/Program Files/LLVM/bin/clang-cl.exe' -DSHADER_MATH_STORED_VALUES=ON -DSHADER_MATH_STORED_VALUES_OPT=-O2 -DSHADER_MATH_STORED_VALUES_CONSTANT=2
             interop_tests: stored_values
           # MSVC on AArch64: NEON through MSVC's arm64_neon.h (float32x4_t
           # is the __n128 union there). GitHub-hosted, free for public repos.
@@ -341,7 +347,7 @@ jobs:
       - name: Build
         shell: bash
         env:
-          CL: -MP
+          CL: ${{ matrix.cxx == 'cl' && '-MP' || '' }}
         run: |
           jobs=${NUMBER_OF_PROCESSORS:-$(getconf _NPROCESSORS_ONLN)}
           cmake --build build --config ${{ matrix.build_type || 'Release' }} --parallel $jobs

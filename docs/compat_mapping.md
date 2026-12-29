@@ -140,7 +140,7 @@ matrices is HLSL only (GLSL functions take only genType).
 | `modf(x, out ip)` | Same name | ○ / ○ | The fractional part of ±inf is NaN in HLSL (as in DXIL) and ±0 in GLSL |
 | `frexp(x, out e)` (exponent is float) | `frexp(x, out ivec e)` | ○ / ○ | GLSL uses int exponents; works for float, double and half. The mantissa has no sign in HLSL (as in DXIL) and the sign of x in GLSL |
 | `ldexp(x, e)` (exponent is float) | `ldexp(x, ivec e)` | ○ / ○ | Same as above |
-| `isnan` `isinf` | Same names | ○ / ○ | Scalars are also allowed. Under `-ffast-math`, NaN checks may be removed |
+| `isnan` `isinf` | Same names | ○ / ○ | Scalars are also allowed. Under `-ffast-math` they look at the bits (see [Toolchain differences](#toolchain-differences)) |
 | `isfinite` `isnormal` | − | ○ / − | HLSL classifies a `double` after converting it to float, as DXC does (`isfinite(1e200)` is false) |
 | `sincos(x, out s, out c)` | − | ○ / − | |
 | `dot` `cross` `length` `distance` `normalize` `reflect` `refract` `faceforward` | Same names | ○ / ○ | Scalar versions are also allowed. `refract` returns zero on total internal reflection |
@@ -263,7 +263,7 @@ Whether code compiles:
 | Unqualified scalar `round(s)` | Ambiguous (an error) with libc++ and MSVC, because they have a global `::round(float)`. Compiles with libstdc++ |
 | `float16_t` | Ambiguous on ARM with `::float16_t` from `arm_neon.h` |
 | `vector r = v4` (without `<>`) | Compiles with clang and gcc 14, does not compile with gcc 13 |
-| half types | Require `_Float16` usable in C++ (x86: gcc 12+ / clang 15+, AArch64: gcc 13+). MSVC uses a software implementation with the same conversions and mixed operands (`h * 2.0f` is a `float`, `h * 2` a `half`), but `c ? h : 2.0` with a `half` variable is ambiguous there (write `half(2.0)`). Without either, the types do not exist |
+| half types | Require `_Float16` usable in C++ (x86: gcc 12+ / clang 15+, AArch64: gcc 13+). MSVC, and clang-cl on x86, use a software implementation with the same conversions and mixed operands (`h * 2.0f` is a `float`, `h * 2` a `half`), but `c ? h : 2.0` with a `half` variable is ambiguous there (write `half(2.0)`). Without either, the types do not exist |
 | `std::format` | Only in environments that have `<format>` (gcc 13+ and others) |
 | `<windows.h>` | Requires `NOMINMAX`, because it conflicts with the `min` / `max` macros |
 
@@ -283,7 +283,12 @@ Values:
   SIMD (within 0.52 ulp). They also differ from GPUs
 - With ARMv8.2 FEAT_FP16, half is rounded to fp16 after every operation. Otherwise it is widened to f32, computed, and
   converted back (rounded twice)
-- Under `-ffast-math`, NaN checks and the NaN rules of `min` / `max` may break (DXC's DXIL is also fast-math)
+- Under `-ffast-math` (`/fp:fast`) the compiler assumes that there is no NaN and no infinity (DXC's DXIL is also
+  fast-math), so where one goes in or should come out (`log(-1.0)`, `pow(-2.0, t)`), any value can result, and the NaN
+  rules of `min` / `max` may break. Finite results agree, up to rounding. `isnan` / `isinf` / `isfinite` / `isnormal` of
+  vectors look at the bits and still find most NaNs and infinities; an unqualified call with a scalar is `std::isnan` and
+  the like, which find none. HLSL's `isfinite` of a `double` vector is
+  true for values beyond the range of `float` (`1e200`), which it otherwise takes for infinite
 - Denormals: CPUs handle them by default. GPUs often flush them to zero
 - The unused lanes of `floatN` (N < 4) have unspecified values. With floating-point exception trapping enabled,
   exceptions may be raised

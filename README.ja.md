@@ -98,7 +98,7 @@ void glsl_side() {
   `determinant` / `inverse` も half のまま計算する。真の fp16 は underflow / overflow が早いので、条件の悪い行列を渡さないこと
   - `sizeof(half3) == 8`（4×binary16 パック）。`sizeof(float3) == 16` と同様、**言語互換であり GPU ABI ではない**
   - **half と float を混ぜた演算は float で計算する**（`half3 * float3` と `half3 * 2.0f` は `float3`）。HLSL は戻す方向も暗黙変換し（`half3 r = h * a;`）、GLSL は拡げる方向だけ（`vec3 r = h;`）。接尾辞の無いリテラルは言語に従う: HLSL の `h * 2.0` は `half3` のまま（`double` の変数はこのリテラルと区別できない）、GLSL の `h * 2.0` は `vec3`
-  - コンパイラ下限: gcc/clang は C++ で使える `_Float16` が必要（x86 では gcc 12+ / clang 15+、AArch64 では gcc 13+）。MSVC はビット格納のソフトウェア型で対応。未対応コンパイラでは half 型群は定義されない（float 面は無影響）
+  - コンパイラ下限: gcc/clang は C++ で使える `_Float16` が必要（x86 では gcc 12+ / clang 15+、AArch64 では gcc 13+）。MSVC と x86 の clang-cl はビット格納のソフトウェア型で対応。未対応コンパイラでは half 型群は定義されない（float 面は無影響）
   - ARM ターゲットでは `arm_neon.h` がグローバル `float16_t` を定義するため、`using namespace glsl` 下の非修飾 `float16_t` は曖昧になる。`glsl::float16_t` と修飾するか `hlsl::half` を使う
 - 行列: HLSL は R,C ∈ {1,2,3,4} の全16形（`float1x1`〜`float4x4`、`double1x1`〜`double4x4`、`half1x1`〜`half4x4`、`int1x1`〜`uint4x4`、`bool1x1`〜`bool4x4`、`matrix<T, R, C>`）、GLSL は C,R ∈ {2,3,4} の全9形。`hlsl::floatRxC`（行格納・行優先 ctor）と `glsl::matCxR`（列格納・列優先 ctor）は **別型**、相互変換は explicit（R,C ≥ 2 の形）
 - 対応関係は非正方で入れ替わる: `float3x4`（3行4列）≡ `mat4x3`（4列3行）
@@ -334,7 +334,7 @@ genType = スカラー / ベクトルだけなので `glsl` で `abs(mat3)` は�
 - `refract` は全反射（k < 0）でゼロベクトル。`reflect` / `refract` の法線は正規化済みを前提
 - `modf(x, ip)` の戻り値は x と同符号の小数部、`ip` に整数部。±inf の小数部は HLSL が NaN、GLSL が ±0
 - `frexp` の仮数は、HLSL は DXC の DXIL と同じく |x| のもの、GLSL は x の符号付き
-- `isnan` / `isinf` / `isfinite` / `isnormal` は `bool2/3/4` を返す（`-ffast-math` 下では NaN 判定が消えうる）
+- `isnan` / `isinf` / `isfinite` / `isnormal` は `bool2/3/4` を返す（`-ffast-math` 下では、スカラーの判定は C++ 標準ライブラリのもので、NaN も無限大も見つけない）
 - Windows で `<windows.h>` を使う場合は `NOMINMAX` が必要（`min` / `max` マクロと衝突）
 
 ## 0.7 からの移行
@@ -464,9 +464,9 @@ C++ に貼ったとき、DXC / glslang と同じものを受け付け・弾く�
 デモ: `-DSHADER_MATH_DEMO_SDLGPU=ON` で SDL_GPU + FBX（ufbx）+ CPU スキニングの
 サンプルをビルドできる（[examples/sdl_gpu_skinning/](examples/sdl_gpu_skinning/README.md)）。
 
-要件: C++20（concepts）。gcc 10+ / clang 14+ / MSVC 19.30+ / Apple Clang。
+要件: C++20（concepts）。gcc 10+ / clang 14+ / MSVC 19.30+ / clang-cl / Apple Clang。
 gcc 10 と clang 14 は CI で下限として確認している（clang 11〜12 はコンパイラ内部エラー、13 は誤警告が出る）。
-MSVC と Apple Clang は CI ランナーの既定版のみ確認。
+MSVC・clang-cl・Apple Clang は CI ランナーの既定版のみ確認。
 
 ## 既知の逸脱（HLSL/GLSL との差分）
 

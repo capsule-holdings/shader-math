@@ -126,12 +126,15 @@ python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner bu
 
 `tests/values/random_refs` holds lavapipe's values of the stored cases. A build with `-DSHADER_MATH_STORED_VALUES=ON` compares with them
 and with the values of the GPU (below) on any platform (`ctest -R stored_values`); it needs neither the shader compilers nor
-Vulkan. The CI jobs for macOS, MSVC, clang, ARM, `x86-64-v3` and the oldest gcc and clang do so.
+Vulkan. The CI jobs for macOS, MSVC, clang-cl, clang, ARM, `x86-64-v3` and the oldest gcc and clang do so.
 `-DSHADER_MATH_STORED_VALUES_OPT=-O1,-O2` sets the optimization levels, each with tests of its own (`-O1` by default;
 `/O1` or `/O2` with MSVC). A level can carry more flags: the job for ARM's half arithmetic runs `-O3 -ffp-contract=off`,
-as gcc otherwise rounds `h * a + b` once, which shows in the last bits of a half. A case that does not compile is
-listed and fails the test. Left out are the cases with `half` where the compiler has no such type, and with MSVC HLSL's `and()` and
-`or()`, which are operators there, and two cases that mix a `half` with a `double` or an `int` in `?:`. After changing `random_cases.txt`, write the values again for each language:
+as gcc otherwise rounds `h * a + b` once, which shows in the last bits of a half.
+`-DSHADER_MATH_STORED_VALUES_CONSTANT=4` adds tests that give 4 of the input sets of each case as literals
+(`--constant 4`), so that the compiler computes the results rather than the CPU. Four of the CI
+jobs do this, with 2 sets. A case that does not compile is listed and fails the test. Left out are the cases with `half` where the
+compiler has no such type, with MSVC HLSL's `and()` and `or()`, which are operators there, and with a software `half` (MSVC, clang-cl)
+two cases that mix it with a `double` or an `int` in `?:`. After changing `random_cases.txt`, write the values again for each language:
 
 ```bash
 python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner build/dxc_interop_values_check_runner --save-ref tests/values/random_refs/hlsl.txt.xz

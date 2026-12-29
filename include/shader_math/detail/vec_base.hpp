@@ -244,6 +244,37 @@ SHADER_MATH_INLINE freg to_f32_regs(const vreg<T>& r) {
     else
         return vops<T>::widen(r);
 }
+
+#if defined(SHADER_MATH_FINITE_MATH)
+// Lanes whose absolute value has bits in [lo, hi], given for float or, with
+// T = double, for double. An integer comparison, which the compiler keeps where
+// it takes `x == inf` for false; half lanes are widened, which is exact.
+template <class T, class B>
+SHADER_MATH_INLINE mreg lanes_abs_bits(const vreg<T>& r, B lo, B hi) {
+    using O = vops<B>;
+    if constexpr (std::is_same_v<T, double>) {
+        B t[4];
+        static_assert(sizeof t == sizeof r.v);
+        std::memcpy(t, r.v, sizeof t);
+        const auto a = O::band(O::load4(t), O::splat(std::numeric_limits<B>::max()));
+        return ops::m_and(O::cmp_ge(a, O::splat(lo)), O::cmp_le(a, O::splat(hi)));
+    } else {
+        const auto a = O::band(O::bits_from_f32(to_f32_regs<T>(r)), O::splat(std::numeric_limits<B>::max()));
+        return ops::m_and(O::cmp_ge(a, O::splat(lo)), O::cmp_le(a, O::splat(hi)));
+    }
+}
+template <class T>
+using fbits_t = std::conditional_t<std::is_same_v<T, double>, std::int64_t, std::int32_t>;
+template <class T>
+inline constexpr fbits_t<T> inf_bits = 0x7F800000;
+template <>
+inline constexpr std::int64_t inf_bits<double> = 0x7FF0000000000000;
+// the smallest normal value
+template <class T>
+inline constexpr fbits_t<T> min_bits = sizeof(T) == 2 ? 0x38800000 : 0x00800000;
+template <>
+inline constexpr std::int64_t min_bits<double> = 0x0010000000000000;
+#endif
 template <class T>
 SHADER_MATH_INLINE vreg<T> from_f32_regs(freg f) {
     if constexpr (std::is_same_v<T, float>)
