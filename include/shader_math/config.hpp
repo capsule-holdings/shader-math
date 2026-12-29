@@ -7,6 +7,25 @@
 
 #define SHADER_MATH_INLINE BOOST_FORCEINLINE
 
+// After the parameters of a function: a warning of clang at a call for which
+// Cond holds. SHADER_MATH_IS_VARIABLE(k) in it is whether the argument k is no
+// constant. gcc and MSVC have nothing like it.
+#if defined(__clang__) && defined(__has_attribute)
+#  if __has_attribute(diagnose_if)
+#    define SHADER_MATH_WARN_INT_CUT(Cond)                                               \
+        _Pragma("clang diagnostic push")                                                 \
+        _Pragma("clang diagnostic ignored \"-Wgcc-compat\"") /* for -Wpedantic */        \
+        __attribute__((diagnose_if(                                                      \
+            Cond, "this int takes the 16-bit type of the vector next to it, as a literal does; " \
+                  "write int3(k) to compute in int, or int16_t(k)", "warning")))         \
+        _Pragma("clang diagnostic pop")
+#    define SHADER_MATH_IS_VARIABLE(k) !__builtin_constant_p(k)
+#  endif
+#endif
+#if !defined(SHADER_MATH_WARN_INT_CUT)
+#  define SHADER_MATH_WARN_INT_CUT(Cond)
+#endif
+
 // Swizzle / element proxies read and write the bytes of the fvec / matrix that
 // holds them through their own type. GCC's type-based alias analysis treats
 // those accesses as unrelated to accesses through the holder unless the proxy

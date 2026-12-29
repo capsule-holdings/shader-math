@@ -237,6 +237,14 @@ if(SHADER_MATH_BUILD_TESTS)
         add_test(NAME shader_math_tests_operator_names COMMAND shader_math_tests_operator_names)
     endif()
 
+    # Which calls clang warns about: the build fails where the warnings differ.
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC)
+        add_library(shader_math_int_cut_warnings OBJECT tests/int_cut_warnings.cpp)
+        target_link_libraries(shader_math_int_cut_warnings PRIVATE shader_math)
+        target_compile_options(shader_math_int_cut_warnings PRIVATE 
+                               "SHELL:-Xclang -verify -Xclang -verify-ignore-unexpected=note")
+    endif()
+
     # What has to hold with fast-math too.
     add_executable(shader_math_tests_fast_math tests/test_fast_math.cpp)
     target_link_libraries(shader_math_tests_fast_math PRIVATE shader_math)

@@ -1,5 +1,7 @@
 #include <shader_math/shader_math.hpp>
 
+#include <cmath>
+
 #include "framework.hpp"
 
 // Reference row-major matrix product: (MxK) * (KxN)
@@ -397,6 +399,24 @@ void test_matrix_hlsl() {
         CHECK(all(f31 == float3x1(1.0f, 2.0f, 3.0f)));
         CHECK(all(h31_back == h31));
         CHECK_EQF(float(half(mul(h13, h31)[0][0])), 14.0f);
+#endif
+    }
+
+    // ---- terms that are all -0 add up to -0, as in dot ---------------------------
+    {
+        volatile float minus = -1.0f, zero = 0.0f;
+        const float n = minus, z = zero;
+        const float3x3 m3(n);
+        const float4x4 m4(n);
+        const float4x4 p = mul(m4, float4x4(z));
+        CHECK(std::signbit(float(mul(float3(z), m3).x)));
+        CHECK(std::signbit(float(mul(m3, float3(z)).x)));
+        CHECK(std::signbit(float(mul(float4(z), m4).w)));
+        CHECK(std::signbit(float(p[0][0])));
+        CHECK(std::signbit(float(p[3][3])));
+        CHECK(!std::signbit(float(mul(float4(z, z, z, -z), m4).x)));
+#if defined(SHADER_MATH_HAS_HALF)
+        CHECK(std::signbit(float(half(mul(half4(half(z)), half4x4(half(n))).x))));
 #endif
     }
 }

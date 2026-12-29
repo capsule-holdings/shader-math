@@ -1,5 +1,7 @@
 #include <shader_math/shader_math.hpp>
 
+#include <cmath>
+
 #include "framework.hpp"
 
 void test_matrix_glsl() {
@@ -181,5 +183,22 @@ void test_matrix_glsl() {
         mat4 i4 = m4 * inverse(m4);
         for (int c = 0; c < 4; ++c)
             for (int r = 0; r < 4; ++r) CHECK_NEAR(i4[c][r], c == r ? 1.0f : 0.0f);
+    }
+
+    // ---- terms that are all -0 add up to -0, as in dot ---------------------------
+    {
+        volatile float minus = -1.0f, zero = 0.0f;
+        const float n = minus, z = zero;
+        const mat2 m2(n, n, n, n);
+        const mat3 m3(n, n, n, n, n, n, n, n, n);
+        const mat4 m4(n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n);
+        const mat4 p = m4 * mat4(z);
+        CHECK(std::signbit(float((m2 * vec2(z)).x)));
+        CHECK(std::signbit(float((m3 * vec3(z)).z)));
+        CHECK(std::signbit(float((m4 * vec4(z)).w)));
+        CHECK(std::signbit(float((vec4(z) * m4).w)));
+        CHECK(std::signbit(float(p[0][0])));
+        CHECK(std::signbit(float(p[3][3])));
+        CHECK(!std::signbit(float((m4 * vec4(z, z, z, -z)).x)));
     }
 }

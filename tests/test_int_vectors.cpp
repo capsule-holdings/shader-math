@@ -33,12 +33,15 @@ static_assert(!std::is_same_v<h::int3, g::ivec3>);
 static_assert(g::ivec3::length() == 3);
 
 // ---- min, max and clamp of components and integers of other types -----------
-// the common type, as for vectors; an HLSL int counts as an unsuffixed literal
+// the common type, as for vectors; an HLSL int is an int here, literal or not
 static_assert(std::is_same_v<decltype(min(h::int4(1).x, 2u)), h::uint>);
 static_assert(std::is_same_v<decltype(min(h::int4(1).x, h::int16_t2(1).x)), int>);
 static_assert(std::is_same_v<decltype(max(3, h::uint4(1).x)), h::uint>);
-static_assert(std::is_same_v<decltype(clamp(h::int16_t2(1).x, 2, 9)), std::int16_t>);
+static_assert(std::is_same_v<decltype(clamp(h::int16_t2(1).x, 2, 9)), int>);
 static_assert(std::is_same_v<decltype(clamp(h::int16_t2(1).x, 2u, 9)), h::uint>);
+static_assert(std::is_same_v<decltype(h::max(1, std::int16_t(2))), int>);
+static_assert(std::is_same_v<decltype(h::max(1, std::uint16_t(2))), h::uint>);
+static_assert(std::is_same_v<decltype(h::max(std::int16_t(1), std::int16_t(2))), std::int16_t>);
 static_assert(std::is_same_v<decltype(min(g::ivec4(1).x, 2u)), g::uint>);
 static_assert(std::is_same_v<decltype(max(2u, g::ivec4(1).x)), g::uint>);
 static_assert(std::is_same_v<decltype(clamp(g::ivec4(1).x, 2u, 11)), g::uint>);
@@ -587,6 +590,21 @@ static void test_int_functions() {
         CHECK(max(w.x, 6) == 6);
         CHECK(abs(w.y) == 9);
         CHECK(clamp(w.z, 0, 1) == 1);
+        // an int next to 16-bit integers keeps its value
+        const int k = 100000;
+        const std::int16_t s16 = 5;
+        const int16_t2 sv(5);
+        CHECK(max(k, s16) == k && max(s16, k) == k && max(sv.x, k) == k && max(k, std::uint16_t(5)) == uint(k));
+        CHECK(min(-k, s16) == -k && clamp(s16, k, k + 1) == k && mad(k, s16, s16) == 500005);
+        CHECK(sv.x * k == 500000 && k - sv.y == 99995);
+        CHECK(sv.x % k == 5 && (sv.x & k) == (5 & k));
+        int16_t2 quotient(500, -500);
+        quotient /= k;
+        CHECK(quotient.x == 0 && quotient.y == 0);
+        int16_t2 rest(500, -500);
+        rest %= k;
+        CHECK(rest.x == 500 && rest.y == -500);
+        CHECK(select(true, k, s16) == k && mul(k, s16) == 500000 && dot(k, s16) == 500000);
         static_assert(std::is_same_v<decltype(max(w.x, 6)), int>);
         // bit casts
         const int3 bits = asint(float3(1.0f, -2.0f, 0.0f));

@@ -20,6 +20,11 @@ static_assert(sizeof(h::int16_t3) == 8 && sizeof(h::uint16_t4) == 8);
 static_assert(sizeof(h::int64_t3) == 32 && sizeof(g::u64vec2) == 32);
 static_assert(std::is_same_v<h::vector<std::int16_t, 3>, h::int16_t3>);
 
+// (an int here is no constant, which clang warns about next to 16 bits)
+#if defined(__clang__)
+#  pragma clang diagnostic push
+#  pragma clang diagnostic ignored "-Wuser-defined-warnings"
+#endif
 template <class A, class B>
 using sum_t = decltype(std::declval<const A&>() + std::declval<const B&>());
 template <class A, class B>

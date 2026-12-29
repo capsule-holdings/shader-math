@@ -39,6 +39,7 @@ struct avx2row {
     static SHADER_MATH_INLINE dreg fmadd(dreg a, dreg b, dreg c) {
         return vex::fmadd(a, b, c);
     }
+    static SHADER_MATH_INLINE dreg mul(dreg a, dreg b) { return vex::mul(a, b); }
 
     // Shared float 4x4 product kernel, two output registers per YMM:
     //   out[j], out[j+1] = sum_K bcast_per_lane<K>(pack(pk[j], pk[j+1]))
@@ -55,8 +56,7 @@ struct avx2row {
     static SHADER_MATH_INLINE void mul4x4(const V* pk, const V* bc, V* out) {
         for (int j = 0; j < 4; j += 2) {
             const dreg p2 = pack(pk[j].q_, pk[j + 1].q_);
-            dreg acc = zero();
-            acc = fmadd(bcast_per_lane<0>(p2), bcast128(bc[0].q_), acc);
+            dreg acc = mul(bcast_per_lane<0>(p2), bcast128(bc[0].q_));
             acc = fmadd(bcast_per_lane<1>(p2), bcast128(bc[1].q_), acc);
             acc = fmadd(bcast_per_lane<2>(p2), bcast128(bc[2].q_), acc);
             acc = fmadd(bcast_per_lane<3>(p2), bcast128(bc[3].q_), acc);

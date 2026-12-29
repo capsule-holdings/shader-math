@@ -625,10 +625,29 @@ constexpr auto hcommon() {
         return std::type_identity<std::conditional_t<fraction && is_int_elem_v<T>, float, T>>{};
     }
 }
+// Between scalars alone an int is an int, not a literal: next to a 16-bit
+// integer a literal's type would cut the value of a variable (v.x * k and
+// max(k, int16_t(5)) with k = 100000). The int a literal gives instead holds
+// every result.
+template <class BoolAs, class... As>
+constexpr auto hcommon_int() {
+    using T = typename decltype(hcommon<BoolAs, As...>())::type;
+    if constexpr (is_int_elem_v<T> && sizeof(T) == 2 && ((harg<As>::kind == hkind::scalar) && ...) &&
+                  (std::is_same_v<std::remove_cvref_t<As>, int> || ...))
+        return std::type_identity<common_elem_t<T, int, hlsl::lang_tag>>{};
+    else
+        return std::type_identity<T>{};
+}
 template <class... As>
-using hcommon_t = typename decltype(hcommon<float, As...>())::type;
+using hcommon_t = typename decltype(hcommon_int<float, As...>())::type;
 template <class... As>
-using hop_elem_t = typename decltype(hcommon<int, As...>())::type;
+using hop_elem_t = typename decltype(hcommon_int<int, As...>())::type;
+// Whether an argument of type A is an int that a 16-bit integer type E cuts
+template <class E, class A>
+inline constexpr bool hint_cut_v = false;
+template <class E>
+    requires is_int_elem_v<E>
+inline constexpr bool hint_cut_v<E, int> = sizeof(E) == 2;
 // ... of the functions that compute in floating point: half or float
 template <class... As>
 using hfloat_t =
@@ -889,6 +908,12 @@ concept HlslCompound =
 // The type a += b computes in. A double on the left is a variable, not a literal
 template <class A, class B>
 using hcompound_elem_t = std::conditional_t<std::is_same_v<A, double>, double, hop_elem_t<A, B>>;
+// ... and a /= b, a %= b: there the bits an int loses next to 16-bit integers matter
+template <class A, class B>
+using hcompound_div_t =
+    typename std::conditional_t<hint_cut_v<hcompound_elem_t<A, B>, B>,
+                                common_elem<hcompound_elem_t<A, B>, int, hlsl::lang_tag>,
+                                std::type_identity<hcompound_elem_t<A, B>>>::type;
 
 SHADER_MATH_INLINE std::uint32_t half_to_bits(float x) {
     return half_bits::from_f32(x);
@@ -906,13 +931,20 @@ SHADER_MATH_INLINE float half_from_bits(std::uint32_t x) {
 }  // namespace detail
 namespace hlsl {
 
+// whether argument x of type X is an int variable that the element type (the
+// rest) cuts to 16 bits
+#define SM_HLSL_CUT(X, x, ...) \
+    (detail::hint_cut_v<detail::__VA_ARGS__, X> && SHADER_MATH_IS_VARIABLE(x))
+
 // ---- operators ----------------------------------------------------------------
 // Component-wise on scalars, vectors and matrices (float3x4 * float4x3 does
 // not compile: use mul)
-#define SM_HLSL_BINOP(sym, Args, Elem, expr)                                             \
+#define SM_HLSL_BINOP(sym, Args, Elem, cuts, expr)                                       \
     template <class A, class B>                                                          \
         requires detail::Args<A, B>                                                      \
-    SHADER_MATH_INLINE auto operator sym(const A& a, const B& b) {                       \
+    SHADER_MATH_INLINE auto operator sym(const A& a, const B& b)                         \
+        SHADER_MATH_WARN_INT_CUT(cuts && SM_HLSL_CUT(A, a, hop_elem_t<A, B>))            \
+        SHADER_MATH_WARN_INT_CUT(cuts && SM_HLSL_CUT(B, b, hop_elem_t<A, B>)) {          \
         using E = detail::Elem;                                                          \
         return detail::hmap<E, detail::hop_shape<A, B>()>(                               \
             [](const auto& x, const auto& y) { return expr; }, a, b);                    \
@@ -920,23 +952,23 @@ namespace hlsl {
 #define SM_HLSL_CMP(fn) \
     (detail::bvec<std::remove_cvref_t<decltype(x)>::size_v, detail::lane_tag>(detail::vops<E>::fn(x.q_, y.q_)))
 #define SM_HLSL_COMMON hop_elem_t<A, B>
-SM_HLSL_BINOP(+, HlslArith, SM_HLSL_COMMON, x + y)
-SM_HLSL_BINOP(-, HlslArith, SM_HLSL_COMMON, x - y)
-SM_HLSL_BINOP(*, HlslArith, SM_HLSL_COMMON, x * y)
-SM_HLSL_BINOP(/, HlslArith, SM_HLSL_COMMON, x / y)
-SM_HLSL_BINOP(&, HlslBits, SM_HLSL_COMMON, x & y)
-SM_HLSL_BINOP(|, HlslBits, SM_HLSL_COMMON, x | y)
-SM_HLSL_BINOP(^, HlslBits, SM_HLSL_COMMON, x ^ y)
-SM_HLSL_BINOP(<<, HlslShift, hshift_t<A>, x << y)
-SM_HLSL_BINOP(>>, HlslShift, hshift_t<A>, x >> y)
+SM_HLSL_BINOP(+, HlslArith, SM_HLSL_COMMON, true, x + y)
+SM_HLSL_BINOP(-, HlslArith, SM_HLSL_COMMON, true, x - y)
+SM_HLSL_BINOP(*, HlslArith, SM_HLSL_COMMON, true, x * y)
+SM_HLSL_BINOP(/, HlslArith, SM_HLSL_COMMON, true, x / y)
+SM_HLSL_BINOP(&, HlslBits, SM_HLSL_COMMON, true, x & y)
+SM_HLSL_BINOP(|, HlslBits, SM_HLSL_COMMON, true, x | y)
+SM_HLSL_BINOP(^, HlslBits, SM_HLSL_COMMON, true, x ^ y)
+SM_HLSL_BINOP(<<, HlslShift, hshift_t<A>, false, x << y)
+SM_HLSL_BINOP(>>, HlslShift, hshift_t<A>, false, x >> y)
 // comparisons give bools per component: `if (a == b)` does not compile, use
 // all() / any()
-SM_HLSL_BINOP(==, HlslOp, SM_HLSL_COMMON, SM_HLSL_CMP(cmp_eq))
-SM_HLSL_BINOP(!=, HlslOp, SM_HLSL_COMMON, SM_HLSL_CMP(cmp_ne))
-SM_HLSL_BINOP(<, HlslOp, SM_HLSL_COMMON, SM_HLSL_CMP(cmp_lt))
-SM_HLSL_BINOP(<=, HlslOp, SM_HLSL_COMMON, SM_HLSL_CMP(cmp_le))
-SM_HLSL_BINOP(>, HlslOp, SM_HLSL_COMMON, SM_HLSL_CMP(cmp_gt))
-SM_HLSL_BINOP(>=, HlslOp, SM_HLSL_COMMON, SM_HLSL_CMP(cmp_ge))
+SM_HLSL_BINOP(==, HlslOp, SM_HLSL_COMMON, true, SM_HLSL_CMP(cmp_eq))
+SM_HLSL_BINOP(!=, HlslOp, SM_HLSL_COMMON, true, SM_HLSL_CMP(cmp_ne))
+SM_HLSL_BINOP(<, HlslOp, SM_HLSL_COMMON, true, SM_HLSL_CMP(cmp_lt))
+SM_HLSL_BINOP(<=, HlslOp, SM_HLSL_COMMON, true, SM_HLSL_CMP(cmp_le))
+SM_HLSL_BINOP(>, HlslOp, SM_HLSL_COMMON, true, SM_HLSL_CMP(cmp_gt))
+SM_HLSL_BINOP(>=, HlslOp, SM_HLSL_COMMON, true, SM_HLSL_CMP(cmp_ge))
 #undef SM_HLSL_BINOP
 #undef SM_HLSL_CMP
 // % on floats is fmod (the sign of the left operand); double has none
@@ -955,7 +987,9 @@ struct hrem_fn {
 namespace hlsl {
 template <class A, class B>
     requires detail::HlslRem<A, B>
-SHADER_MATH_INLINE auto operator%(const A& a, const B& b) {
+SHADER_MATH_INLINE auto operator%(const A& a, const B& b)
+    SHADER_MATH_WARN_INT_CUT(SM_HLSL_CUT(A, a, hop_elem_t<A, B>))
+    SHADER_MATH_WARN_INT_CUT(SM_HLSL_CUT(B, b, hop_elem_t<A, B>)) {
     return detail::hmap<detail::hop_elem_t<A, B>, detail::hop_shape<A, B>()>(detail::hrem_fn{}, a, b);
 }
 
@@ -1005,6 +1039,7 @@ void operator||(const A&, const B&) = delete;
     }
 #define SM_HLSL_BOTH(sym) [](const auto& x, const auto& y) { return x sym y; }
 #define SM_HLSL_COMPOUND_ELEM detail::hcompound_elem_t<A, B>
+#define SM_HLSL_COMPOUND_DIV detail::hcompound_div_t<A, B>
 #define SM_HLSL_NUM (!std::is_same_v<detail::helem_t<A>, bool>)
 #define SM_HLSL_INTS (detail::hint_v<A> && detail::hint_v<B>)
 // b[i] has its own &= |= ^=, which older g++ finds ambiguous with these
@@ -1012,8 +1047,8 @@ void operator||(const A&, const B&) = delete;
 SM_HLSL_COMPOUND(+, SM_HLSL_NUM, SM_HLSL_COMPOUND_ELEM, SM_HLSL_BOTH(+))
 SM_HLSL_COMPOUND(-, SM_HLSL_NUM, SM_HLSL_COMPOUND_ELEM, SM_HLSL_BOTH(-))
 SM_HLSL_COMPOUND(*, SM_HLSL_NUM, SM_HLSL_COMPOUND_ELEM, SM_HLSL_BOTH(*))
-SM_HLSL_COMPOUND(/, SM_HLSL_NUM, SM_HLSL_COMPOUND_ELEM, SM_HLSL_BOTH(/))
-SM_HLSL_COMPOUND(%, (SM_HLSL_NUM && !std::is_same_v<SM_HLSL_COMPOUND_ELEM, double>), SM_HLSL_COMPOUND_ELEM,
+SM_HLSL_COMPOUND(/, SM_HLSL_NUM, SM_HLSL_COMPOUND_DIV, SM_HLSL_BOTH(/))
+SM_HLSL_COMPOUND(%, (SM_HLSL_NUM && !std::is_same_v<SM_HLSL_COMPOUND_ELEM, double>), SM_HLSL_COMPOUND_DIV,
                  detail::hrem_fn{})
 // s %= v.x, which is no C++ operation on floats
 template <class A, class B>
@@ -1031,6 +1066,7 @@ SM_HLSL_COMPOUND(<<, (SM_HLSL_NUM && SM_HLSL_INTS), detail::hshift_t<A>, SM_HLSL
 SM_HLSL_COMPOUND(>>, (SM_HLSL_NUM && SM_HLSL_INTS), detail::hshift_t<A>, SM_HLSL_BOTH(>>))
 #undef SM_HLSL_COMPOUND
 #undef SM_HLSL_COMPOUND_ELEM
+#undef SM_HLSL_COMPOUND_DIV
 // b[i] |= v: the first component of a vector or matrix
 #define SM_HLSL_BIT_COMPOUND(sym)                                                        \
     template <class B>                                                                   \
@@ -1093,7 +1129,8 @@ SM_HLSL_STEP(-)
 #define SM_HLSL_FN2(name, Elem, expr)                                                    \
     template <class... As>                                                               \
         requires detail::HlslCallOf<2, As...>                                            \
-    SHADER_MATH_INLINE auto name(const As&... as) {                                      \
+    SHADER_MATH_INLINE auto name(const As&... as)                                        \
+        SHADER_MATH_WARN_INT_CUT((SM_HLSL_CUT(As, as, hcommon_t<As...>) || ...)) {       \
         using E = Elem;                                                                  \
         return detail::hmap<E, detail::hfn_shape<As...>()>(                              \
             [](const auto& x, const auto& y) { return expr; }, as...);                   \
@@ -1101,7 +1138,8 @@ SM_HLSL_STEP(-)
 #define SM_HLSL_FN3(name, Elem, expr)                                                    \
     template <class... As>                                                               \
         requires detail::HlslCallOf<3, As...>                                            \
-    SHADER_MATH_INLINE auto name(const As&... as) {                                      \
+    SHADER_MATH_INLINE auto name(const As&... as)                                        \
+        SHADER_MATH_WARN_INT_CUT((SM_HLSL_CUT(As, as, hcommon_t<As...>) || ...)) {       \
         using E = Elem;                                                                  \
         return detail::hmap<E, detail::hfn_shape<As...>()>(                              \
             [](const auto& x, const auto& y, const auto& z) { return expr; }, as...);    \
@@ -1388,7 +1426,8 @@ SHADER_MATH_INLINE void sincos(const A& a, Si&& s, Co&& c) {
 // Scalars and vectors; a scalar counts as a one-component vector
 template <class... As>
     requires detail::HlslVecCallOf<2, As...>
-SHADER_MATH_INLINE auto dot(const As&... as) {
+SHADER_MATH_INLINE auto dot(const As&... as)
+    SHADER_MATH_WARN_INT_CUT((SM_HLSL_CUT(As, as, hcommon_t<As...>) || ...)) {
     using E = detail::hcommon_t<As...>;
     constexpr int shape = detail::hfn_shape<As...>();
     if constexpr (detail::hcols_v<shape> == 1)
@@ -1521,7 +1560,9 @@ namespace hlsl {
 // select(cond, a, b) (HLSL 2021): a where cond is true (not zero), else b
 template <class M, class A, class B>
     requires(detail::hselect_shape<M, A, B>() != 0)
-SHADER_MATH_INLINE auto select(const M& cond, const A& a, const B& b) {
+SHADER_MATH_INLINE auto select(const M& cond, const A& a, const B& b)
+    SHADER_MATH_WARN_INT_CUT(SM_HLSL_CUT(A, a, hcommon_t<A, B>))
+    SHADER_MATH_WARN_INT_CUT(SM_HLSL_CUT(B, b, hcommon_t<A, B>)) {
     constexpr int S = detail::hselect_shape<M, A, B>();
     constexpr bool bools = std::is_same_v<detail::helem_t<A>, bool> && std::is_same_v<detail::helem_t<B>, bool>;
     using E = std::conditional_t<bools, int, detail::hcommon_t<A, B>>;
@@ -1825,7 +1866,9 @@ SHADER_MATH_INLINE hvec<N, T> mul_row(const hvec<K, T>& v, const hvec<N, T>* m) 
 namespace hlsl {
 template <class A, class B>
     requires(detail::HlslArg<A> && detail::HlslArg<B>)
-SHADER_MATH_INLINE auto mul(const A& a, const B& b) {
+SHADER_MATH_INLINE auto mul(const A& a, const B& b)
+    SHADER_MATH_WARN_INT_CUT(SM_HLSL_CUT(A, a, hcommon_t<A, B>))
+    SHADER_MATH_WARN_INT_CUT(SM_HLSL_CUT(B, b, hcommon_t<A, B>)) {
     using X = detail::harg<A>;
     using Y = detail::harg<B>;
     using E = detail::hcommon_t<A, B>;
@@ -1895,6 +1938,7 @@ SHADER_MATH_INLINE auto determinant(const A& a) {
 #undef SM_HLSL_FN1
 #undef SM_HLSL_FN2
 #undef SM_HLSL_FN3
+#undef SM_HLSL_CUT
 
 // and(a, b) and or(a, b), which are operators in C++. With -fno-operator-names (gcc, clang)
 // they are ordinary names; the preprocessor cannot see that flag, so it takes
