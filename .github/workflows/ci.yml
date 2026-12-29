@@ -92,7 +92,7 @@ jobs:
             runner: blacksmith-2vcpu-ubuntu-2404
             cxx: g++
             bench: true
-            cmake_extra: -DCMAKE_CXX_FLAGS=-march=x86-64-v3 -DSHADER_MATH_STORED_VALUES=ON '-DSHADER_MATH_STORED_VALUES_OPT=-O3,-O3 -flto' -DSHADER_MATH_STORED_VALUES_CONSTANT=2
+            cmake_extra: -DCMAKE_CXX_FLAGS=-march=x86-64-v3 -DSHADER_MATH_STORED_VALUES=ON '-DSHADER_MATH_STORED_VALUES_OPT=-O3,-O2 -flto' -DSHADER_MATH_STORED_VALUES_CONSTANT=2
             interop_tests: stored_values
           - name: linux-x64-clang-v2
             runner: blacksmith-2vcpu-ubuntu-2404

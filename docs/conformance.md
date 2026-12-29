@@ -131,7 +131,7 @@ Vulkan. The CI jobs for macOS, MSVC, clang-cl, clang, ARM, `x86-64-v3` and the o
 `-DSHADER_MATH_STORED_VALUES_OPT=-O1,-O2` sets the optimization levels, each with tests of its own (`-O1` by default;
 `/O1` or `/O2` with MSVC). A level can carry more flags: the job for ARM's half arithmetic runs `-O3 -ffp-contract=off`,
 as gcc otherwise rounds `h * a + b` once, which shows in the last bits of a half, and three jobs use link-time
-optimization (`-O3 -flto`, `-O2 /GL`).
+optimization (`-O2 -flto`, `-O2 /GL`).
 `-DSHADER_MATH_STORED_VALUES_CONSTANT=4` adds tests that give 4 of the input sets of each case as literals
 (`--constant 4`), so that the compiler computes the results rather than the CPU. Four of the CI
 jobs do this, with 2 sets. A case that does not compile is listed and fails the test. Left out are the cases with `half` where the
