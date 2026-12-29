@@ -519,12 +519,16 @@ SHADER_MATH_INLINE void inv4(const T* m, T* o) {
 // mathematical correctness of reusing the row-major det/inv cores for the
 // column-major pack is det(A) == det(A^T) and inv(A^T) == inv(A)^T.
 
-// acc = sum_J bcast<J>(coeff) * regs[J]   (the matrix-product accumulator)
+// acc = sum_J bcast<J>(coeff) * regs[J]   (the matrix-product accumulator).
+// It starts from the first product, not from zero: the sum of terms that are
+// all -0 is -0, as in dot and in the compilers' output.
 template <int K, int L, class T, class Lg>
 SHADER_MATH_INLINE vreg<T> mad_accum(vreg<T> coeff, const fvec<L, T, Lg>* regs) {
-    vreg<T> acc = vops<T>::zero();
+    vreg<T> acc = vops<T>::mul(vops<T>::template bcast<0>(coeff), regs[0].q_);
     unroll<K>([&]<int J>() {
-        if constexpr (is_int_elem_v<T>)  // int matrices (HLSL): wrapping multiply and add
+        if constexpr (J == 0)
+            return;
+        else if constexpr (is_int_elem_v<T>)  // int matrices (HLSL): wrapping multiply and add
             acc = vops<T>::add(vops<T>::mul(vops<T>::template bcast<J>(coeff), regs[J].q_), acc);
         else
             acc = vops<T>::fmadd(vops<T>::template bcast<J>(coeff), regs[J].q_, acc);

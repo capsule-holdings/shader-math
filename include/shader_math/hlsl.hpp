@@ -625,8 +625,20 @@ constexpr auto hcommon() {
         return std::type_identity<std::conditional_t<fraction && is_int_elem_v<T>, float, T>>{};
     }
 }
+// The functions on scalars alone take an int for an int, not for a literal: next
+// to a 16-bit integer a literal's type would cut the value of a variable
+// (max(100000, int16_t(5))). The int a literal gives instead holds every result.
 template <class... As>
-using hcommon_t = typename decltype(hcommon<float, As...>())::type;
+constexpr auto hfn_common() {
+    using T = typename decltype(hcommon<float, As...>())::type;
+    if constexpr (is_int_elem_v<T> && sizeof(T) == 2 && ((harg<As>::kind == hkind::scalar) && ...) &&
+                  (std::is_same_v<std::remove_cvref_t<As>, int> || ...))
+        return std::type_identity<common_elem_t<T, int, hlsl::lang_tag>>{};
+    else
+        return std::type_identity<T>{};
+}
+template <class... As>
+using hcommon_t = typename decltype(hfn_common<As...>())::type;
 template <class... As>
 using hop_elem_t = typename decltype(hcommon<int, As...>())::type;
 // ... of the functions that compute in floating point: half or float

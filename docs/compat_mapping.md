@@ -176,7 +176,7 @@ Differences caused by C++ syntax:
 | `& \| ^ ~` | ○ | ○ | ○ / ○ | |
 | `<< >>` | count masked to 5 bits | undefined for counts ≥ 32 | ○ / ○ | Count modulo 32 in both. The count may have the other signedness (`i >> u`). `k << v` is HLSL only |
 | Mixed operands | `i * 2.5` → float3, `i + u` → uint3 | `i * 2.5` → vec3, `i + u` → uvec3 | ○ / ○ | Compound assignment keeps the left type: HLSL `i += a` truncates, GLSL `i += a` is an error |
-| Integer scalar operands | `i * 2u` → uint3, `s16 * 2` → int16_t3 | `i * 2u` → uvec3, `s16 * 2` → ivec3 | ○ / ○ | GLSL types every integer; HLSL types `2u` and components, an unsuffixed literal takes the vector's type. An HLSL `int` variable (`s16 * k` is an `int3`) counts as such a literal here. The same for `min` `max` `clamp`, HLSL `select` `mul`, and HLSL's integer matrices (`im * 2u` → uint3x3) |
+| Integer scalar operands | `i * 2u` → uint3, `s16 * 2` → int16_t3 | `i * 2u` → uvec3, `s16 * 2` → ivec3 | ○ / ○ | GLSL types every integer; HLSL types `2u` and components, an unsuffixed literal takes the vector's type. An HLSL `int` variable (`s16 * k` is an `int3`) counts as such a literal here. The same for `min` `max` `clamp`, HLSL `select` `mul`, and HLSL's integer matrices (`im * 2u` → uint3x3). Between scalars alone these functions, `mad` and `dot` take every `int` as an `int`: `max(k, s16)` is the `int` DXC gives, and `max(s16, 2)` is one too, where HLSL keeps `int16_t` |
 | `!` | `!i` → bool3 | − | ○ / ○ | |
 | Comparisons | `i < j` → bool3 | `lessThan(i, j)`, `i == j` → bool | ○ / ○ | As for float vectors |
 | `abs` `min` `max` `clamp` `sign` | ○ | ○ | ○ / ○ | `abs(INT_MIN)` wraps; `sign` takes int, not uint |

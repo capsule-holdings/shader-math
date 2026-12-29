@@ -66,6 +66,13 @@ using m256 = __m256;
 SHADER_MATH_INLINE m256 fmadd(m256 a, m256 b, m256 c) {
     return SM_VEX(_mm256_fmadd_ps, __builtin_ia32_vfmaddps256)(a, b, c);
 }
+SHADER_MATH_INLINE m256 mul(m256 a, m256 b) {
+#  if defined(__GNUC__) && !defined(__clang__)
+    return a * b;
+#  else
+    return _mm256_mul_ps(a, b);
+#  endif
+}
 SHADER_MATH_INLINE m256 pack(__m128 lo, __m128 hi) {
     return SM_VEX(_mm256_insertf128_ps, __builtin_ia32_vinsertf128_ps256)(
         SM_VEX(_mm256_castps128_ps256, __builtin_ia32_ps256_ps)(lo), hi, 1);
