@@ -3,7 +3,7 @@ sys.path[:0] = ["tests/values"]
 import run
 inc = ["-I" + d.replace(chr(92), "/") for d in glob.glob(os.getcwd() + "/build/_deps/boost_*-src/include")]
 cl = sorted(glob.glob("C:/Program Files*/Microsoft Visual Studio/*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/cl.exe"))[-1]
-a = types.SimpleNamespace(cxx=cl, opt="-O2", extra=[], env=None, lang="hlsl", syntax=False, jobs=2); run.set_compiler(a)
+a = types.SimpleNamespace(cxx=cl, opt="-O2", extra=inc, env=None, lang="hlsl", syntax=False, jobs=2); run.set_compiler(a)
 env = a.env or os.environ
 print("== ", cl, flush=True)
 import concurrent.futures as cf
