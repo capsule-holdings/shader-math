@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798515729822,
+  "lastUpdate": 1798515732453,
   "repoUrl": "https://github.com/capsule-holdings/shader-math",
   "entries": {
     "linux-x64-gcc": [
@@ -51321,6 +51321,220 @@ window.BENCHMARK_DATA = {
           {
             "name": "half4 a * b + c [scalar]",
             "value": 6.54,
+            "unit": "ns/elem"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "1418865+emuesuenu@users.noreply.github.com",
+            "name": "Hidenori Kondo",
+            "username": "emuesuenu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d6b548a49060c5871cd4ab09b5421c2e816a43df",
+          "message": "Compare the stored values with MSVC, clang, ARM and old compilers, and fix MSVC (#170)\n\nThe stored values of the GPU and of lavapipe were compared only on macOS and in the interop jobs. This runs the same comparison with MSVC, clang, ARM, `x86-64-v3` and the oldest gcc and clang, and fixes what it found. Only MSVC differed.\n\n## Wrong results with MSVC\n\nIts optimizer (seen in 19.52) miscompiles these; the same code is right with gcc and clang. The headers now use other instructions there.\n\n| Target | What happened |\n|---|---|\n| ARM64 | `int3(int16_t3)` and other conversions of 16-bit vectors kept the second lane in the high half of the first |\n| ARM64 | four 16-bit stores followed by one 64-bit load could lose the first lane |\n| ARM64, x64 with `/arch:AVX2` | `abs(abs(v))` of integers lost both `abs` |\n\n16-bit integer vectors now convert to and from 32 bits in their registers with every compiler, not one component at a time.\n\n## Rejected by MSVC, now accepted\n\n- The software `half` mixes with other scalars as `_Float16` does: `h - 3.0`, `5 + h`, `h > 1.5`, `half(iv.x)`. A `double` is rounded to it once instead of twice. `c ? h : 2.0` with a `half` variable stays ambiguous (write `half(2.0)`), which `docs/compat_mapping.md` now says.\n- The suffixes `1.5H`, `7S`, `7US`, `1.5hf` and `1.5lf`, as with gcc.\n- `isinf` and `isnan` of 64-bit integer vectors in GLSL, which lost to the C library's templates.\n\n## Tools and CI\n\n- `tests/values/run.py` and `random_cases.py` run `cl`, list every case that does not compile (and fail), and leave out the cases with `half` where the compiler has no such type.\n- `-DSHADER_MATH_STORED_VALUES=ON` in eight more CI jobs. It passes on the flags of the build, such as `-march`.\n- The interop jobs list their tests to check that they are registered, instead of running them a second time.\n\nWith MSVC the comparison leaves out HLSL's `and()` and `or()`, which are operators there, and two cases that mix a `half` with a `double` or an `int` in `?:`.",
+          "timestamp": "2026-12-29T12:32:15+09:00",
+          "tree_id": "741218b220cddb210a32eb2a1ef62f2758e45605",
+          "url": "https://github.com/capsule-holdings/shader-math/commit/d6b548a49060c5871cd4ab09b5421c2e816a43df"
+        },
+        "date": 1798515731554,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hlsl mul(float4x4, float4x4) [NEON]",
+            "value": 3.449,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [NEON]",
+            "value": 3.443,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [NEON]",
+            "value": 1.575,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [NEON]",
+            "value": 7.026,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [NEON]",
+            "value": 16.576,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [NEON]",
+            "value": 25.545,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [NEON]",
+            "value": 1.541,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [NEON]",
+            "value": 5.262,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [NEON]",
+            "value": 23.419,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [NEON]",
+            "value": 0.556,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [NEON]",
+            "value": 0.556,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [NEON]",
+            "value": 0.696,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [NEON]",
+            "value": 14.337,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [NEON]",
+            "value": 13.559,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [NEON]",
+            "value": 18.036,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [NEON]",
+            "value": 37.652,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [NEON]",
+            "value": 33.748,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [NEON]",
+            "value": 19.848,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [NEON]",
+            "value": 2.725,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4x4) [scalar]",
+            "value": 20.47,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [scalar]",
+            "value": 9.501,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [scalar]",
+            "value": 1.872,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [scalar]",
+            "value": 4.66,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [scalar]",
+            "value": 10.039,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [scalar]",
+            "value": 20.81,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [scalar]",
+            "value": 1.454,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [scalar]",
+            "value": 3.598,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [scalar]",
+            "value": 21.658,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [scalar]",
+            "value": 0.557,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [scalar]",
+            "value": 0.557,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [scalar]",
+            "value": 1.947,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [scalar]",
+            "value": 15.693,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [scalar]",
+            "value": 20.171,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [scalar]",
+            "value": 22.363,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [scalar]",
+            "value": 39.91,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [scalar]",
+            "value": 100.939,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [scalar]",
+            "value": 20.24,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [scalar]",
+            "value": 6.542,
             "unit": "ns/elem"
           }
         ]
