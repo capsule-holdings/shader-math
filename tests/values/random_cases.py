@@ -4,8 +4,9 @@
 value_cases.py has every function with plain operands. The cases here mix the
 types, widths, swizzles, literals and constructors of the operands at random. A
 case is one function call, operator, compound assignment or constructor (id
-hr..., gr...), a nested expression (hn..., gn...) or one of matrices (hm...,
-gm...). They run
+hr..., gr...), a nested expression (hn..., gn...), one of matrices (hm...,
+gm...) or a chain of statements that take values apart to bits and put them
+together (hc..., gc...). They run
 like those of run.py, on its sets of ordinary inputs; the edge sets are left
 to run.py.
 
@@ -13,7 +14,7 @@ to run.py.
                   --cxx CXX [--seeds 1,2] [-- extra C++ flags]
       compare the cases in random_cases.txt: each has to compile on both sides
       and to agree;
-  random_cases.py --lang ... --new SEED [--count N] [--shape single|nested|matrix] [--append]
+  random_cases.py --lang ... --new SEED [--count N] [--shape single|nested|matrix|chain] [--append]
       make N new cases, and list those that differ and those that only one side
       accepts. --append adds those that agree to random_cases.txt.
   random_cases.py --lang ... --ref FILE --cxx CXX, or --runner ... --save-ref FILE
@@ -378,13 +379,203 @@ class NestedMaker(Maker):
         return self.done(body)
 
 
+class ChainMaker(Maker):
+    """Statements that take a value apart and put it together again, each on the results of the ones before. Only
+    operations that do not round, so that the results are compared to the bit."""
+
+    def __init__(self, lang, seed):
+        super().__init__(lang, f"chain/{seed}")
+        self.hlsl = lang == "hlsl"
+
+    def local(self):
+        self.count += 1
+        return f"{'abcdegjk'[self.count % 8]}{self.count}"
+
+    def add(self, kind, n, expr):
+        name = self.local()
+        self.write(f"{type_name(self.lang, kind, n)} {name} = {expr};", name)
+        self.pool.append((name, kind, n))
+
+    def write(self, statement, *sets):
+        self.text.append((statement, sets))
+
+    def outs(self, kind, n, call):
+        """A call that writes two variables."""
+        x, y = self.local(), self.local()
+        self.write(f"{type_name(self.lang, kind, n)} {x}, {y};", x, y)
+        self.write(call.format(x, y) + ";", x, y)
+        self.pool += [(x, kind, n), (y, kind, n)]
+
+    def value(self, kinds, sizes=(1, 2, 3, 4)):
+        """One of the values so far, the later the likelier, or a parameter; a part of one where the size does not fit."""
+        rng = self.rng
+        found = [(v, k, n) for v, k, n in self.pool if k in kinds and (n in sizes or min(sizes) < n)]
+        if not found or rng.random() < 0.1:
+            kind, n = rng.choice(kinds), rng.choice(sizes)
+            found = [(self.var(kind, n), kind, n)]
+        name, kind, n = rng.choices(found, [2 ** min(k, 6) for k in range(len(found))])[0]
+        if n in sizes and rng.random() < 0.8:
+            return name, kind, n
+        m = rng.choice([x for x in sizes if x <= n] or [min(sizes)])
+        return (f"{name}.{''.join(rng.choice('xyzw'[:n]) for _ in range(m))}", kind, m) if n > 1 else (name, kind, n)
+
+    def like(self, kind, n):
+        """Another value of this type."""
+        found = [v for v, k, m in self.pool if (k, m) == (kind, n)][-3:]
+        return self.rng.choice(found) if found and self.rng.random() < 0.85 else self.var(kind, n)
+
+    def bits(self):
+        """A value as another type with the same bits, or as its halves, or two halves as one value."""
+        rng = self.rng
+        name = lambda k, n: type_name(self.lang, k, n)  # noqa: E731
+        takes = ({"split": "d", "join": "u", "cast": "fiu", "cast16": "hst", "split64": "lm", "join64": "u", "pack": "iust", "unpack": "u"}
+                 if self.hlsl else {"split": "d", "join": "u", "cast": "fiudlm", "cast16": "hst", "split64": "lm", "join64": "iu",
+                                    "pack": "hst", "unpack": "iu"})
+        ways = list(takes)
+        if self.pool and rng.random() < 0.8:  # one that goes on with the last value
+            ways = [w for w in ways if self.pool[-1][1] in takes[w]]
+        how = rng.choice(ways)
+        if self.hlsl:
+            if how == "split":
+                v, _, n = self.value("d", (1, 2))
+                self.outs("u", n, f"asuint({v}, {{}}, {{}})")
+            elif how == "join":
+                v, _, n = self.value("u", (1, 2))
+                self.add("d", n, f"asdouble({', '.join(rng.sample([v, self.like('u', n)], 2))})")
+            elif how == "cast":
+                v, kind, n = self.value("fiu")
+                to = rng.choice([k for k in "fiu" if k != kind])
+                self.add(to, n, f"{ {'f': 'asfloat', 'i': 'asint', 'u': 'asuint'}[to]}({v})")
+            elif how == "cast16":
+                v, kind, n = self.value("hst")
+                to = rng.choice([k for k in "hst" if k != kind])
+                self.add(to, n, f"{ {'h': 'asfloat16', 's': 'asint16', 't': 'asuint16'}[to]}({v})")
+            elif how == "split64":
+                v, kind, n = self.value("lm")
+                self.add("u", n, f"{name('u', n)}({v})")
+                self.add("u", n, f"{name('u', n)}({v} >> 32)")
+            elif how == "join64":
+                v, _, n = self.value("u")
+                self.add("m", n, f"({name('m', n)}({v}) << 32) | {name('m', n)}({self.like('u', n)})")
+            elif how == "pack":
+                v, kind, _ = self.value("iust", (4,))
+                self.add("u", 1, f"uint(pack_{'s' if kind in 'is' else 'u'}8({v}))")
+            else:
+                v, _, _ = self.value("u", (1,))
+                to, text = rng.choice([("u", "u8u32"), ("i", "s8s32"), ("t", "u8u16"), ("s", "s8s16")])
+                self.add(to, 4, f"unpack_{text}({'u' if to in 'ut' else ''}int8_t4_packed({v}))")
+            return
+        if how in ("split", "join"):
+            v, kind, n = self.value("d" if how == "split" else "u", (1,) if how == "split" else (2,))
+            self.add(*(("u", 2, f"unpackDouble2x32({v})") if how == "split" else ("d", 1, f"packDouble2x32({v})")))
+        elif how == "cast":
+            v, kind, n = self.value("fiudlm")
+            to = rng.choice([k for k in ("fiu" if kind in "fiu" else "dlm") if k != kind])
+            fn = {"fi": "floatBitsToInt", "fu": "floatBitsToUint", "if": "intBitsToFloat", "uf": "uintBitsToFloat",
+                  "dl": "doubleBitsToInt64", "dm": "doubleBitsToUint64", "ld": "int64BitsToDouble",
+                  "md": "uint64BitsToDouble"}.get(kind + to, name(to, n))
+            self.add(to, n, f"{fn}({v})")
+        elif how == "cast16":
+            v, kind, n = self.value("hst")
+            to = rng.choice([k for k in "hst" if k != kind])
+            fn = {"hs": "float16BitsToInt16", "ht": "float16BitsToUint16", "sh": "int16BitsToFloat16",
+                  "th": "uint16BitsToFloat16"}.get(kind + to, name(to, n))
+            self.add(to, n, f"{fn}({v})")
+        elif how == "split64":
+            v, kind, _ = self.value("lm", (1,))
+            self.add(*(("i", 2, f"unpackInt2x32({v})") if kind == "l" else ("u", 2, f"unpackUint2x32({v})")))
+        elif how == "join64":
+            v, kind, _ = self.value("iu", (2,))
+            self.add("l" if kind == "i" else "m", 1, f"pack{'Int' if kind == 'i' else 'Uint'}2x32({v})")
+        elif how == "pack":
+            v, kind, _ = self.value("hst", (2,))
+            to, fn = {"h": ("u", "packFloat2x16"), "s": ("i", "packInt2x16"), "t": ("u", "packUint2x16")}[kind]
+            self.add(to, 1, f"{fn}({v})")
+        else:
+            v, kind, _ = self.value("iu", (1,))
+            to, fn = ("s", "unpackInt2x16") if kind == "i" else rng.choice([("h", "unpackFloat2x16"), ("t", "unpackUint2x16")])
+            self.add(to, 2, f"{fn}({v})")
+
+    def compute(self):
+        rng = self.rng
+        how = self.rng.choice("int int int count shift real real modf carry build compare".split())
+        if how in ("int", "count", "shift"):
+            v, kind, n = self.value("iu" if how == "count" else "iulmst")
+            if how == "count":
+                fn = rng.choice("countbits reversebits firstbitlow firstbithigh".split() if self.hlsl else
+                                "bitCount bitfieldReverse findLSB findMSB".split())
+                fixed = kind if "everse" in fn else "u" if self.hlsl else "i"
+                return self.add(fixed, n, f"{fn}({v})")
+            if how == "shift":
+                return self.add(kind, n, f"({v} {rng.choice(['<<', '>>'])} {rng.randint(1, 15)})")
+            if rng.random() < 0.25:
+                return self.add(kind, n, f"{rng.choice(['min', 'max'])}({v}, {self.like(kind, n)})")
+            return self.add(kind, n, f"{v} {rng.choice('^+-|&*' if kind not in 'il' else '^|&')} {self.like(kind, n)}")
+        if how == "real":
+            v, kind, n = self.value("fhd")
+            # lavapipe's trunc loses the sign of a double's zero, and its floor of a large one is infinite
+            fn = rng.choice(["abs", "neg", "min", "max"] + ["floor", "trunc"] * (kind != "d"))
+            if fn in ("min", "max"):
+                return self.add(kind, n, f"{fn}({v}, {self.like(kind, n)})")
+            return self.add(kind, n, f"-{v}" if fn == "neg" else f"{fn}({v})")
+        if how == "modf":
+            v, kind, n = self.value("fh" if self.hlsl else "fhd")
+            whole, part = self.local(), self.local()
+            t = type_name(self.lang, kind, n)
+            self.write(f"{t} {whole};", whole)
+            self.write(f"{t} {part} = modf({v}, {whole});", part, whole)
+            self.pool += [(part, kind, n), (whole, kind, n)]
+            return None
+        if how == "carry":
+            v, _, n = self.value("u")
+            other = self.like("u", n)
+            if self.hlsl:  # what uaddCarry does, by hand
+                self.add("u", n, f"{v} + {other}")
+                return self.add("u", n, f"{type_name('hlsl', 'u', n)}({self.pool[-1][0]} < {v})")
+            if rng.random() < 0.4:
+                return self.outs("u", n, f"umulExtended({v}, {other}, {{}}, {{}})")
+            t, carry, total = type_name("glsl", "u", n), self.local(), self.local()
+            self.write(f"{t} {carry};", carry)
+            self.write(f"{t} {total} = {rng.choice(['uaddCarry', 'usubBorrow'])}({v}, {other}, {carry});", total, carry)
+            self.pool += [(carry, "u", n), (total, "u", n)]
+            return None
+        if how == "build":
+            v, kind, n = self.value("fhdiulmst", (1, 2, 3))
+            m = rng.randint(1, 4 - n)
+            parts = [v, self.like(kind, m)]
+            rng.shuffle(parts)
+            return self.add(kind, n + m, f"{type_name(self.lang, kind, n + m)}({', '.join(parts)})")
+        v, kind, n = self.value("fhdiulmst", (1,))
+        a, ka, na = self.value("fhdiulmst")
+        return self.add(ka, na, f"({v} {rng.choice(['<', '>='])} {self.like(kind, 1)}) ? {a} : {self.like(ka, na)}")
+
+    def case(self):
+        self.used, self.pool, self.text, self.count = {}, [], [], 0
+        for _ in range(self.rng.randint(2, 4)):
+            self.bits()
+            if self.rng.random() < 0.7:
+                self.compute()
+        self.bits()
+        if self.rng.random() < 0.5:
+            return self.done(" ".join(text for text, _ in self.text))
+        # only the last value is a result, and the compiler may drop the others
+        name, kind, n = self.pool[-1]
+        needed, kept = {name}, []
+        for text, sets in reversed(self.text):
+            if needed & set(sets):
+                needed |= set(re.findall(r"[a-z]\w*", text))
+                kept.append(text)
+        return self.done(f"{type_name(self.lang, kind, n)} r; {{ {' '.join(reversed(kept))} r = {name}; }}")
+
+
 def make_case(lang, cid, params, body):
     return run.Case(cid, lang, run.params_of(lang, params), body, run.locals_of(lang, body))
 
 
 def new_cases(lang, seed, count, shape="single"):
-    maker = Maker(lang, seed) if shape == "single" else NestedMaker(lang, seed, shape == "matrix")
-    out, seen, letter = [], set(), {"single": "r", "nested": "n", "matrix": "m"}[shape]
+    maker = Maker(lang, seed) if shape == "single" else ChainMaker(lang, seed) if shape == "chain" else \
+        NestedMaker(lang, seed, shape == "matrix")
+    out, seen, letter = [], set(), {"single": "r", "nested": "n", "matrix": "m", "chain": "c"}[shape]
     while len(out) < count:
         case = maker.case()
         if case and lang == "glsl" and "%" in case[1] and re.search(r"\b[pq][isl]\d|-", case[1]):
@@ -426,6 +617,10 @@ def is_nested(c):
     return c.cid[1] in "nm"
 
 
+def is_chain(c):
+    return c.cid[1] == "c"
+
+
 def sets_of(c):
     """A nested case does without the large values, whose products leave nothing of a smaller term."""
     return [s for s in range(run.EDGE_FROM) if not (is_nested(c) and run.SETS[s][0] == "large")]
@@ -433,6 +628,8 @@ def sets_of(c):
 
 def tolerance_of(c):
     """That of the least precise type the case computes in, in the text or in what it converts."""
+    if is_chain(c):  # nothing rounds
+        return 0.0, False
     kinds = {t.kind for t, _ in c.params + c.locals}
     kinds |= {t.kind for t in (run.parse_type(c.lang, name) for name in re.findall(r"\b(\w+)\(", c.body)) if t}
     if is_nested(c):  # errors add up, and grow with the values in between
@@ -473,17 +670,20 @@ def compare(todo, ref, cpp, values, label, show, strict, constant=0):
     for c in todo:
         tolerance, floating = tolerance_of(c)
         tolerance /= 2 if strict else 1
-        (t, _), = c.locals
-        w, size, usual = run.WORDS.get(t.kind, 1), None if is_nested(c) else half_sum(c), tolerance
+        size, usual = None if is_nested(c) or is_chain(c) else half_sum(c), tolerance
         for s in sorted({*sets_of(c)} & {*run.constant_sets(c, constant)}) if constant else sets_of(c):
             if size:
                 scale = size([[values[s, t.kind, a, k] for k in range(run.elements(t))] for a, (t, _) in enumerate(c.params)])
                 if scale > math.sqrt(run.FMAX["h"]) / 4:
                     continue
                 tolerance = max(usual, rules.SUM_ULPS * rules.EPS["h"] * scale)
-            r, v = ([run.from_words(t.kind, side[c.cid][s][i * w:i * w + w]) for i in range(run.elements(t))]
-                    for side in (ref, cpp))
-            if not all(same(t.kind, x, y, tolerance, floating) for x, y in zip(r, v)):
+            r, v, ok, at = [], [], True, 0
+            for t, _ in c.locals:
+                w = run.WORDS.get(t.kind, 1)
+                for _ in range(run.elements(t)):
+                    x, y = (run.from_words(t.kind, side[c.cid][s][at:at + w]) for side in (ref, cpp))
+                    r, v, ok, at = [*r, x], [*v, y], ok and same(t.kind, x, y, tolerance, floating), at + w
+            if not ok:
                 bad.setdefault(c.cid, []).append((s, r, v))
     for c in todo:
         for s, r, v in bad.get(c.cid, [])[:show]:
@@ -566,7 +766,7 @@ def main():
     ap.add_argument("--seeds", default="", help="also compare on these random inputs, such as 1,2")
     ap.add_argument("--new", help="make new cases from this seed")
     ap.add_argument("--count", type=int, default=1000)
-    ap.add_argument("--shape", choices=["single", "nested", "matrix"], default="single", help="with --new: what the cases are")
+    ap.add_argument("--shape", choices=["single", "nested", "matrix", "chain"], default="single", help="with --new: what the cases are")
     ap.add_argument("--append", action="store_true", help="with --new: store the cases that agree")
     ap.add_argument("--save-ref", help="write the reference values to this file")
     ap.add_argument("--ref", help="read the reference values from this file")

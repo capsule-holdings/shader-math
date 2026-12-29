@@ -381,7 +381,7 @@ SYNTAX_LEFT_OUT = re.compile(r"\bint r = dot\(")
 def constant_sets(c, n):
     """The n input sets a case has as constants: some of every kind over the cases."""
     rng, ordinary, edge = random.Random(c.cid), list(range(EDGE_FROM)), list(range(EDGE_FROM, len(SETS)))
-    if re.fullmatch(r"[hg][rnm]\d+_\d+", c.cid):
+    if re.fullmatch(r"[hg][rnmc]\d+_\d+", c.cid):
         edge = ordinary  # random_cases.py compares its cases on these only
     return sorted({*rng.sample(ordinary, (n + 1) // 2), *rng.sample(edge, n // 2)})
 

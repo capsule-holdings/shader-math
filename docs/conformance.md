@@ -109,8 +109,9 @@ comparison with the SPIR-V expects that difference.
 
 ### Random expressions
 
-`tests/values/random_cases.txt` holds about 1,500 random cases for each language: one function call, operator, compound
-assignment or constructor each, nested expressions, and expressions of matrices. Their operands mix types, widths,
+`tests/values/random_cases.txt` holds about 1,800 random cases for each language: one function call, operator, compound
+assignment or constructor each, nested expressions, expressions of matrices, and chains of statements that take values
+apart to their bits and put them together again (`asuint(d, lo, hi)`, then `asdouble(lo, hi)`). Their operands mix types, widths,
 swizzles, literals and casts. `random_cases.py` compares
 them on the 20 sets of ordinary inputs, and on those of two further seeds; the interop CI jobs run it for HLSL through
 SPIR-V and for GLSL.
@@ -120,7 +121,7 @@ SPIR-V and for GLSL.
 python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner build/dxc_interop_values_check_runner --cxx g++
 # look for differences in 500 new ones, made from the seed 7
 python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner build/dxc_interop_values_check_runner --cxx g++ --new 7 --count 500
-# ... of nested expressions; --shape matrix makes expressions of matrices
+# ... of nested expressions; --shape matrix makes expressions of matrices, --shape chain chains
 python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner build/dxc_interop_values_check_runner --cxx g++ --new 7 --count 500 --shape nested
 ```
 
@@ -129,7 +130,8 @@ and with the values of the GPU (below) on any platform (`ctest -R stored_values`
 Vulkan. The CI jobs for macOS, MSVC, clang-cl, clang, ARM, `x86-64-v3` and the oldest gcc and clang do so.
 `-DSHADER_MATH_STORED_VALUES_OPT=-O1,-O2` sets the optimization levels, each with tests of its own (`-O1` by default;
 `/O1` or `/O2` with MSVC). A level can carry more flags: the job for ARM's half arithmetic runs `-O3 -ffp-contract=off`,
-as gcc otherwise rounds `h * a + b` once, which shows in the last bits of a half.
+as gcc otherwise rounds `h * a + b` once, which shows in the last bits of a half, and three jobs use link-time
+optimization (`-O2 -flto`, `-O2 /GL`).
 `-DSHADER_MATH_STORED_VALUES_CONSTANT=4` adds tests that give 4 of the input sets of each case as literals
 (`--constant 4`), so that the compiler computes the results rather than the CPU. Four of the CI
 jobs do this, with 2 sets. A case that does not compile is listed and fails the test. Left out are the cases with `half` where the

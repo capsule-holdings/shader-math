@@ -36,8 +36,20 @@ struct ops {
     static SHADER_MATH_INLINE freg zero() { return vdupq_n_f32(0.0f); }
     static SHADER_MATH_INLINE freg splat(float s) { return vdupq_n_f32(s); }
     static SHADER_MATH_INLINE freg set(float x, float y, float z, float w) {
+#if defined(_MSC_VER) && !defined(__clang__)
+        // Through an array, MSVC for ARM64 (seen in 19.52) can read a lane that
+        // comes from memory without its offset: v.x for v.w
+        const auto pair = [](float a, float b) {
+            std::uint32_t p, q;
+            std::memcpy(&p, &a, sizeof(p));
+            std::memcpy(&q, &b, sizeof(q));
+            return vcreate_f32(p | static_cast<std::uint64_t>(q) << 32);
+        };
+        return vcombine_f32(pair(x, y), pair(z, w));
+#else
         const float t[4] = {x, y, z, w};
         return vld1q_f32(t);
+#endif
     }
     static SHADER_MATH_INLINE freg load4(const float* p) { return vld1q_f32(p); }
     static SHADER_MATH_INLINE void store4(freg v, float* p) { vst1q_f32(p, v); }

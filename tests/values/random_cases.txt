@@ -3066,3 +3066,675 @@ gm11_296	mat3x4 qmf34, mat3x4 pmf34, mat4x3 qmf43	mat3x4 r = ((qmf43)[3][0] + ma
 gm11_297	mat4x2 pmf42, mat4x2 qmf42	mat4x2 r = matrixCompMult((pmf42 + qmf42), -(pmf42));
 gm11_298	float16_t ph1	float16_t r = sign(float16_t(ph1));
 gm11_299	ivec2 qi2, vec2 pf2, vec4 qf4, mat2 qmf22, mat2 pmf22	vec2 r = (vec2(abs(qi2)) * (mat2(pf2, qf4.xy) / matrixCompMult(qmf22, pmf22)));
+hc1_0	half ph1, uint qu1, uint64_t3 pm3, uint64_t qm1	int16_t b1 = asint16(ph1); int16_t c2 = (b1 >= b1) ? b1 : b1; uint16_t4 d3 = unpack_u8u16(uint8_t4_packed(qu1)); uint64_t3 e4 = (pm3 >> 12); uint g5 = uint(qm1); uint j6 = uint(qm1 >> 32); uint k7 = firstbithigh(g5); uint4 a8 = unpack_u8u32(uint8_t4_packed(j6)); uint4 b9 = unpack_u8u32(uint8_t4_packed(a8.w));
+hc1_1	half4 ph4, int16_t ps1	half4 r; { int16_t4 b1 = asint16(ph4); int16_t4 c2 = int16_t4(ps1, b1.zwx); half4 e4 = asfloat16(c2); r = e4; }
+hc1_2	int4 qi4, uint4 qu4	uint b1 = uint(pack_s8(qi4)); uint c2 = (b1 << 14); uint64_t4 d3 = (uint64_t4(qu4) << 32) | uint64_t4(qu4); uint2 e4 = uint2(b1, c2); int4 g5 = unpack_s8s32(int8_t4_packed(b1));
+hc1_3	uint2 qu2, uint qu1	double2 b1 = asdouble(qu2, qu2); uint2 c2, d3; asuint(b1, c2, d3); uint2 e4 = (c2.y >= qu1) ? d3 : c2; int2 g5 = asint(c2.xx);
+hc1_4	uint pu1, double3 qd3, uint qu1	uint4 b1 = unpack_u8u32(uint8_t4_packed(pu1)); uint16_t4 c2 = unpack_u8u16(uint8_t4_packed(b1.w)); double3 d3 = -qd3; int16_t4 e4 = unpack_s8s16(int8_t4_packed(qu1));
+hc1_5	uint3 qu3, uint2 pu2, double2 pd2, double2 qd2, uint qu1	uint64_t2 b1 = (uint64_t2(qu3.yy) << 32) | uint64_t2(pu2); double2 c2 = min(pd2, qd2); uint d3, e4; asuint(c2.x, d3, e4); uint4 g5 = uint4(e4, qu3); double j6 = asdouble(d3, e4); uint k7 = g5.z & d3; float a8 = asfloat(k7); double b9 = (k7 >= qu1) ? j6 : j6; uint c10, d11; asuint(j6, c10, d11);
+hc1_6	uint4 pu4	uint r; { uint b9 = uint(pack_u8(pu4)); r = b9; }
+hc1_7	uint4 qu4	int2 r; { int4 b1 = asint(qu4); uint j6 = uint(pack_s8(b1)); uint2 b9 = uint2(j6, j6); int2 c10 = asint(b9.yx); r = c10; }
+hc1_8	float qf1, float2 qf2, int16_t4 qs4	int b1 = asint(qf1); float c2 = asfloat(b1); float3 d3 = float3(qf2, c2); uint2 e4 = asuint(d3.yz); uint g5 = uint(pack_s8(qs4));
+hc1_9	uint qu1, half2 ph2, uint2 pu2, int64_t3 ql3	uint16_t4 b1 = unpack_u8u16(uint8_t4_packed(qu1)); half2 c2; half2 d3 = modf(ph2, c2); half4 e4 = asfloat16(b1); uint16_t4 g5 = (b1 << 11); double2 j6 = asdouble(pu2.yx, pu2); uint3 k7 = uint3(ql3); uint3 a8 = uint3(ql3 >> 32); half4 b9 = asfloat16(b1);
+hc1_10	uint qu1	uint64_t r; { uint j6 = firstbitlow(qu1); uint64_t k7 = (uint64_t(j6) << 32) | uint64_t(j6); r = k7; }
+hc1_11	int4 qi4, uint16_t4 pt4, uint3 pu3, uint2 pu2	uint b1 = uint(pack_s8(qi4)); uint c2 = b1 ^ b1; uint d3 = uint(pack_u8(pt4)); uint4 e4 = uint4(pu3, c2); double2 g5 = asdouble(pu2, e4.zz); uint4 j6 = (e4 >> 13); double k7 = asdouble(d3, e4.x); double a8 = abs(k7); uint2 b9, c10; asuint(g5, b9, c10);
+hc1_12	int64_t3 ql3, int4 qi4, int2 pi2	uint3 b1 = uint3(ql3); uint3 c2 = uint3(ql3 >> 32); int4 d3 = (qi4 >> 7); float4 e4 = asfloat(d3); int2 g5 = pi2 ^ pi2; uint j6 = uint(pack_s8(d3.wwyy));
+hc1_13	uint4 pu4, uint pu1, float qf1	uint64_t b1 = (uint64_t(pu4.w) << 32) | uint64_t(pu1); float c2; float d3 = modf(qf1, c2); uint e4 = asuint(d3); double g5 = asdouble(e4, e4);
+hc1_14	half4 qh4, float pf1, uint pu1	int16_t4 b1 = asint16(qh4); float c2 = floor(pf1); uint d3 = asuint(c2); float e4 = min(c2, c2); uint g5 = asuint(e4); float2 j6 = float2(e4, c2); uint64_t k7 = (uint64_t(g5) << 32) | uint64_t(pu1);
+hc1_15	int2 pi2, int2 qi2	uint2 r; { int2 c2 = min(pi2, qi2); float2 d3 = asfloat(c2); float2 b9 = trunc(d3); uint2 c10 = asuint(b9.xx); r = c10; }
+hc1_17	float2 qf2	uint2 r; { float2 d3; float2 e4 = modf(qf2, d3); uint2 j6 = asuint(e4); r = j6; }
+hc1_18	uint4 pu4, uint qu1	double r; { uint c2 = uint(pack_u8(pu4)); double d3 = asdouble(qu1, c2); r = d3; }
+hc1_19	int16_t4 qs4	int16_t4 r; { uint c2 = uint(pack_s8(qs4)); int16_t4 a8 = unpack_s8s16(int8_t4_packed(c2)); r = a8; }
+hc1_20	int3 pi3	uint r; { uint3 b1 = asuint(pi3); float3 c2 = asfloat(b1); uint3 e4 = asuint(c2); int4 g5 = unpack_s8s32(int8_t4_packed(e4.y)); int4 j6 = (g5 << 11); uint k7 = uint(pack_s8(j6)); r = k7; }
+hc1_21	uint qu1, uint pu1	double b1 = asdouble(pu1, qu1); double c2 = -b1; uint d3, e4; asuint(c2, d3, e4); double g5 = min(b1, b1); uint j6, k7; asuint(b1, j6, k7); uint a8 = min(k7, k7); double b9 = asdouble(a8, k7);
+hc1_22	int3 pi3, int3 qi3	uint r; { int3 c2 = min(pi3, qi3); uint3 d3 = asuint(c2); int4 g5 = unpack_s8s32(int8_t4_packed(d3.y)); uint j6 = uint(pack_s8(g5)); r = j6; }
+hc1_23	double qd1	uint r; { uint b1, c2; asuint(qd1, b1, c2); int4 e4 = unpack_s8s32(int8_t4_packed(c2)); uint j6 = uint(pack_s8(e4)); r = j6; }
+hc1_24	uint16_t pt1	half r; { half c10 = asfloat16(pt1); r = c10; }
+hc1_25	uint qu1, uint pu1, int64_t2 ql2, int64_t ql1, double pd1	double b1 = asdouble(qu1, pu1); int64_t c2 = ql2.x & ql1; uint d3 = uint(c2); uint e4 = uint(c2 >> 32); uint g5 = (b1 < pd1) ? d3 : d3; int4 j6 = unpack_s8s32(int8_t4_packed(g5));
+hc1_26	int64_t4 ql4, uint qu1	uint r; { uint4 c2 = uint4(ql4 >> 32); int4 e4 = asint(c2); uint g5 = uint(pack_s8(e4)); uint64_t j6 = (uint64_t(g5) << 32) | uint64_t(qu1); uint b9 = uint(j6 >> 32); r = b9; }
+hc1_27	uint64_t qm1	uint4 r; { uint64_t c2 = qm1 - qm1; uint d3 = uint(c2); uint e4 = uint(c2 >> 32); uint g5 = e4 + d3; uint j6 = uint(g5 < e4); uint4 b9 = unpack_u8u32(uint8_t4_packed(j6)); r = b9; }
+hc1_28	uint16_t3 qt3, uint4 qu4, float2 pf2, uint64_t4 pm4	int16_t3 b1 = asint16(qt3); uint4 c2 = firstbitlow(qu4); float4 d3 = asfloat(c2); float2 e4 = -pf2; uint2 g5 = asuint(e4); float4 j6 = float4(e4, e4); float2 k7 = asfloat(g5); uint2 a8 = g5 * g5; uint4 b9 = uint4(pm4); uint4 c10 = uint4(pm4 >> 32);
+hc1_29	half3 ph3, uint16_t3 qt3, half2 ph2, half3 qh3	uint16_t3 b1 = asuint16(ph3); uint16_t3 c2 = min(b1, qt3); int16_t2 d3 = asint16(ph2); half3 e4 = min(ph3, qh3); int16_t g5 = asint16(e4.y);
+hc1_30	uint16_t4 qt4, int16_t4 ps4	uint b1 = uint(pack_u8(qt4.yyyz)); uint c2 = uint(pack_s8(ps4)); float d3 = asfloat(c2); uint e4 = c2 + b1; uint g5 = uint(e4 < c2); int j6 = asint(e4);
+hc1_31	int16_t4 qs4	uint b1 = uint(pack_s8(qs4)); double c2 = asdouble(b1, b1); uint d3 = b1 * b1; float e4 = asfloat(b1);
+hc1_32	int4 pi4, uint qu1	uint b1 = uint(pack_s8(pi4)); uint c2 = b1 - qu1; uint16_t4 d3 = unpack_u8u16(uint8_t4_packed(c2)); uint e4 = firstbithigh(b1); float g5 = asfloat(e4); float j6 = -g5; uint k7 = asuint(g5);
+hc1_33	uint64_t3 qm3, uint qu1, uint16_t3 qt3, int4 pi4	uint3 b1 = uint3(qm3); uint3 c2 = uint3(qm3 >> 32); uint3 d3 = b1 + c2; uint3 e4 = uint3(d3 < b1); uint64_t g5 = (uint64_t(qu1) << 32) | uint64_t(qu1); uint3 j6 = max(d3, e4); int16_t3 k7 = asint16(qt3.xyx); uint a8 = uint(pack_s8(pi4.wywx)); uint64_t b9 = (uint64_t(a8) << 32) | uint64_t(a8);
+hc1_34	int16_t2 qs2, uint pu1	double r; { half2 b1 = asfloat16(qs2); int16_t2 c2 = asint16(b1); half2 d3 = abs(b1); int16_t2 e4 = asint16(d3); int16_t4 g5 = int16_t4(c2, e4); uint j6 = uint(pack_s8(g5)); uint k7 = j6 ^ j6; double a8 = asdouble(k7, pu1); r = a8; }
+hc1_35	uint16_t4 qt4	uint r; { uint e4 = uint(pack_u8(qt4)); r = e4; }
+hc1_36	int4 pi4, uint2 pu2	uint b1 = asuint(pi4.x); uint2 c2 = uint2(b1, b1); float2 d3 = asfloat(c2); float2 e4 = max(d3, d3); uint2 g5 = asuint(e4); uint2 j6 = g5 & pu2; int16_t4 k7 = unpack_s8s16(int8_t4_packed(g5.x)); int16_t4 a8 = min(k7, k7); half4 b9 = asfloat16(k7);
+hc1_37	half2 ph2, uint4 pu4, uint2 qu2, float pf1, float qf1	uint16_t2 b1 = asuint16(ph2); uint2 c2 = pu4.xz + qu2; uint2 d3 = uint2(c2 < pu4.xz); uint64_t2 e4 = (uint64_t2(c2) << 32) | uint64_t2(c2); uint2 g5 = uint2(e4); uint2 j6 = uint2(e4 >> 32); float k7 = min(pf1, qf1); int2 a8 = asint(j6);
+hc1_38	int16_t3 qs3, half4 ph4, uint64_t qm1, int64_t3 ql3, uint64_t pm1	half3 b1 = asfloat16(qs3); uint16_t4 c2 = asuint16(ph4); uint16_t4 d3 = max(c2, c2); int16_t4 e4 = asint16(c2); int64_t3 g5 = (qm1 >= pm1) ? ql3 : ql3; uint3 j6 = uint3(g5); uint3 k7 = uint3(g5 >> 32);
+hc1_39	half2 ph2	int16_t2 r; { int16_t2 g5 = asint16(ph2); r = g5; }
+hc1_40	float2 pf2	uint2 r; { uint2 g5 = asuint(pf2); r = g5; }
+hc1_41	uint64_t pm1, int4 pi4	uint r; { uint b1 = uint(pm1); uint c2 = uint(pm1 >> 32); uint e4 = uint(pack_s8(pi4)); double g5 = asdouble(b1, c2); double j6 = (e4 >= c2) ? g5 : g5; uint k7, a8; asuint(j6, k7, a8); r = a8; }
+hc1_42	uint64_t4 qm4	uint4 r; { uint4 k7 = uint4(qm4 >> 32); r = k7; }
+hc1_43	uint pu1, int64_t2 ql2, uint qu1	uint4 b1 = unpack_u8u32(uint8_t4_packed(pu1)); uint2 c2 = uint2(ql2.yx); uint2 d3 = uint2(ql2.yx >> 32); uint e4 = c2.x + qu1; uint g5 = uint(e4 < c2.x); uint64_t j6 = (uint64_t(g5) << 32) | uint64_t(e4);
+hc1_44	uint pu1, uint qu1	double b1 = asdouble(qu1, pu1); uint c2, d3; asuint(b1, c2, d3); double e4 = asdouble(c2, c2); uint g5 = firstbitlow(c2); double j6 = asdouble(d3, d3);
+hc1_45	uint qu1, half4 ph4	int16_t4 b1 = unpack_s8s16(int8_t4_packed(qu1)); uint c2 = uint(pack_s8(b1.wzxz)); uint d3 = firstbitlow(c2); int4 e4 = unpack_s8s32(int8_t4_packed(d3)); half4 g5; half4 j6 = modf(ph4, g5); uint16_t4 k7 = asuint16(g5); uint a8 = d3 + c2; uint b9 = uint(a8 < d3); float c10 = asfloat(b9);
+hc1_46	uint pu1, float3 pf3, float3 qf3	int16_t4 b1 = unpack_s8s16(int8_t4_packed(pu1)); float3 c2 = min(pf3, qf3); int3 d3 = asint(c2); uint2 e4 = firstbithigh(d3.zx); uint4 g5 = unpack_u8u32(uint8_t4_packed(e4.x));
+hc1_47	double2 qd2, uint qu1, uint4 qu4	uint2 b1, c2; asuint(qd2.xx, b1, c2); uint2 d3 = (b1.y >= qu1) ? c2 : c2; uint e4 = uint(pack_u8(qu4)); int2 g5 = asint(b1); int2 j6 = g5 | g5; float2 k7 = asfloat(j6); uint2 a8 = asuint(g5);
+hc1_48	int64_t4 pl4	uint4 r; { uint4 e12 = uint4(pl4 >> 32); r = e12; }
+hc1_49	float2 pf2, uint4 pu4, uint4 qu4	int2 b1 = asint(pf2); uint4 c2 = pu4 + qu4; uint4 d3 = uint4(c2 < pu4); uint e4 = uint(pack_u8(pu4)); double g5 = asdouble(e4, e4); uint4 j6 = min(d3, c2); uint64_t k7 = (uint64_t(e4) << 32) | uint64_t(e4);
+hc1_50	uint16_t2 pt2, int3 pi3, uint4 qu4, float4 pf4, int2 pi2	int16_t2 b1 = asint16(pt2); int3 c2 = reversebits(pi3); uint d3 = uint(pack_u8(qu4)); float4 e4; float4 g5 = modf(pf4, e4); int j6 = asint(d3); int3 k7 = int3(j6, pi2); uint2 a8 = asuint(k7.xy); float b9 = asfloat(j6);
+hc1_51	float qf1	uint2 r; { float j6; float k7 = modf(qf1, j6); float2 b9 = float2(j6, j6); uint2 c10 = asuint(b9); r = c10; }
+hc1_52	double2 pd2	double2 r; { uint2 a8, b9; asuint(pd2, a8, b9); double2 c10 = asdouble(b9, b9); r = c10; }
+hc1_53	uint4 qu4, uint4 pu4	uint64_t4 b1 = (uint64_t4(qu4) << 32) | uint64_t4(qu4); uint4 c2 = firstbithigh(pu4); float4 d3 = asfloat(c2); uint4 e4 = asuint(d3);
+hc1_54	uint qu1, uint pu1, uint64_t pm1, half ph1	uint64_t b1 = (uint64_t(qu1) << 32) | uint64_t(pu1); uint64_t c2 = b1 | pm1; uint16_t4 d3 = unpack_u8u16(uint8_t4_packed(qu1)); half e4 = floor(ph1); uint g5 = uint(c2); uint j6 = uint(c2 >> 32);
+hc1_55	half4 ph4	uint r; { uint16_t4 b1 = asuint16(ph4); uint g5 = uint(pack_u8(b1)); r = g5; }
+hc1_56	uint qu1	uint r; { uint4 b1 = unpack_u8u32(uint8_t4_packed(qu1)); uint4 g5 = firstbitlow(b1.xxyx); uint j6 = uint(pack_u8(g5)); r = j6; }
+hc1_57	double pd1	uint r; { uint b1, c2; asuint(pd1, b1, c2); int4 a8 = unpack_s8s32(int8_t4_packed(c2)); uint c10 = uint(pack_s8(a8)); r = c10; }
+hc1_58	double2 pd2, int4 pi4, uint16_t4 qt4	uint b1, c2; asuint(pd2.x, b1, c2); uint d3 = c2 + c2; uint e4 = uint(d3 < c2); double g5 = asdouble(c2, e4); uint2 j6, k7; asuint(pd2, j6, k7); uint a8 = uint(pack_s8(pi4)); uint b9 = a8 ^ a8; uint c10 = uint(pack_u8(qt4));
+hc1_59	uint2 qu2, uint2 pu2	uint64_t2 r; { uint64_t2 k7 = (uint64_t2(qu2) << 32) | uint64_t2(pu2); r = k7; }
+hc1_60	uint4 qu4	int16_t4 r; { uint b1 = uint(pack_u8(qu4)); uint c2 = (b1 < b1) ? b1 : b1; uint16_t4 d3 = unpack_u8u16(uint8_t4_packed(c2)); int16_t4 d11 = asint16(d3); r = d11; }
+hc1_61	int3 pi3, int pi1	float r; { int c2 = max(pi3.x, pi1); uint g5 = countbits(c2); int j6 = asint(g5); float b9 = asfloat(j6); r = b9; }
+hc1_62	half3 qh3	int16_t r; { half g5; half j6 = modf(qh3.z, g5); int16_t k7 = asint16(g5); r = k7; }
+hc1_63	double qd1	int r; { uint b1, c2; asuint(qd1, b1, c2); int g5 = asint(b1); r = g5; }
+hc1_64	uint qu1, uint pu1, uint64_t2 qm2, uint2 qu2	double b1 = asdouble(qu1, pu1); uint2 c2 = uint2(qm2); uint2 d3 = uint2(qm2 >> 32); uint2 e4 = max(d3.xx, qu2); uint16_t4 g5 = unpack_u8u16(uint8_t4_packed(e4.y)); double2 j6 = asdouble(e4, c2); double2 k7 = (j6.y < b1) ? j6 : j6; uint2 a8, b9; asuint(k7, a8, b9);
+hc1_65	uint pu1, uint16_t qt1	uint4 b1 = unpack_u8u32(uint8_t4_packed(pu1)); uint4 c2 = b1 + b1; uint4 d3 = uint4(c2 < b1); half e4 = asfloat16(qt1); half g5; half j6 = modf(e4, g5); int16_t k7 = asint16(g5);
+hc1_66	int64_t3 pl3	int r; { uint c2 = uint(pl3.z >> 32); float d3 = asfloat(c2); int g5 = asint(d3); r = g5; }
+hc1_67	half4 qh4	int16_t4 r; { half4 k7 = abs(qh4); int16_t4 a8 = asint16(k7.zwzw); r = a8; }
+hc1_68	uint4 qu4, uint2 pu2, uint64_t2 pm2, uint qu1, double2 qd2	uint64_t2 b1 = (uint64_t2(qu4.ww) << 32) | uint64_t2(pu2); uint64_t2 c2 = max(b1, pm2); uint2 d3 = uint2(c2); uint2 e4 = uint2(c2 >> 32); uint g5 = firstbitlow(qu1); uint2 j6, k7; asuint(qd2.yx, j6, k7); uint4 a8 = uint4(k7, e4); int2 b9 = asint(k7);
+hc1_69	int16_t4 qs4, uint qu1	uint4 r; { uint b1 = uint(pack_s8(qs4)); uint c2 = (b1 >= qu1) ? b1 : b1; uint d3 = uint(pack_s8(qs4)); uint e4 = (d3 >= b1) ? d3 : d3; double g5 = asdouble(c2, e4); uint j6, k7; asuint(g5, j6, k7); uint4 a8 = unpack_u8u32(uint8_t4_packed(k7)); r = a8; }
+hc1_70	int pi1	int r; { uint c10 = countbits(pi1); int d11 = asint(c10); r = d11; }
+hc1_71	double pd1	int r; { uint b1, c2; asuint(pd1, b1, c2); int e4 = asint(b1); r = e4; }
+hc1_73	double qd1	uint r; { uint e4, g5; asuint(qd1, e4, g5); r = g5; }
+hc1_74	int16_t4 ps4, int64_t4 pl4, double qd1	uint b1 = uint(pack_s8(ps4)); double c2 = asdouble(b1, b1); double d3 = (c2 < c2) ? c2 : c2; uint e4, g5; asuint(c2, e4, g5); uint4 j6 = uint4(pl4); uint4 k7 = uint4(pl4 >> 32); double a8 = abs(d3); uint b9, c10; asuint(qd1, b9, c10);
+hc1_75	int16_t4 qs4, int16_t4 ps4, double qd1	uint b1 = uint(pack_s8(qs4)); uint c2 = b1 + b1; uint d3 = uint(c2 < b1); int e4 = asint(b1); uint g5 = (c2 << 11); double j6 = asdouble(d3, g5); int k7 = (e4 >> 10); uint a8 = uint(pack_s8(ps4)); double b9 = min(j6, j6); uint c10, d11; asuint(qd1, c10, d11);
+hc1_76	double qd1, int4 pi4, uint qu1, half3 qh3	uint b1, c2; asuint(qd1, b1, c2); uint d3 = b1 + b1; uint e4 = uint(pack_s8(pi4)); uint64_t g5 = (uint64_t(c2) << 32) | uint64_t(qu1); half3 j6 = -qh3; uint16_t3 k7 = asuint16(j6);
+hc1_77	uint4 qu4, half ph1, int16_t4 ps4	uint b1 = uint(pack_u8(qu4)); int16_t4 c2 = unpack_s8s16(int8_t4_packed(b1)); half d3; half e4 = modf(ph1, d3); uint16_t g5 = asuint16(d3); int16_t4 j6 = c2 & ps4; half4 k7 = asfloat16(j6); int16_t4 a8 = j6 & j6; uint16_t4 b9 = asuint16(j6);
+hc1_78	uint2 qu2, uint2 pu2	double2 r; { double2 g5 = asdouble(qu2, pu2); r = g5; }
+hc1_79	uint2 qu2, int16_t ps1, uint4 pu4	double2 b1 = asdouble(qu2, qu2); int16_t c2 = ps1 * ps1; half d3 = asfloat16(c2); uint4 e4 = pu4 + pu4; uint4 g5 = uint4(e4 < pu4); uint64_t4 j6 = (uint64_t4(g5) << 32) | uint64_t4(g5);
+hc1_80	uint qu1, uint4 pu4, uint pu1	uint4 b1 = unpack_u8u32(uint8_t4_packed(qu1)); uint4 c2 = b1 - b1; float d3 = asfloat(b1.y); uint4 e4 = c2 + pu4; uint4 g5 = uint4(e4 < c2); double j6 = asdouble(pu1, g5.z);
+hc1_81	uint3 qu3, uint2 qu2	uint64_t3 b1 = (uint64_t3(qu3) << 32) | uint64_t3(qu3); uint3 c2 = uint3(b1.yxz); uint3 d3 = uint3(b1.yxz >> 32); double2 e4 = asdouble(d3.yy, qu2);
+hc1_82	uint64_t4 pm4, float3 pf3	uint4 r; { uint4 b1 = uint4(pm4); uint4 d3 = (b1 << 11); float4 e4 = asfloat(d3); float4 g5 = float4(pf3, e4.w); uint4 j6 = asuint(g5); r = j6; }
+hc1_83	int16_t4 ps4	int r; { uint j6 = uint(pack_s8(ps4)); int a8 = asint(j6); r = a8; }
+hc1_84	int16_t4 ps4	double r; { uint b1 = uint(pack_s8(ps4)); double k7 = asdouble(b1, b1); r = k7; }
+hc1_85	int4 qi4, uint qu1, uint3 pu3	uint b1 = uint(pack_s8(qi4)); uint c2 = (b1 >= b1) ? b1 : qu1; uint64_t3 d3 = (uint64_t3(pu3) << 32) | uint64_t3(pu3); uint3 e4 = uint3(d3); uint3 g5 = uint3(d3 >> 32); uint4 j6 = uint4(g5, c2); uint64_t k7 = (uint64_t(c2) << 32) | uint64_t(b1);
+hc1_86	uint pu1, int4 qi4, uint qu1	double b1 = asdouble(pu1, pu1); double c2 = (b1 >= b1) ? b1 : b1; uint4 d3 = asuint(qi4); uint64_t e4 = (uint64_t(qu1) << 32) | uint64_t(qu1); uint64_t g5 = e4 * e4; uint64_t4 j6 = (uint64_t4(d3) << 32) | uint64_t4(d3);
+hc1_87	double pd1, uint64_t2 qm2, uint qu1, int pi1, int3 pi3	uint b1, c2; asuint(pd1, b1, c2); uint64_t2 d3 = (qm2 >> 8); uint2 e4 = uint2(d3); uint2 g5 = uint2(d3 >> 32); uint j6 = min(g5.x, qu1); uint64_t2 k7 = (uint64_t2(g5) << 32) | uint64_t2(g5); int4 a8 = int4(pi3, pi1); uint3 b9 = asuint(a8.xwz);
+hc1_88	uint64_t4 qm4, uint16_t3 qt3, float qf1	uint4 b1 = uint4(qm4); uint4 c2 = uint4(qm4 >> 32); uint16_t3 d3 = qt3 | qt3; uint e4 = uint(pack_u8(c2)); float4 g5 = asfloat(b1); uint j6 = (g5.y >= qf1) ? e4 : e4; uint k7 = uint(pack_u8(c2)); uint a8 = k7 | j6; uint64_t4 b9 = (uint64_t4(c2) << 32) | uint64_t4(c2);
+hc1_89	uint2 qu2, uint2 pu2, double2 qd2, uint16_t4 qt4, uint qu1	uint64_t2 b1 = (uint64_t2(qu2) << 32) | uint64_t2(pu2); uint64_t4 c2 = uint64_t4(b1, b1); uint2 d3, e4; asuint(qd2.xy, d3, e4); uint g5 = uint(pack_u8(qt4.zyzx)); uint j6 = qu1 ^ g5; uint16_t4 k7 = unpack_u8u16(uint8_t4_packed(j6));
+hc1_90	uint64_t pm1	float r; { uint d3 = uint(pm1); uint e4 = uint(pm1 >> 32); uint g5 = e4 + d3; uint j6 = uint(g5 < e4); float k7 = asfloat(j6); r = k7; }
+hc1_91	uint16_t2 pt2	half2 r; { half2 b1 = asfloat16(pt2); uint16_t2 c2 = asuint16(b1); half2 d3 = asfloat16(c2.xy); r = d3; }
+hc1_92	uint3 pu3, uint3 qu3, uint2 qu2, uint16_t2 pt2	uint64_t3 b1 = (uint64_t3(pu3) << 32) | uint64_t3(qu3); uint64_t3 c2 = b1 - b1; uint3 d3 = uint3(c2); uint3 e4 = uint3(c2 >> 32); uint3 g5 = uint3(e4.y, qu2); int16_t2 j6 = asint16(pt2);
+hc1_93	uint qu1	float r; { int4 b1 = unpack_s8s32(int8_t4_packed(qu1)); uint e4 = uint(pack_s8(b1)); float j6 = asfloat(e4); r = j6; }
+hc1_94	uint4 qu4	uint r; { uint e4 = uint(pack_u8(qu4.zywz)); r = e4; }
+hc1_95	uint pu1	uint4 b1 = unpack_u8u32(uint8_t4_packed(pu1)); uint4 c2 = firstbitlow(b1); double d3 = asdouble(pu1, c2.y); uint e4, g5; asuint(d3, e4, g5);
+hc1_96	double pd1, uint qu1, uint64_t pm1, uint4 pu4, uint4 qu4, float pf1	uint b1, c2; asuint(pd1, b1, c2); uint d3 = (b1 < qu1) ? c2 : c2; uint e4 = uint(pm1); uint g5 = uint(pm1 >> 32); uint j6 = e4 ^ d3; uint64_t4 k7 = (uint64_t4(pu4) << 32) | uint64_t4(qu4); float a8; float b9 = modf(pf1, a8); uint c10 = asuint(a8);
+hc1_97	int4 pi4	float r; { uint e4 = uint(pack_s8(pi4)); float j6 = asfloat(e4); r = j6; }
+hc1_98	int4 qi4	uint b1 = uint(pack_s8(qi4)); double c2 = asdouble(b1, b1); double d3 = (c2 < c2) ? c2 : c2; uint e4, g5; asuint(d3, e4, g5);
+hc1_99	uint qu1, uint3 pu3, uint3 qu3	int16_t4 b1 = unpack_s8s16(int8_t4_packed(qu1)); int16_t4 c2 = b1 | b1; half4 d3 = asfloat16(c2); uint3 e4 = pu3 | qu3; uint64_t3 g5 = (uint64_t3(e4) << 32) | uint64_t3(e4);
+hc1_100	uint16_t4 qt4, uint qu1	uint64_t r; { uint b1 = uint(pack_u8(qt4)); uint16_t4 d3 = unpack_u8u16(uint8_t4_packed(b1)); uint e4 = uint(pack_u8(d3.xywy)); uint64_t g5 = (uint64_t(e4) << 32) | uint64_t(qu1); r = g5; }
+hc1_101	uint16_t4 qt4, uint qu1	uint64_t r; { uint b1 = uint(pack_u8(qt4.xywz)); uint c2 = b1 ^ qu1; uint64_t g5 = (uint64_t(b1) << 32) | uint64_t(c2); r = g5; }
+hc1_102	uint64_t4 pm4	half4 r; { uint3 c2 = uint3(pm4.zxx >> 32); uint16_t4 e4 = unpack_u8u16(uint8_t4_packed(c2.y)); half4 g5 = asfloat16(e4); r = g5; }
+hc1_103	uint pu1, uint4 pu4	uint64_t4 r; { uint4 b1 = unpack_u8u32(uint8_t4_packed(pu1)); uint64_t4 e4 = (uint64_t4(pu4) << 32) | uint64_t4(b1); r = e4; }
+hc1_104	uint qu1, int16_t4 qs4	int16_t4 b1 = unpack_s8s16(int8_t4_packed(qu1)); int16_t4 c2 = (b1 << 15); uint d3 = uint(pack_s8(qs4)); int16_t4 e4 = (d3 < d3) ? c2 : b1; uint g5 = uint(pack_s8(b1));
+hc1_105	uint4 pu4, half3 ph3, int16_t ps1	uint b1 = uint(pack_u8(pu4.wxww)); half3 c2; half3 d3 = modf(ph3, c2); int16_t3 e4 = asint16(c2); int16_t3 g5 = e4.xyy - e4; uint16_t j6 = asuint16(ps1);
+hc1_106	double pd1, uint pu1	double r; { uint k7, a8; asuint(pd1, k7, a8); uint b9 = a8 + pu1; uint c10 = uint(b9 < a8); uint e12 = countbits(b9); double g13 = asdouble(c10, e12); r = g13; }
+hc1_107	uint pu1, uint qu1	uint64_t r; { double b1 = asdouble(pu1, qu1); uint k7, a8; asuint(b1, k7, a8); uint64_t c10 = (uint64_t(a8) << 32) | uint64_t(a8); r = c10; }
+hc1_108	uint3 pu3, uint3 qu3	uint16_t4 r; { uint64_t3 b1 = (uint64_t3(pu3) << 32) | uint64_t3(qu3); uint3 e4 = uint3(b1 >> 32); uint16_t4 j6 = unpack_u8u16(uint8_t4_packed(e4.z)); r = j6; }
+hc1_109	half2 qh2	uint16_t2 r; { half2 c2; half2 d3 = modf(qh2, c2); int16_t2 e4 = asint16(c2); uint16_t2 c10 = asuint16(e4); r = c10; }
+hc1_110	int64_t3 ql3, float3 pf3, int qi1, int4 pi4	uint3 b1 = uint3(ql3); uint3 c2 = uint3(ql3 >> 32); float d3; float e4 = modf(pf3.z, d3); int3 g5 = asint(b1); int j6 = asint(e4); int k7 = (g5.x >= qi1) ? j6 : j6; uint a8 = uint(pack_s8(pi4)); uint b9 = countbits(a8); uint64_t c10 = (uint64_t(b9) << 32) | uint64_t(b9);
+hc1_111	int64_t2 pl2, uint2 qu2, uint64_t2 qm2	uint2 r; { uint2 c2 = uint2(pl2 >> 32); uint64_t2 k7 = (uint64_t2(c2) << 32) | uint64_t2(qu2); uint64_t2 a8 = k7 & qm2; uint2 c10 = uint2(a8 >> 32); r = c10; }
+hc1_112	uint4 pu4	uint64_t4 b1 = (uint64_t4(pu4) << 32) | uint64_t4(pu4); uint64_t4 c2 = max(b1, b1); uint4 d3 = uint4(c2); uint4 e4 = uint4(c2 >> 32); uint g5 = uint(pack_u8(d3)); uint4 j6 = uint4(b1); uint4 k7 = uint4(b1 >> 32);
+hc1_113	int3 qi3, uint2 pu2	uint r; { uint3 b1 = asuint(qi3); double2 d3 = asdouble(pu2, b1.xy); uint e4, g5; asuint(d3.x, e4, g5); r = g5; }
+hc1_114	int64_t ql1, float2 pf2	uint b1 = uint(ql1); uint c2 = uint(ql1 >> 32); float2 d3; float2 e4 = modf(pf2, d3); int2 g5 = asint(d3); uint j6 = b1 + c2; uint k7 = uint(j6 < b1); int a8 = asint(j6); int b9 = a8 ^ a8; uint64_t c10 = (uint64_t(c2) << 32) | uint64_t(k7);
+hc1_115	uint pu1	uint r; { int16_t4 b1 = unpack_s8s16(int8_t4_packed(pu1)); int16_t4 c2 = (b1 << 13); uint16_t4 e4 = asuint16(c2); uint a8 = uint(pack_u8(e4)); r = a8; }
+hc1_116	uint qu1	uint64_t r; { uint16_t4 b1 = unpack_u8u16(uint8_t4_packed(qu1)); uint c2 = uint(pack_u8(b1.wxzy)); uint64_t d3 = (uint64_t(c2) << 32) | uint64_t(c2); r = d3; }
+hc1_117	uint2 pu2, uint pu1	uint r; { double b1 = asdouble(pu2.y, pu1); double e4 = abs(b1); uint g5, j6; asuint(e4, g5, j6); int16_t4 k7 = unpack_s8s16(int8_t4_packed(g5)); uint b9 = uint(pack_s8(k7)); r = b9; }
+hc1_118	float4 pf4	uint64_t4 r; { int4 b1 = asint(pf4); uint4 k7 = firstbithigh(b1); uint64_t4 a8 = (uint64_t4(k7) << 32) | uint64_t4(k7); r = a8; }
+hc1_119	uint64_t4 pm4, uint qu1	uint4 b1 = uint4(pm4.zwxx); uint4 c2 = uint4(pm4.zwxx >> 32); uint4 d3 = (c2.x < qu1) ? b1 : c2; int4 e4 = asint(d3); int4 g5 = e4 & e4; uint j6 = uint(pack_s8(e4)); uint k7 = max(j6, j6); int16_t4 a8 = unpack_s8s16(int8_t4_packed(k7));
+hc1_120	uint4 qu4	int r; { uint a8 = uint(pack_u8(qu4)); int c10 = asint(a8); r = c10; }
+hc1_121	uint4 qu4, uint4 pu4	float4 r; { uint64_t4 b1 = (uint64_t4(qu4) << 32) | uint64_t4(pu4); uint2 e4 = uint2(b1.ww >> 32); uint2 g5 = reversebits(e4); int4 j6 = unpack_s8s32(int8_t4_packed(g5.x)); float4 a8 = asfloat(j6); r = a8; }
+hc1_122	uint2 pu2	uint r; { double2 b1 = asdouble(pu2, pu2); uint j6, k7; asuint(b1.x, j6, k7); uint64_t a8 = (uint64_t(k7) << 32) | uint64_t(j6); uint c10 = uint(a8 >> 32); r = c10; }
+hc1_123	uint2 qu2, double2 qd2	double2 b1 = asdouble(qu2, qu2); double2 c2 = max(b1, qd2); uint2 d3, e4; asuint(c2, d3, e4); uint2 g5 = (e4 >> 12); double2 j6 = asdouble(e4, e4);
+hc1_124	uint4 qu4, uint qu1	double r; { uint64_t4 b1 = (uint64_t4(qu4) << 32) | uint64_t4(qu4); uint4 d3 = uint4(b1 >> 32); uint4 e4 = firstbithigh(d3); int4 g5 = asint(e4.zzxx); int4 j6 = (g5 >> 12); uint4 k7 = asuint(j6); double b9 = asdouble(k7.z, qu1); r = b9; }
+hc1_125	uint16_t2 qt2, int16_t qs1, int4 pi4	half2 b1 = asfloat16(qt2); uint16_t2 c2 = asuint16(b1); half2 d3; half2 e4 = modf(b1, d3); int16_t2 g5 = asint16(e4); int16_t3 j6 = int16_t3(qs1, g5); uint k7 = uint(pack_s8(pi4));
+hc1_126	uint16_t3 qt3, int16_t4 ps4, uint4 qu4, uint2 pu2	int16_t3 b1 = asint16(qt3); uint c2 = uint(pack_s8(ps4)); uint2 d3 = uint2(c2, c2); uint e4 = uint(pack_u8(qu4)); uint2 g5 = max(d3.yy, pu2); half3 j6 = asfloat16(b1);
+hc1_127	uint3 pu3	int3 r; { uint3 c2 = pu3.xzz + pu3; uint3 g5 = countbits(c2); int3 j6 = asint(g5); r = j6; }
+hc1_128	uint2 pu2, double pd1, half4 qh4, uint16_t2 pt2	double2 b1 = asdouble(pu2, pu2); double2 c2 = (b1.y >= pd1) ? b1 : b1; uint16_t4 d3 = asuint16(qh4); uint16_t2 e4 = d3.zw + pt2; uint g5 = uint(pack_u8(d3.wywz)); double2 j6 = min(c2, b1); uint2 k7, a8; asuint(j6.xy, k7, a8); double2 b9 = asdouble(k7, a8);
+hc1_129	int2 pi2	uint2 r; { uint2 a8 = asuint(pi2); r = a8; }
+hc1_130	half ph1	int16_t r; { half e4; half g5 = modf(ph1, e4); int16_t j6 = asint16(e4); r = j6; }
+hc1_131	int64_t4 ql4	uint3 r; { uint3 a8 = uint3(ql4.zzx >> 32); r = a8; }
+hc1_132	uint4 pu4, int64_t2 ql2, uint qu1, int64_t2 pl2	uint64_t4 b1 = (uint64_t4(pu4) << 32) | uint64_t4(pu4); uint4 c2 = uint4(b1); uint4 d3 = uint4(b1 >> 32); int64_t2 e4 = (c2.z >= qu1) ? ql2 : pl2; uint2 g5 = uint2(e4); uint2 j6 = uint2(e4 >> 32);
+hc1_133	double2 pd2, int4 pi4, half qh1	uint2 b1, c2; asuint(pd2, b1, c2); uint2 d3 = c2 - b1; uint e4 = uint(pack_s8(pi4.yzzy)); half g5 = trunc(qh1); int16_t j6 = asint16(g5); int16_t k7 = j6 + j6; half a8 = asfloat16(k7);
+hc1_134	uint4 pu4	uint r; { uint j6 = uint(pack_u8(pu4.zxxz)); r = j6; }
+hc1_135	half2 ph2	uint16_t2 r; { uint16_t2 j6 = asuint16(ph2); r = j6; }
+hc1_136	uint2 pu2, int pi1, uint64_t4 qm4	float2 b1 = asfloat(pu2); uint c2 = firstbithigh(pi1); uint4 d3 = uint4(qm4); uint4 e4 = uint4(qm4 >> 32); float2 g5 = min(b1, b1); float4 j6 = asfloat(d3); uint4 k7 = d3 & e4; int4 a8 = unpack_s8s32(int8_t4_packed(k7.y));
+hc1_137	int3 qi3, half ph1, half3 ph3, half2 qh2	uint3 b1 = asuint(qi3); uint3 c2 = b1 | b1; uint16_t4 d3 = unpack_u8u16(uint8_t4_packed(b1.x)); int16_t e4 = asint16(ph1); half3 g5; half3 j6 = modf(ph3, g5); uint16_t2 k7 = asuint16(qh2);
+hc1_138	uint64_t qm1	uint r; { uint b1 = uint(qm1); uint16_t4 d3 = unpack_u8u16(uint8_t4_packed(b1)); uint g5 = uint(pack_u8(d3)); r = g5; }
+hc1_139	uint qu1, int4 pi4, int qi1, uint4 pu4	uint64_t b1 = (uint64_t(qu1) << 32) | uint64_t(qu1); uint64_t c2 = (b1 >> 6); uint d3 = uint(b1); uint e4 = uint(b1 >> 32); uint g5 = uint(pack_s8(pi4)); uint j6 = reversebits(g5); int k7 = asint(j6); int a8 = (k7 >= qi1) ? k7 : k7; uint b9 = uint(pack_u8(pu4.wzyw));
+hc1_140	half4 qh4	double r; { int16_t4 b1 = asint16(qh4); uint d3 = uint(pack_s8(b1)); int g5 = asint(d3); uint j6 = countbits(g5); double b9 = asdouble(j6, d3); r = b9; }
+hc1_141	double2 pd2	uint2 r; { uint2 b1, c2; asuint(pd2, b1, c2); float2 d3 = asfloat(c2.yx); uint2 g5 = asuint(d3); r = g5; }
+hc1_142	uint16_t3 pt3, int16_t3 ps3, int16_t ps1	half3 b1 = asfloat16(pt3); int16_t3 c2 = (ps3 >> 12); half3 d3 = asfloat16(c2); int16_t4 e4 = int16_t4(c2, ps1); uint g5 = uint(pack_s8(e4.yzxz));
+hc1_143	uint2 pu2, uint64_t qm1, uint64_t2 qm2, uint64_t pm1, int16_t ps1	uint64_t2 b1 = (uint64_t2(pu2) << 32) | uint64_t2(pu2); uint64_t2 c2 = (b1.y >= qm1) ? b1 : qm2; uint2 d3 = uint2(c2); uint2 e4 = uint2(c2 >> 32); uint64_t2 g5 = (b1.x < pm1) ? c2 : b1; uint2 j6 = uint2(g5); uint2 k7 = uint2(g5 >> 32); half a8 = asfloat16(ps1);
+hc1_144	half qh1, half2 qh2, uint16_t4 qt4	int16_t b1 = asint16(qh1); half2 c2 = max(qh2, qh2); int16_t d3 = asint16(qh1); int16_t e4 = min(d3, b1); uint g5 = uint(pack_u8(qt4)); int16_t2 j6 = int16_t2(e4, e4); uint16_t k7 = asuint16(e4);
+hc1_145	int16_t3 qs3, uint16_t qt1, uint16_t3 qt3, uint qu1	uint16_t3 b1 = asuint16(qs3); uint16_t3 c2 = (b1.z >= qt1) ? b1 : qt3; half3 d3 = asfloat16(c2); int16_t4 e4 = unpack_s8s16(int8_t4_packed(qu1)); uint g5 = uint(pack_s8(e4.wxyw));
+hc1_146	int64_t2 ql2, int64_t2 pl2	uint4 r; { int64_t2 c2 = ql2 ^ pl2; uint2 d3 = uint2(c2); uint4 c10 = unpack_u8u32(uint8_t4_packed(d3.y)); r = c10; }
+hc1_147	uint2 pu2, uint4 pu4	double2 b1 = asdouble(pu2, pu2); uint2 c2, d3; asuint(b1, c2, d3); uint e4 = uint(pack_u8(pu4));
+hc1_148	int64_t4 pl4, uint pu1, uint4 qu4, uint qu1	uint4 b1 = uint4(pl4); uint4 c2 = uint4(pl4 >> 32); uint4 d3 = (c2.w < pu1) ? c2 : qu4; double e4 = asdouble(qu1, c2.x); double g5 = max(e4, e4); uint j6, k7; asuint(g5, j6, k7); uint a8 = k7 * k7; double b9 = asdouble(k7, a8); uint c10, d11; asuint(g5, c10, d11);
+hc1_149	double pd1, int pi1, uint16_t4 qt4	uint b1, c2; asuint(pd1, b1, c2); uint d3 = (c2 < b1) ? c2 : b1; int e4 = asint(d3); int g5 = e4 & pi1; float j6 = asfloat(g5); int k7 = g5 & g5; uint a8 = uint(pack_u8(qt4)); uint b9 = a8 | a8; uint16_t4 c10 = unpack_u8u16(uint8_t4_packed(a8));
+hc1_150	uint pu1, half3 qh3	int4 b1 = unpack_s8s32(int8_t4_packed(pu1)); half3 c2 = -qh3; int16_t d3 = asint16(c2.x); int16_t3 e4 = asint16(c2);
+hc1_151	int4 pi4	uint r; { uint j6 = uint(pack_s8(pi4)); r = j6; }
+hc1_152	uint pu1	uint r; { uint16_t4 b1 = unpack_u8u16(uint8_t4_packed(pu1)); uint g5 = uint(pack_u8(b1)); r = g5; }
+hc1_153	float3 pf3	uint3 r; { float3 k7; float3 a8 = modf(pf3, k7); uint3 c10 = asuint(k7); r = c10; }
+hc1_154	uint pu1	uint4 r; { uint4 b1 = unpack_u8u32(uint8_t4_packed(pu1)); uint4 c2 = b1 + b1; uint4 d3 = uint4(c2 < b1); uint64_t4 e4 = (uint64_t4(d3) << 32) | uint64_t4(c2); uint64_t4 g5 = e4 * e4; uint4 k7 = uint4(g5 >> 32); r = k7; }
+hc1_155	uint4 qu4	uint r; { uint e4 = uint(pack_u8(qu4)); r = e4; }
+hc1_156	int16_t4 qs4, float qf1, uint pu1	uint b1 = uint(pack_s8(qs4)); uint64_t c2 = (uint64_t(b1) << 32) | uint64_t(b1); float d3 = abs(qf1); int e4 = asint(d3); uint g5 = b1 + pu1; uint j6 = uint(g5 < b1); uint16_t4 k7 = unpack_u8u16(uint8_t4_packed(j6)); uint a8 = g5 * j6; double b9 = asdouble(pu1, j6);
+hc1_157	uint3 pu3, uint3 qu3	uint64_t3 b1 = (uint64_t3(pu3) << 32) | uint64_t3(qu3); uint64_t c2 = (b1.x >> 8); uint d3 = uint(c2); uint e4 = uint(c2 >> 32); uint64_t g5 = c2 ^ c2; uint j6 = uint(g5); uint k7 = uint(g5 >> 32); uint a8 = firstbitlow(e4); double b9 = asdouble(k7, j6); uint c10, d11; asuint(b9, c10, d11);
+hc1_158	double2 qd2, uint pu1	uint2 b1, c2; asuint(qd2, b1, c2); int4 d3 = unpack_s8s32(int8_t4_packed(c2.y)); int4 e4 = d3 | d3; uint g5 = uint(pack_s8(e4)); double j6 = asdouble(pu1, g5); uint k7 = g5 + g5; uint a8 = uint(k7 < g5); uint4 b9 = unpack_u8u32(uint8_t4_packed(a8));
+hc1_159	uint qu1	uint r; { uint4 b1 = unpack_u8u32(uint8_t4_packed(qu1)); uint e4 = uint(pack_u8(b1)); r = e4; }
+hc1_160	uint4 qu4	uint r; { uint j6 = uint(pack_u8(qu4)); r = j6; }
+hc1_161	uint pu1, uint qu1, half3 ph3, half qh1, int16_t4 qs4	uint4 b1 = unpack_u8u32(uint8_t4_packed(pu1)); double c2 = asdouble(b1.y, qu1); half4 d3 = half4(ph3, qh1); int16_t4 e4 = asint16(d3); int16_t4 g5 = (c2 < c2) ? e4 : qs4; half4 j6 = asfloat16(g5);
+hc1_162	double qd1	uint b1, c2; asuint(qd1, b1, c2); int4 d3 = unpack_s8s32(int8_t4_packed(c2)); float4 e4 = asfloat(d3);
+hc1_163	float3 pf3	uint3 r; { float3 c10; float3 d11 = modf(pf3, c10); uint3 e12 = asuint(d11); r = e12; }
+hc1_164	uint16_t2 pt2, float pf1, uint4 qu4, int3 pi3	int16_t2 b1 = asint16(pt2); float c2 = floor(pf1); int d3 = asint(c2); float e4 = min(c2, c2); int4 g5 = asint(qu4.yzxx); int4 j6 = int4(pi3, g5.x); uint k7 = uint(pack_s8(j6)); int4 a8 = max(j6, j6); float4 b9 = asfloat(a8);
+hc1_165	double2 qd2	int2 r; { uint2 j6, k7; asuint(qd2, j6, k7); int2 b9 = asint(j6); r = b9; }
+hc1_166	half4 ph4	uint r; { half4 j6; half4 k7 = modf(ph4.wzzx, j6); int16_t4 a8 = asint16(j6); uint c10 = uint(pack_s8(a8)); r = c10; }
+hc1_167	half4 ph4, float qf1, uint qu1	uint16_t4 b1 = asuint16(ph4); float c2; float d3 = modf(qf1, c2); uint e4 = asuint(d3); uint g5 = uint(pack_u8(b1.yxyz)); uint j6 = (e4 < qu1) ? e4 : g5; double k7 = asdouble(j6, qu1);
+hc1_168	uint qu1, int16_t ps1, int16_t qs1, half2 qh2	uint64_t b1 = (uint64_t(qu1) << 32) | uint64_t(qu1); uint64_t c2 = (ps1 < qs1) ? b1 : b1; uint d3 = uint(c2); uint e4 = uint(c2 >> 32); half g5 = abs(qh2.y); double j6 = asdouble(d3, e4); half k7 = floor(g5); uint16_t a8 = asuint16(k7);
+hc1_169	double2 qd2	uint2 r; { uint2 b1, c2; asuint(qd2, b1, c2); double2 e4 = asdouble(c2, c2); uint2 g5, j6; asuint(e4, g5, j6); float2 a8 = asfloat(j6); uint2 b9 = asuint(a8.xy); r = b9; }
+hc1_170	double pd1, uint pu1, uint3 qu3	uint b1, c2; asuint(pd1, b1, c2); uint d3 = c2 + c2; uint e4 = uint(d3 < c2); int16_t4 g5 = unpack_s8s16(int8_t4_packed(pu1)); uint3 j6 = qu3 + qu3; uint3 k7 = uint3(j6 < qu3); uint a8 = uint(pack_s8(g5));
+hc1_171	half2 qh2, uint16_t2 pt2, int4 qi4, half3 ph3, half3 qh3, int16_t2 ps2	uint16_t2 b1 = asuint16(qh2); uint16_t2 c2 = b1 & pt2; uint d3 = uint(pack_s8(qi4)); half3 e4 = min(ph3, qh3); half g5 = asfloat16(ps2.y); uint j6 = d3 + d3; uint k7 = uint(j6 < d3); uint64_t a8 = (uint64_t(k7) << 32) | uint64_t(j6); half3 b9; half3 c10 = modf(ph3, b9); double d11 = asdouble(k7, d3);
+hc1_172	half2 qh2, double pd1, uint qu1	int16_t2 b1 = asint16(qh2); double c2 = abs(pd1); uint d3, e4; asuint(c2, d3, e4); uint g5 = countbits(e4); double j6 = asdouble(e4, qu1); uint k7 = countbits(e4); int4 a8 = unpack_s8s32(int8_t4_packed(k7));
+hc1_173	half4 ph4	int16_t4 r; { half4 j6; half4 k7 = modf(ph4, j6); int16_t4 a8 = asint16(j6); r = a8; }
+hc1_174	uint3 qu3	float3 b1 = asfloat(qu3); float3 c2 = trunc(b1); uint3 d3 = asuint(c2); uint64_t3 e4 = (uint64_t3(d3) << 32) | uint64_t3(d3);
+hc1_175	int16_t4 ps4	uint r; { uint b9 = uint(pack_s8(ps4)); r = b9; }
+hc1_176	int4 qi4, double qd1, uint16_t4 qt4, int16_t4 qs4, int16_t4 ps4	uint b1 = uint(pack_s8(qi4)); uint c2, d3; asuint(qd1, c2, d3); uint e4 = uint(pack_u8(qt4)); uint g5 = (e4 << 2); half4 j6 = asfloat16(qs4); uint k7 = g5 * g5; uint a8 = uint(pack_s8(ps4));
+hc1_177	int3 qi3	uint3 r; { uint3 c10 = asuint(qi3.xzy); r = c10; }
+hc1_178	uint qu1	uint2 r; { uint16_t4 b1 = unpack_u8u16(uint8_t4_packed(qu1)); uint d3 = uint(pack_u8(b1.zzzx)); uint e4 = d3 + qu1; uint g5 = uint(e4 < d3); double j6 = asdouble(g5, d3); double2 k7 = double2(j6, j6); uint2 a8, b9; asuint(k7, a8, b9); r = b9; }
+hc1_179	uint qu1, uint3 qu3, float2 qf2	int4 b1 = unpack_s8s32(int8_t4_packed(qu1)); int4 c2 = b1 | b1; uint4 d3 = asuint(c2); uint3 e4 = d3.zwx + qu3; uint3 g5 = uint3(e4 < d3.zwx); int3 j6 = asint(g5); float2 k7; float2 a8 = modf(qf2, k7); int2 b9 = asint(a8); uint c10 = uint(pack_s8(b1));
+hc1_180	int2 pi2	float4 r; { uint2 c2 = firstbitlow(pi2.yy); int4 d3 = unpack_s8s32(int8_t4_packed(c2.x)); float4 g5 = asfloat(d3); r = g5; }
+hc1_181	float4 pf4	uint2 r; { uint4 b1 = asuint(pf4); uint4 c2 = b1 * b1; uint64_t4 d3 = (uint64_t4(b1.xyyw) << 32) | uint64_t4(c2); uint2 j6 = uint2(d3.zy >> 32); r = j6; }
+hc1_182	uint pu1, int16_t2 qs2, float qf1	int16_t4 b1 = unpack_s8s16(int8_t4_packed(pu1)); uint c2 = firstbitlow(pu1); uint16_t4 d3 = unpack_u8u16(uint8_t4_packed(c2)); int16_t4 e4 = int16_t4(b1.wx, qs2); uint g5 = uint(pack_s8(b1)); float j6 = floor(qf1); int k7 = asint(j6);
+hc1_183	double2 pd2, double pd1, uint64_t pm1	uint b1, c2; asuint(pd2.x, b1, c2); uint d3, e4; asuint(pd1, d3, e4); uint g5 = (c2 < d3) ? e4 : c2; uint j6 = uint(pm1); uint k7 = uint(pm1 >> 32);
+hc1_184	int pi1, double2 pd2, uint16_t4 qt4	uint b1 = asuint(pi1); double2 c2 = max(pd2, pd2); uint2 d3, e4; asuint(c2, d3, e4); uint2 g5 = d3 + e4; uint2 j6 = uint2(g5 < d3); uint k7 = uint(pack_u8(qt4));
+hc1_185	half4 qh4, int16_t4 ps4	int16_t4 b1 = asint16(qh4); int16_t4 c2 = b1 * ps4; uint d3 = uint(pack_s8(b1)); double e4 = asdouble(d3, d3);
+hc1_186	double qd1, uint qu1, uint2 qu2	uint b1, c2; asuint(qd1, b1, c2); uint d3 = b1 | c2; double e4 = asdouble(c2, c2); uint g5 = d3 & qu1; uint64_t j6 = (uint64_t(g5) << 32) | uint64_t(g5); uint3 k7 = uint3(g5, qu2); int4 a8 = unpack_s8s32(int8_t4_packed(g5));
+hc1_187	uint4 qu4, uint4 pu4	uint4 r; { uint64_t4 b1 = (uint64_t4(qu4) << 32) | uint64_t4(pu4); uint4 d11 = uint4(b1 >> 32); r = d11; }
+hc1_188	uint16_t4 pt4, half ph1, int16_t2 ps2	uint b1 = uint(pack_u8(pt4)); half c2 = trunc(ph1); uint64_t d3 = (uint64_t(b1) << 32) | uint64_t(b1); int16_t4 e4 = int16_t4(ps2, ps2); uint g5 = uint(pack_s8(e4));
+hc1_189	uint2 pu2, uint2 qu2	uint64_t2 b1 = (uint64_t2(pu2) << 32) | uint64_t2(qu2); uint2 c2 = uint2(b1); uint2 d3 = uint2(b1 >> 32); uint2 e4 = c2 + d3; uint2 g5 = uint2(e4 < c2); uint64_t2 j6 = (uint64_t2(e4) << 32) | uint64_t2(g5); uint2 k7 = uint2(b1.yy); uint2 a8 = uint2(b1.yy >> 32);
+hc1_190	int16_t4 qs4	uint r; { uint j6 = uint(pack_s8(qs4)); r = j6; }
+hc1_191	uint4 pu4, double2 qd2	uint64_t4 b1 = (uint64_t4(pu4.wwyy) << 32) | uint64_t4(pu4); double2 c2 = max(qd2.yy, qd2); uint2 d3, e4; asuint(c2, d3, e4); uint4 g5 = uint4(b1); uint4 j6 = uint4(b1 >> 32);
+hc1_192	uint qu1, int pi1, int4 qi4	int4 b1 = unpack_s8s32(int8_t4_packed(qu1)); int4 c2 = (b1.z >= pi1) ? b1 : b1; float4 d3 = asfloat(b1); int4 e4 = c2 ^ qi4; uint g5 = uint(pack_s8(e4.yzyy)); int4 j6 = (c2 << 10); uint4 k7 = asuint(j6);
+hc1_193	uint64_t2 pm2	uint2 r; { uint2 k7 = uint2(pm2 >> 32); r = k7; }
+hc1_195	uint pu1	uint r; { int4 b1 = unpack_s8s32(int8_t4_packed(pu1)); uint b9 = uint(pack_s8(b1)); r = b9; }
+hc1_196	uint16_t qt1, uint16_t4 pt4	int16_t b1 = asint16(qt1); uint c2 = uint(pack_u8(pt4.xzxx)); uint d3 = c2 + c2; uint e4 = uint(d3 < c2); float g5 = asfloat(e4); float j6 = floor(g5); uint k7 = asuint(j6);
+hc1_197	uint16_t3 pt3	uint16_t3 r; { half3 b1 = asfloat16(pt3); int16_t3 d3 = asint16(b1); uint16_t3 g5 = asuint16(d3.xzx); r = g5; }
+hc1_198	uint4 qu4, uint64_t2 pm2	uint4 r; { uint64_t4 b1 = (uint64_t4(qu4) << 32) | uint64_t4(qu4); uint64_t4 c2 = uint64_t4(pm2, b1.xw); uint4 g13 = uint4(c2 >> 32); r = g13; }
+hc1_199	uint4 pu4	uint r; { uint b1 = uint(pack_u8(pu4)); uint c2 = b1 + b1; float e4 = asfloat(c2); uint g5 = asuint(e4); r = g5; }
+hc1_200	uint4 pu4	uint64_t4 r; { uint64_t4 g5 = (uint64_t4(pu4) << 32) | uint64_t4(pu4); r = g5; }
+hc1_201	uint4 pu4, double2 qd2, uint16_t4 pt4, uint2 pu2	uint b1 = uint(pack_u8(pu4.yzww)); uint c2 = b1 | b1; double d3 = asdouble(c2, b1); double2 e4 = abs(qd2); uint2 g5, j6; asuint(e4, g5, j6); uint2 k7 = j6 + j6; uint2 a8 = uint2(k7 < j6); uint b9 = uint(pack_u8(pt4)); uint64_t2 c10 = (uint64_t2(a8) << 32) | uint64_t2(pu2);
+hc1_202	int64_t2 ql2, float4 pf4, int64_t ql1	uint2 b1 = uint2(ql2); uint2 c2 = uint2(ql2 >> 32); float4 d3; float4 e4 = modf(pf4, d3); float2 g5 = asfloat(c2); uint2 j6 = reversebits(c2.yx); double2 k7 = asdouble(c2, j6); uint2 a8 = j6 & b1; uint b9 = uint(ql1); uint c10 = uint(ql1 >> 32); uint d11 = firstbithigh(c10); float e12 = asfloat(c10);
+hc1_203	half3 ph3, int4 pi4, double2 pd2, double qd1, uint qu1	int16_t3 b1 = asint16(ph3); uint c2 = uint(pack_s8(pi4)); double2 d3 = abs(pd2); uint e4, g5; asuint(qd1, e4, g5); uint4 j6 = unpack_u8u32(uint8_t4_packed(qu1));
+hc1_204	uint64_t3 qm3	uint3 r; { uint3 j6 = uint3(qm3 >> 32); r = j6; }
+hc1_205	double2 pd2, uint2 qu2, uint pu1, uint qu1	uint2 b1, c2; asuint(pd2, b1, c2); uint2 d3 = c2 & qu2; double e4 = asdouble(d3.y, pu1); uint g5 = d3.y ^ qu1; double j6 = asdouble(g5, g5);
+hc1_206	uint qu1	int16_t4 r; { int16_t4 b9 = unpack_s8s16(int8_t4_packed(qu1)); r = b9; }
+hc1_207	half4 ph4, int16_t qs1, uint qu1	int16_t4 b1 = asint16(ph4); int16_t4 c2 = (b1.x < qs1) ? b1 : b1; uint d3 = uint(pack_s8(c2)); double e4 = asdouble(d3, qu1); double g5 = -e4; uint j6 = uint(pack_s8(c2));
+hc1_208	uint4 pu4, int16_t4 ps4, int16_t4 qs4, uint qu1, double2 qd2	uint b1 = uint(pack_u8(pu4)); int16_t4 c2 = (ps4 >> 2); uint d3 = uint(pack_s8(qs4)); uint e4 = firstbithigh(qu1); uint2 g5, j6; asuint(qd2, g5, j6);
+hc1_209	int4 qi4, uint pu1, uint qu1	uint r; { uint b1 = uint(pack_s8(qi4)); uint c2 = b1 + b1; uint d3 = uint(c2 < b1); uint g5 = d3 + c2; uint k7 = g5 - pu1; double a8 = asdouble(k7, qu1); uint c10, d11; asuint(a8, c10, d11); r = d11; }
+hc1_210	float4 qf4, half4 ph4, half4 qh4, double2 pd2, uint64_t3 pm3	int4 b1 = asint(qf4); half4 c2 = max(ph4, qh4); uint2 d3, e4; asuint(pd2.yy, d3, e4); half4 g5 = abs(c2); int16_t4 j6 = asint16(g5); uint64_t3 k7 = (pm3 >> 1); uint3 a8 = uint3(k7); uint3 b9 = uint3(k7 >> 32);
+hc1_211	uint qu1, uint2 qu2	double2 r; { uint4 b1 = unpack_u8u32(uint8_t4_packed(qu1)); uint2 d3 = max(b1.yw, qu2); double2 e4 = asdouble(d3, d3.xx); r = e4; }
+hc1_212	int2 qi2, uint4 pu4	uint2 b1 = asuint(qi2); uint c2 = uint(pack_u8(pu4.yyzz)); uint d3 = c2 + c2; uint e4 = uint(d3 < c2); uint4 g5 = unpack_u8u32(uint8_t4_packed(e4));
+hc1_213	uint16_t4 qt4	uint r; { uint b1 = uint(pack_u8(qt4.zzxz)); uint c2 = b1 + b1; uint g5 = min(c2, c2); int4 j6 = unpack_s8s32(int8_t4_packed(g5)); uint b9 = uint(pack_s8(j6.xzxx)); r = b9; }
+hc1_214	double2 qd2, uint pu1, uint2 qu2, uint2 pu2	uint b1, c2; asuint(qd2.y, b1, c2); uint d3 = (b1 >= c2) ? c2 : pu1; uint4 e4 = unpack_u8u32(uint8_t4_packed(d3)); uint4 g5 = e4 - e4; double2 j6 = asdouble(qu2, pu2); uint2 k7, a8; asuint(j6, k7, a8); uint b9 = b1 + b1; uint c10 = uint(b9 < b1); int4 d11 = unpack_s8s32(int8_t4_packed(b9));
+hc1_215	double3 qd3, double3 pd3, uint2 qu2	double2 r; { double3 d3 = min(qd3, pd3); uint2 e4, g5; asuint(d3.zz, e4, g5); uint2 j6 = g5 + e4; uint2 k7 = uint2(j6 < g5); uint2 b9 = k7 + qu2; uint2 c10 = uint2(b9 < k7); double2 g13 = asdouble(j6, c10); r = g13; }
+hc1_216	uint3 pu3	int3 r; { uint64_t3 b1 = (uint64_t3(pu3) << 32) | uint64_t3(pu3); uint64_t3 c2 = b1 & b1; uint3 d3 = uint3(c2); int3 j6 = asint(d3); r = j6; }
+hc1_217	uint qu1	uint r; { int4 e4 = unpack_s8s32(int8_t4_packed(qu1)); int4 k7 = e4 ^ e4; uint b9 = uint(pack_s8(k7)); r = b9; }
+hc1_218	int pi1	float r; { int e4 = max(pi1, pi1); float g5 = asfloat(e4); r = g5; }
+hc1_219	uint16_t2 qt2, double3 pd3, double3 qd3, uint qu1	int16_t2 b1 = asint16(qt2); double3 c2 = max(pd3, qd3); uint d3, e4; asuint(c2.z, d3, e4); double g5 = asdouble(e4, qu1);
+hc1_220	float2 pf2	int2 r; { uint2 b1 = asuint(pf2); double2 c2 = asdouble(b1, b1.yy); uint2 d3, e4; asuint(c2, d3, e4); int2 j6 = asint(e4); r = j6; }
+hc1_221	uint4 qu4, uint4 pu4, uint64_t4 qm4, float3 pf3, uint2 pu2	uint64_t4 b1 = (uint64_t4(qu4) << 32) | uint64_t4(pu4); uint64_t4 c2 = b1.xyxx & qm4; uint2 d3 = uint2(b1.zz); uint2 e4 = uint2(b1.zz >> 32); float3 g5 = trunc(pf3); int2 j6 = asint(e4); uint2 k7 = e4 + e4; uint2 a8 = uint2(k7 < e4); double2 b9 = asdouble(e4, pu2);
+hc1_222	int16_t4 ps4	uint r; { uint e12 = uint(pack_s8(ps4)); r = e12; }
+hc1_223	int16_t4 ps4	double r; { uint c2 = uint(pack_s8(ps4)); double e4 = asdouble(c2, c2); r = e4; }
+hc1_224	uint64_t2 pm2, uint16_t4 qt4, uint2 pu2, int64_t3 pl3	uint2 b1 = uint2(pm2); uint2 c2 = uint2(pm2 >> 32); uint d3 = uint(pack_u8(qt4)); uint2 e4 = pu2 - b1; uint3 g5 = uint3(pl3); uint3 j6 = uint3(pl3 >> 32); uint3 k7 = (g5 >> 10); float3 a8 = asfloat(k7);
+hc1_225	double pd1	half4 r; { uint b1, c2; asuint(pd1, b1, c2); uint e4 = c2 + c2; uint g5 = uint(e4 < c2); int16_t4 j6 = unpack_s8s16(int8_t4_packed(g5)); half4 a8 = asfloat16(j6); r = a8; }
+hc1_226	uint4 qu4	uint3 r; { uint64_t4 b1 = (uint64_t4(qu4) << 32) | uint64_t4(qu4); uint64_t4 g5 = b1 & b1; uint3 k7 = uint3(g5.yzz >> 32); r = k7; }
+hc1_227	double pd1	uint4 r; { uint g5, j6; asuint(pd1, g5, j6); uint4 a8 = unpack_u8u32(uint8_t4_packed(j6)); r = a8; }
+hc1_228	uint pu1	uint r; { int16_t4 c2 = unpack_s8s16(int8_t4_packed(pu1)); int16_t4 d3 = c2 ^ c2; uint e4 = uint(pack_s8(d3.yzxy)); r = e4; }
+hc1_229	uint16_t2 pt2, uint qu1, uint pu1	half2 b1 = asfloat16(pt2); uint c2 = qu1 + qu1; uint d3 = uint(c2 < qu1); double e4 = asdouble(c2, d3); uint g5 = (d3 >> 3); double j6 = asdouble(pu1, g5); double k7 = (j6 >= e4) ? j6 : j6; uint a8, b9; asuint(k7, a8, b9); double c10 = asdouble(a8, a8);
+hc1_230	uint3 pu3, uint2 qu2, uint64_t qm1	uint64_t3 b1 = (uint64_t3(pu3) << 32) | uint64_t3(pu3); uint2 c2 = qu2 + qu2; uint2 d3 = uint2(c2 < qu2); uint64_t2 e4 = (uint64_t2(d3.xy) << 32) | uint64_t2(c2); uint64_t3 g5 = uint64_t3(e4.xx, qm1); uint2 j6 = uint2(e4); uint2 k7 = uint2(e4 >> 32);
+hc1_231	uint pu1	int16_t4 r; { int16_t4 a8 = unpack_s8s16(int8_t4_packed(pu1)); r = a8; }
+hc1_232	uint16_t4 pt4	uint r; { uint j6 = uint(pack_u8(pt4.yyyy)); r = j6; }
+hc1_233	double pd1, int16_t ps1, uint4 qu4, half2 ph2, half2 qh2, int16_t2 qs2	uint b1, c2; asuint(pd1, b1, c2); uint d3 = (ps1 < ps1) ? qu4.y : b1; int16_t4 e4 = unpack_s8s16(int8_t4_packed(c2)); int16_t4 g5 = (e4.wzzy >> 13); uint16_t4 j6 = asuint16(g5); half2 k7 = min(ph2, qh2); int16_t2 a8 = asint16(k7); int16_t2 b9 = a8 + qs2; uint c10 = uint(pack_s8(g5));
+hc1_234	int4 qi4, uint16_t4 pt4	half4 r; { uint4 j6 = countbits(qi4); uint16_t4 k7 = unpack_u8u16(uint8_t4_packed(j6.z)); uint16_t4 a8 = k7 - pt4; half4 b9 = asfloat16(a8); r = b9; }
+hc1_235	uint3 pu3, uint2 qu2	double2 r; { uint2 e4 = firstbitlow(pu3.xz); uint2 j6 = e4 + qu2; uint2 k7 = uint2(j6 < e4); double2 a8 = asdouble(k7, j6); r = a8; }
+hc1_236	uint64_t3 pm3, double qd1, int2 qi2	uint3 b1 = uint3(pm3.xxx); uint3 c2 = uint3(pm3.xxx >> 32); uint d3, e4; asuint(qd1, d3, e4); uint2 g5 = firstbitlow(qi2); int2 j6 = asint(g5); int2 k7 = j6 & j6; float a8 = asfloat(d3);
+hc1_237	double2 qd2, uint pu1, half2 qh2	uint2 b1, c2; asuint(qd2, b1, c2); uint d3 = c2.y & pu1; uint16_t4 e4 = unpack_u8u16(uint8_t4_packed(d3)); uint g5 = uint(pack_u8(e4)); half2 j6; half2 k7 = modf(qh2, j6); int16_t2 a8 = asint16(j6); half2 b9 = asfloat16(a8);
+hc1_238	int64_t3 pl3, double2 pd2, uint16_t2 pt2, uint16_t pt1, uint16_t qt1, int16_t2 ps2	uint3 b1 = uint3(pl3); uint3 c2 = uint3(pl3 >> 32); uint2 d3 = (b1.zx << 14); int16_t4 e4 = unpack_s8s16(int8_t4_packed(d3.x)); double2 g5 = -pd2; int16_t2 j6 = asint16(pt2); int16_t2 k7 = (pt1 < qt1) ? j6 : ps2; uint a8 = uint(pack_s8(e4)); int16_t2 b9 = (k7 << 14); uint16_t2 c10 = asuint16(k7);
+hc1_239	uint16_t4 pt4, uint qu1, uint4 qu4	uint b1 = uint(pack_u8(pt4)); uint c2 = b1 | qu1; int d3 = asint(b1); uint e4 = b1 + b1; uint g5 = uint(e4 < b1); int j6 = asint(e4); uint k7 = uint(pack_u8(qu4)); int16_t4 a8 = unpack_s8s16(int8_t4_packed(k7));
+hc1_240	uint3 pu3	uint64_t3 r; { uint3 g5 = firstbithigh(pu3); uint64_t3 k7 = (uint64_t3(pu3) << 32) | uint64_t3(g5); r = k7; }
+hc1_241	double3 qd3	uint r; { double3 e4 = -qd3; uint g5, j6; asuint(e4.x, g5, j6); r = j6; }
+hc1_242	uint16_t qt1, int4 qi4, uint16_t4 qt4	half b1 = asfloat16(qt1); half c2; half d3 = modf(b1, c2); int16_t e4 = asint16(c2); int16_t g5 = (e4 << 1); uint j6 = uint(pack_s8(qi4)); uint k7 = countbits(j6); uint a8 = uint(pack_u8(qt4));
+hc1_243	uint2 pu2, uint pu1, uint qu1, half qh1	double2 b1 = asdouble(pu2, pu2); uint c2 = pu1 + pu1; uint d3 = uint(c2 < pu1); int e4 = asint(d3); double g5 = asdouble(d3, qu1); double j6 = max(g5, g5); uint k7, a8; asuint(j6, k7, a8); uint b9 = (qh1 < qh1) ? k7 : a8; double c10 = asdouble(a8, b9);
+hc1_244	double qd1, half4 ph4	uint b1, c2; asuint(qd1, b1, c2); half4 d3 = floor(ph4); int16_t4 e4 = asint16(d3); int16_t4 g5 = (e4 << 14); uint16_t4 j6 = asuint16(e4); uint16_t4 k7 = (j6 << 7); int16_t4 a8 = asint16(k7.zyyw); int16_t4 b9 = asint16(j6);
+hc1_245	float4 pf4	uint4 r; { float4 e4; float4 g5 = modf(pf4, e4); uint4 j6 = asuint(e4); r = j6; }
+hc1_246	float4 qf4	uint4 r; { int4 b1 = asint(qf4); int4 a8 = reversebits(b1); uint4 b9 = asuint(a8); r = b9; }
+hc1_247	double2 pd2, int16_t qs1	uint2 b1, c2; asuint(pd2, b1, c2); uint2 d3 = max(b1, c2); uint64_t2 e4 = (uint64_t2(c2) << 32) | uint64_t2(c2); uint2 g5 = uint2(e4); uint2 j6 = uint2(e4 >> 32); int16_t k7 = (qs1 << 13); uint16_t a8 = asuint16(k7); int16_t b9 = asint16(a8);
+hc1_248	uint4 pu4	uint r; { uint g5 = uint(pack_u8(pu4)); r = g5; }
+hc1_249	uint16_t4 qt4	int r; { uint e4 = uint(pack_u8(qt4)); int a8 = asint(e4); r = a8; }
+hc1_250	half ph1, uint qu1	uint16_t b1 = asuint16(ph1); int16_t4 c2 = unpack_s8s16(int8_t4_packed(qu1)); half4 d3 = asfloat16(c2);
+hc1_251	uint pu1	int16_t4 r; { int16_t4 k7 = unpack_s8s16(int8_t4_packed(pu1)); r = k7; }
+hc1_252	half3 qh3, uint4 qu4, uint16_t4 pt4, uint16_t4 qt4	uint16_t3 b1 = asuint16(qh3); uint c2 = firstbitlow(qu4.z); uint64_t d3 = (uint64_t(c2) << 32) | uint64_t(c2); uint16_t4 e4 = (c2 < c2) ? pt4 : qt4; int16_t4 g5 = asint16(e4); uint j6 = uint(pack_s8(g5.xzyy));
+hc1_253	uint4 pu4, uint qu1, uint16_t4 qt4	uint16_t4 r; { uint b1 = uint(pack_u8(pu4)); uint c2 = firstbithigh(b1); double d3 = asdouble(qu1, c2); uint g5 = uint(pack_u8(qt4)); uint j6 = (d3 >= d3) ? g5 : b1; uint16_t4 k7 = unpack_u8u16(uint8_t4_packed(j6)); r = k7; }
+hc1_254	uint qu1, uint pu1, float2 qf2, int16_t4 ps4	double b1 = asdouble(pu1, qu1); float2 c2; float2 d3 = modf(qf2, c2); int2 e4 = asint(c2); int2 g5 = (e4 >> 7); uint j6 = uint(pack_s8(ps4)); uint4 k7 = unpack_u8u32(uint8_t4_packed(j6)); float2 a8; float2 b9 = modf(c2.xx, a8); uint4 c10 = unpack_u8u32(uint8_t4_packed(j6));
+hc1_255	int4 pi4, int3 qi3, double qd1	uint b1 = uint(pack_s8(pi4.xwzw)); uint c2 = b1 + b1; uint d3 = uint(c2 < b1); int4 e4 = unpack_s8s32(int8_t4_packed(d3)); uint g5 = (b1 < b1) ? d3 : c2; uint3 j6 = asuint(qi3.xxz); double k7 = abs(qd1); uint a8, b9; asuint(k7, a8, b9); uint c10 = (k7 >= k7) ? b9 : a8; uint d11 = uint(pack_s8(e4));
+hc1_256	double qd1	double r; { double j6 = -qd1; uint k7, a8; asuint(j6, k7, a8); double b9 = asdouble(a8, k7); r = b9; }
+hc1_257	double pd1, uint4 qu4	uint b1, c2; asuint(pd1, b1, c2); uint d3 = (c2 >> 2); uint e4 = uint(pack_u8(qu4)); float g5 = asfloat(e4);
+hc1_258	uint2 pu2, uint16_t2 pt2, double qd1, uint16_t2 qt2, int4 qi4	double2 b1 = asdouble(pu2, pu2); uint16_t2 c2 = (b1.x >= qd1) ? pt2 : qt2; uint d3 = uint(pack_s8(qi4)); uint16_t2 e4 = c2 + c2; int16_t2 g5 = asint16(e4);
+hc1_259	int4 pi4	float4 b1 = asfloat(pi4); uint4 c2 = asuint(b1); int4 d3 = asint(c2); uint4 e4 = firstbithigh(d3); float4 g5 = asfloat(d3);
+hc1_260	uint pu1, uint qu1	uint4 r; { uint c2 = (pu1 << 10); uint e4 = c2 & qu1; uint4 a8 = unpack_u8u32(uint8_t4_packed(e4)); r = a8; }
+hc1_261	uint2 qu2, uint2 pu2, double3 pd3, int16_t4 qs4	double2 b1 = asdouble(qu2, pu2); double4 c2 = double4(pd3, b1.x); uint2 d3, e4; asuint(b1, d3, e4); uint2 g5 = e4 ^ d3; uint j6 = uint(pack_s8(qs4));
+hc1_262	int2 qi2, uint pu1	float3 r; { uint2 b1 = asuint(qi2); uint2 c2 = min(b1.xy, b1); uint3 e4 = uint3(c2, pu1); float3 g5 = asfloat(e4); r = g5; }
+hc1_263	uint16_t4 qt4, uint2 qu2, float4 pf4	uint b1 = uint(pack_u8(qt4)); uint2 c2 = qu2 + qu2; uint2 d3 = uint2(c2 < qu2); double2 e4 = asdouble(c2, d3); float g5; float j6 = modf(pf4.w, g5); uint k7 = asuint(g5); uint a8 = max(k7, k7); float2 b9 = asfloat(c2);
+hc1_264	double2 pd2, uint qu1, uint pu1, uint2 pu2	uint2 b1, c2; asuint(pd2, b1, c2); uint d3 = (c2.y >= qu1) ? b1.y : pu1; float e4 = asfloat(d3); uint g5 = countbits(d3); uint64_t j6 = (uint64_t(g5) << 32) | uint64_t(qu1); uint2 k7 = b1 * pu2; float a8 = asfloat(g5); float b9 = asfloat(g5);
+hc1_265	uint2 pu2, uint64_t2 pm2	int16_t4 r; { uint64_t2 b1 = (uint64_t2(pu2) << 32) | uint64_t2(pu2); uint64_t4 a8 = uint64_t4(pm2, b1); uint4 c10 = uint4(a8 >> 32); int16_t4 d11 = unpack_s8s16(int8_t4_packed(c10.w)); r = d11; }
+hc1_266	int64_t4 pl4, uint4 pu4	uint64_t4 r; { uint4 d3 = uint4(pl4); uint4 g5 = d3 & pu4; uint64_t4 j6 = (uint64_t4(g5) << 32) | uint64_t4(d3); r = j6; }
+hc1_267	float4 pf4	uint16_t4 r; { uint4 b1 = asuint(pf4); uint4 c2 = (b1 << 2); uint4 e4 = c2 * c2; uint g5 = uint(pack_u8(e4)); uint a8 = max(g5, g5); uint16_t4 b9 = unpack_u8u16(uint8_t4_packed(a8)); r = b9; }
+hc1_268	uint qu1, uint pu1	double b1 = asdouble(qu1, pu1); uint c2, d3; asuint(b1, c2, d3); uint e4 = (d3 >= c2) ? d3 : qu1; uint64_t g5 = (uint64_t(e4) << 32) | uint64_t(c2); uint j6 = uint(g5); uint k7 = uint(g5 >> 32);
+hc1_269	uint4 qu4, uint4 pu4, uint2 qu2	uint64_t4 b1 = (uint64_t4(qu4) << 32) | uint64_t4(pu4); uint2 c2 = countbits(qu2.yy); uint64_t2 d3 = (uint64_t2(c2) << 32) | uint64_t2(c2); uint2 e4 = uint2(d3); uint2 g5 = uint2(d3 >> 32);
+hc1_270	double2 pd2	uint2 r; { uint2 a8, b9; asuint(pd2, a8, b9); r = b9; }
+hc1_271	uint pu1, float3 pf3, uint2 pu2, int pi1, uint64_t2 qm2	double b1 = asdouble(pu1, pu1); uint3 c2 = asuint(pf3.zxy); double2 d3 = asdouble(pu2, c2.xz); uint3 e4 = c2 + c2; float g5 = asfloat(pi1); uint2 j6 = uint2(qm2); uint2 k7 = uint2(qm2 >> 32);
+hc1_272	uint2 pu2, int3 pi3	double2 b1 = asdouble(pu2, pu2); int3 c2 = reversebits(pi3); uint3 d3 = asuint(c2); uint3 e4 = firstbitlow(d3); uint16_t4 g5 = unpack_u8u16(uint8_t4_packed(e4.z)); double2 j6 = min(b1, b1); uint2 k7, a8; asuint(j6, k7, a8); uint16_t4 b9 = max(g5, g5); uint c10 = uint(pack_u8(g5));
+hc1_273	uint3 qu3	uint3 r; { uint3 d3 = qu3 + qu3; uint3 k7 = d3 + d3; uint3 a8 = uint3(k7 < d3); uint64_t3 b9 = (uint64_t3(a8) << 32) | uint64_t3(k7); uint64_t3 c10 = (b9 << 8); uint3 e12 = uint3(c10 >> 32); r = e12; }
+hc1_274	int16_t4 qs4	uint64_t r; { uint c2 = uint(pack_s8(qs4)); uint e4 = firstbithigh(c2); uint64_t g5 = (uint64_t(e4) << 32) | uint64_t(e4); r = g5; }
+hc1_275	int16_t4 ps4	uint16_t4 r; { uint16_t4 c10 = asuint16(ps4); r = c10; }
+hc1_276	int64_t4 pl4, int16_t ps1	uint4 b1 = uint4(pl4); uint4 c2 = uint4(pl4 >> 32); int16_t4 d3 = unpack_s8s16(int8_t4_packed(c2.w)); int16_t4 e4 = int16_t4(ps1, d3.zyy); int4 g5 = asint(c2); int4 j6 = (g5 >> 14); uint k7 = uint(pack_s8(g5.yxzw));
+hc1_277	uint2 pu2, uint2 qu2, uint64_t qm1, uint qu1	int16_t4 r; { uint64_t2 b1 = (uint64_t2(pu2) << 32) | uint64_t2(qu2); uint64_t2 c2 = (b1.y < qm1) ? b1 : b1; uint2 d3 = uint2(c2); uint2 e4 = uint2(c2 >> 32); uint2 g5 = (e4.y >= qu1) ? d3 : d3; int16_t4 j6 = unpack_s8s16(int8_t4_packed(g5.y)); r = j6; }
+hc1_278	float2 pf2, half2 ph2, int16_t ps1	uint2 b1 = asuint(pf2); double2 c2 = asdouble(b1, b1); half2 d3; half2 e4 = modf(ph2, d3); int16_t2 g5 = asint16(e4); int16_t2 j6 = (g5.y >= ps1) ? g5 : g5; uint16_t2 k7 = asuint16(j6);
+hc1_279	uint2 qu2, uint2 pu2	uint16_t4 r; { uint64_t2 b1 = (uint64_t2(qu2) << 32) | uint64_t2(pu2); uint2 e4 = uint2(b1); uint16_t4 k7 = unpack_u8u16(uint8_t4_packed(e4.x)); r = k7; }
+hc1_280	int4 pi4, double qd1	uint b1 = uint(pack_s8(pi4)); uint c2 = (b1 >> 15); uint64_t d3 = (uint64_t(c2) << 32) | uint64_t(c2); double e4 = max(qd1, qd1); uint g5, j6; asuint(e4, g5, j6);
+hc1_281	int16_t2 qs2, int64_t ql1, int64_t pl1, int64_t4 pl4	half2 b1 = asfloat16(qs2); int64_t c2 = ql1 & pl1; uint4 d3 = uint4(pl4); uint4 e4 = uint4(pl4 >> 32); int64_t g5 = min(c2, pl1); int16_t4 j6 = unpack_s8s16(int8_t4_packed(e4.x));
+hc1_282	int4 qi4	uint r; { uint k7 = uint(pack_s8(qi4)); r = k7; }
+hc1_283	double pd1	uint b1, c2; asuint(pd1, b1, c2); int16_t4 d3 = unpack_s8s16(int8_t4_packed(c2)); uint e4 = countbits(c2); double g5 = asdouble(b1, b1); uint j6, k7; asuint(g5, j6, k7);
+hc1_284	double pd1, double qd1	uint b1, c2; asuint(pd1, b1, c2); double2 d3 = double2(qd1, qd1); float e4 = asfloat(c2); uint g5 = asuint(e4); double j6 = asdouble(g5, c2); uint k7, a8; asuint(j6, k7, a8);
+hc1_285	uint3 qu3, uint2 pu2, uint2 qu2, uint pu1, int16_t4 qs4, float2 pf2	uint64_t3 b1 = (uint64_t3(qu3.zxx) << 32) | uint64_t3(qu3); uint2 c2 = pu2 + qu2; uint2 d3 = uint2(c2 < pu2); uint64_t2 e4 = (uint64_t2(d3) << 32) | uint64_t2(d3); uint g5 = d3.x + pu1; uint j6 = uint(g5 < d3.x); uint k7 = uint(pack_s8(qs4)); float2 a8; float2 b9 = modf(pf2, a8); int c10 = asint(k7);
+hc1_286	double2 pd2, uint2 pu2	uint2 b1, c2; asuint(pd2, b1, c2); uint2 d3 = (c2 << 13); float2 e4 = asfloat(c2); float2 g5 = min(e4, e4); float2 j6 = asfloat(pu2); uint2 k7 = countbits(d3); uint4 a8 = unpack_u8u32(uint8_t4_packed(d3.y));
+hc1_287	double2 qd2, uint qu1, uint16_t4 qt4	uint2 b1, c2; asuint(qd2, b1, c2); uint2 d3 = (c2.x < qu1) ? b1 : c2; uint e4 = uint(pack_u8(qt4.xwxz)); uint64_t g5 = (uint64_t(e4) << 32) | uint64_t(e4);
+hc1_288	uint64_t2 qm2	uint2 b1 = uint2(qm2); uint2 c2 = uint2(qm2 >> 32); double2 d3 = asdouble(b1, b1); uint2 e4 = c2 + c2; uint2 g5 = uint2(e4 < c2); uint64_t2 j6 = (uint64_t2(g5) << 32) | uint64_t2(c2);
+hc1_289	double2 qd2, int4 qi4, int16_t4 qs4, uint4 pu4, uint pu1, uint2 pu2	uint2 b1, c2; asuint(qd2, b1, c2); uint2 d3 = c2 + b1; uint2 e4 = uint2(d3 < c2); uint g5 = uint(pack_s8(qi4)); uint j6 = (g5 << 14); uint k7 = uint(pack_s8(qs4)); uint2 a8 = (d3.y < pu1) ? pu4.xx : pu2; double b9 = asdouble(k7, k7);
+hc1_290	uint qu1, uint16_t3 qt3, uint16_t4 pt4, uint16_t qt1	double b1 = asdouble(qu1, qu1); half2 c2 = asfloat16(qt3.yx); uint16_t d3 = pt4.z + qt1; half e4 = asfloat16(d3); half4 g5 = half4(c2, c2); uint16_t4 j6 = asuint16(g5);
+hc1_291	double pd1, uint qu1, uint2 qu2, float pf1, float qf1	uint b1, c2; asuint(pd1, b1, c2); uint d3 = b1 + qu1; uint e4 = uint(d3 < b1); int4 g5 = unpack_s8s32(int8_t4_packed(d3)); uint2 j6 = qu2 - qu2; uint k7 = uint(pack_s8(g5.zwwy)); float a8 = max(pf1, qf1); uint b9 = asuint(a8); uint2 c10 = j6 | j6; uint64_t d11 = (uint64_t(b9) << 32) | uint64_t(e4);
+hc1_292	uint16_t4 pt4	uint16_t4 r; { half4 b1 = asfloat16(pt4); int16_t4 d3 = asint16(b1); uint16_t4 j6 = asuint16(d3); r = j6; }
+hc1_293	uint2 pu2, uint2 qu2, half qh1, uint16_t3 pt3, uint4 pu4	uint64_t2 b1 = (uint64_t2(pu2) << 32) | uint64_t2(qu2); half c2; half d3 = modf(qh1, c2); uint16_t e4 = asuint16(d3); uint16_t4 g5 = uint16_t4(e4, pt3); int16_t j6 = asint16(e4); half k7; half a8 = modf(d3, k7); uint16_t b9 = asuint16(k7); uint64_t4 c10 = (uint64_t4(pu4) << 32) | uint64_t4(pu4);
+hc1_294	int4 qi4	uint r; { uint e12 = uint(pack_s8(qi4.xzxz)); r = e12; }
+hc1_295	uint16_t pt1	half r; { int16_t g5 = asint16(pt1); half a8 = asfloat16(g5); r = a8; }
+hc1_296	uint16_t qt1, int4 pi4	half b1 = asfloat16(qt1); half c2; half d3 = modf(b1, c2); uint16_t e4 = asuint16(c2); half g5 = (c2 >= c2) ? c2 : c2; uint j6 = uint(pack_s8(pi4));
+hc1_298	double2 pd2	int16_t4 r; { uint2 g5, j6; asuint(pd2, g5, j6); int16_t4 k7 = unpack_s8s16(int8_t4_packed(g5.x)); r = k7; }
+hc1_299	int pi1	float b1 = asfloat(pi1); float c2 = floor(b1); int d3 = asint(c2); int e4 = d3 | d3; uint g5 = asuint(d3); float j6 = -b1; int k7 = asint(g5);
+hc1_300	uint4 qu4, double4 pd4, double qd1	uint64_t4 b1 = (uint64_t4(qu4) << 32) | uint64_t4(qu4); uint4 c2 = uint4(b1); uint4 d3 = uint4(b1 >> 32); double e4 = min(pd4.y, qd1); uint g5, j6; asuint(e4, g5, j6);
+hc1_301	uint qu1	int16_t4 r; { float b1 = asfloat(qu1); uint c2 = asuint(b1); uint d3 = firstbithigh(c2); int16_t4 e4 = unpack_s8s16(int8_t4_packed(d3)); r = e4; }
+hc1_303	int2 qi2	uint16_t4 r; { uint2 b1 = asuint(qi2); uint16_t4 g5 = unpack_u8u16(uint8_t4_packed(b1.y)); r = g5; }
+hc1_304	uint16_t4 qt4	uint r; { uint j6 = uint(pack_u8(qt4)); r = j6; }
+hc1_305	uint16_t4 qt4, int16_t4 qs4, double qd1	uint b1 = uint(pack_u8(qt4.yyxw)); uint c2 = uint(pack_s8(qs4)); uint d3, e4; asuint(qd1, d3, e4);
+hc1_306	double qd1, uint2 pu2, uint64_t3 qm3	uint b1, c2; asuint(qd1, b1, c2); double d3 = asdouble(c2, b1); double e4 = min(d3, d3); uint g5, j6; asuint(d3, g5, j6); uint3 k7 = uint3(c2, pu2); uint3 a8 = uint3(qm3); uint3 b9 = uint3(qm3 >> 32); uint3 c10 = a8 + b9; float d11 = asfloat(g5);
+hc1_307	uint64_t qm1, int64_t2 pl2, int64_t pl1, uint pu1	uint b1 = uint(qm1); uint c2 = uint(qm1 >> 32); int64_t d3 = (c2 < c2) ? pl2.x : pl1; uint e4 = uint(d3); uint g5 = uint(d3 >> 32); uint j6 = e4 & pu1; double k7 = asdouble(e4, g5); uint a8, b9; asuint(k7, a8, b9);
+hc1_308	uint pu1, uint qu1, int64_t ql1, int64_t pl1, int4 pi4	double b1 = asdouble(pu1, qu1); int64_t c2 = ql1 ^ pl1; uint d3 = uint(c2); uint e4 = uint(c2 >> 32); double g5 = -b1; uint j6 = uint(pack_s8(pi4)); float k7 = asfloat(d3);
+hc1_309	int2 pi2, uint pu1	int r; { uint2 b1 = asuint(pi2); int2 c2 = asint(b1); uint2 e4 = asuint(c2); uint k7 = e4.x + pu1; uint a8 = uint(k7 < e4.x); int b9 = asint(a8); r = b9; }
+hc1_310	uint qu1, uint pu1, uint2 pu2, int4 pi4	uint64_t b1 = (uint64_t(qu1) << 32) | uint64_t(pu1); uint2 c2 = pu2 + pu2; uint2 d3 = uint2(c2 < pu2); double2 e4 = asdouble(d3, c2); uint2 g5 = (d3 >> 10); float3 j6 = asfloat(pi4.yxz);
+hc1_311	uint4 qu4, uint pu1	uint r; { uint b1 = uint(pack_u8(qu4)); uint c2 = (b1 >= b1) ? b1 : b1; uint k7 = c2 | pu1; float a8 = asfloat(k7); uint b9 = asuint(a8); r = b9; }
+hc1_312	double4 pd4, double4 qd4	uint r; { double4 c2 = min(pd4, qd4); uint a8, b9; asuint(c2.x, a8, b9); r = b9; }
+hc1_313	uint pu1, half3 ph3, half qh1, int qi1, int16_t4 qs4	int4 b1 = unpack_s8s32(int8_t4_packed(pu1)); int4 c2 = (b1 >> 9); uint d3 = uint(pack_s8(b1)); half e4 = max(ph3.x, qh1); uint16_t g5 = asuint16(e4); uint16_t j6 = (c2.x >= qi1) ? g5 : g5; half k7 = asfloat16(j6); half a8 = (j6 < g5) ? k7 : k7; half4 b9 = asfloat16(qs4);
+hc1_314	float4 qf4	uint r; { int4 b1 = asint(qf4); int4 c2 = b1 & b1; uint g5 = uint(pack_s8(c2)); r = g5; }
+hc1_315	double qd1	uint r; { uint k7, a8; asuint(qd1, k7, a8); r = a8; }
+hc1_316	uint pu1, uint qu1, int2 qi2, int4 qi4	double b1 = asdouble(qu1, pu1); int2 c2 = qi2 ^ qi2; float4 d3 = asfloat(qi4); int2 e4 = asint(d3.yz); uint2 g5 = asuint(e4);
+hc1_317	half3 ph3	uint16_t2 r; { half2 k7 = trunc(ph3.yy); uint16_t2 a8 = asuint16(k7); r = a8; }
+hc1_318	half4 qh4	int16_t4 r; { int16_t4 j6 = asint16(qh4); r = j6; }
+hc1_319	double pd1, uint3 qu3, uint3 pu3, uint2 qu2, float4 qf4	uint b1, c2; asuint(pd1, b1, c2); uint4 d3 = unpack_u8u32(uint8_t4_packed(c2)); uint4 e4 = uint4(qu3, c2); int4 g5 = asint(e4); uint3 j6 = e4.yyx + pu3; uint3 k7 = uint3(j6 < e4.yyx); uint64_t2 a8 = (uint64_t2(k7.zz) << 32) | uint64_t2(qu2); uint3 b9 = k7 + j6; uint4 c10 = asuint(qf4);
+hc1_320	float pf1, uint16_t4 qt4, half4 qh4	uint b1 = asuint(pf1); uint c2 = uint(pack_u8(qt4)); half4 d3; half4 e4 = modf(qh4, d3); uint16_t4 g5 = asuint16(d3); uint j6 = uint(pack_u8(g5.zwzz));
+hc1_321	int64_t ql1, int16_t4 qs4, uint16_t4 pt4, double qd1	uint b1 = uint(ql1); uint c2 = uint(ql1 >> 32); uint d3 = uint(pack_s8(qs4)); uint e4 = max(d3, c2); uint g5 = uint(pack_u8(pt4.zyxy)); double j6 = -qd1; uint k7, a8; asuint(j6, k7, a8); uint b9 = (a8 < g5) ? g5 : g5; double c10 = asdouble(b9, a8);
+hc1_322	uint16_t4 pt4, int pi1, int4 qi4, double pd1	uint b1 = uint(pack_u8(pt4)); int c2 = reversebits(pi1); uint d3 = asuint(c2); uint e4 = uint(pack_s8(qi4)); double g5 = abs(pd1); uint j6, k7; asuint(g5, j6, k7);
+hc1_323	int16_t4 qs4	uint16_t4 r; { uint16_t4 c10 = asuint16(qs4); r = c10; }
+hc1_324	int3 qi3, int qi1, uint4 pu4, float qf1	uint3 b1 = asuint(qi3); uint4 c2 = (qi1 < qi1) ? pu4 : pu4; uint d3 = uint(pack_u8(c2)); uint e4 = (d3 << 9); int4 g5 = asint(c2); float j6 = -qf1; float4 k7 = asfloat(g5);
+hc1_325	float qf1, int4 qi4, uint4 qu4	uint b1 = asuint(qf1); uint2 c2 = uint2(b1, b1); uint d3 = uint(pack_s8(qi4)); uint e4 = min(d3, b1); int4 g5 = asint(qu4); float2 j6 = asfloat(g5.yx);
+hc1_326	double pd1	int r; { uint b1, c2; asuint(pd1, b1, c2); float g5 = asfloat(b1); float j6 = trunc(g5); int k7 = asint(j6); r = k7; }
+hc1_327	float pf1	uint r; { uint j6 = asuint(pf1); r = j6; }
+hc1_328	uint2 pu2	uint2 r; { double2 b1 = asdouble(pu2, pu2); double2 j6 = abs(b1.yy); uint2 k7, a8; asuint(j6, k7, a8); r = a8; }
+hc1_329	uint pu1, uint qu1	uint r; { uint4 b1 = unpack_u8u32(uint8_t4_packed(pu1)); uint4 g5 = firstbithigh(b1); uint64_t k7 = (uint64_t(g5.y) << 32) | uint64_t(qu1); uint b9 = uint(k7 >> 32); r = b9; }
+hc1_330	half2 qh2	uint16_t2 r; { half2 j6 = trunc(qh2); uint16_t2 k7 = asuint16(j6); r = k7; }
+hc1_331	float3 qf3, uint2 qu2, uint pu1, int64_t3 pl3, uint2 pu2	uint3 b1 = asuint(qf3); double2 c2 = asdouble(qu2, b1.xz); uint3 d3 = b1 ^ b1; uint64_t e4 = (uint64_t(b1.x) << 32) | uint64_t(pu1); uint3 g5 = uint3(pl3); uint3 j6 = uint3(pl3 >> 32); double2 k7 = asdouble(pu2, j6.xz);
+hc1_333	uint3 pu3, float4 pf4, uint4 pu4	uint64_t3 b1 = (uint64_t3(pu3) << 32) | uint64_t3(pu3); float4 c2; float4 d3 = modf(pf4, c2); int4 e4 = asint(c2); uint g5 = uint(pack_u8(pu4)); uint64_t j6 = (uint64_t(g5) << 32) | uint64_t(g5);
+hc1_334	uint2 qu2, uint2 pu2, float3 qf3, float2 qf2, int64_t2 ql2	double2 b1 = asdouble(pu2, qu2); uint2 c2, d3; asuint(b1, c2, d3); float3 e4; float3 g5 = modf(qf3, e4); uint2 j6 = asuint(qf2); uint2 k7 = reversebits(d3); uint2 a8 = uint2(ql2.xx); uint2 b9 = uint2(ql2.xx >> 32);
+hc1_335	uint16_t4 pt4, int16_t qs1, double3 pd3, double3 qd3	int16_t4 b1 = asint16(pt4); int16_t4 c2 = (b1.y >= qs1) ? b1 : b1; uint16_t4 d3 = asuint16(b1.wzzz); double3 e4 = max(pd3, qd3); uint2 g5, j6; asuint(e4.yy, g5, j6);
+hc1_336	uint qu1, double pd1, double qd1, int4 pi4, float2 pf2, float2 qf2	int4 b1 = unpack_s8s32(int8_t4_packed(qu1)); uint c2 = uint(pack_s8(b1)); int4 d3 = (pd1 >= qd1) ? b1 : pi4; uint e4 = uint(pack_s8(d3)); uint4 g5 = asuint(d3); float2 j6 = max(pf2, qf2); int4 k7 = asint(g5);
+hc1_337	half3 ph3	int16_t3 b1 = asint16(ph3); half3 c2 = min(ph3, ph3); int16_t3 d3 = asint16(c2); half3 e4; half3 g5 = modf(c2, e4); int16_t3 j6 = asint16(e4);
+hc1_338	uint16_t4 pt4	uint64_t r; { uint j6 = uint(pack_u8(pt4)); uint64_t k7 = (uint64_t(j6) << 32) | uint64_t(j6); r = k7; }
+hc1_339	int4 qi4, uint2 pu2	double2 r; { uint4 c2 = asuint(qi4); double2 d3 = asdouble(pu2, c2.yx); r = d3; }
+gc1_0	uvec2 pu2	uint64_t r; { uint64_t b1 = packUint2x32(pu2); double d3 = uint64BitsToDouble(b1); uvec2 g5 = unpackDouble2x32(d3); uint64_t a8 = packUint2x32(g5); r = a8; }
+gc1_1	uint64_t qm1	uvec2 r; { uvec2 c10 = unpackUint2x32(qm1); r = c10; }
+gc1_2	uvec2 pu2, double pd1, i16vec2 ps2	double b1 = packDouble2x32(pu2); double c2 = min(b1, b1); uvec2 d3 = unpackDouble2x32(pd1); uvec2 e4 = d3 - pu2; uint64_t g5 = doubleBitsToUint64(c2); i16vec2 j6 = ps2 | ps2; int k7 = packInt2x16(j6); int a8 = findMSB(k7); u16vec2 b9 = u16vec2(j6);
+gc1_3	uvec2 pu2, uint qu1	double b1 = packDouble2x32(pu2.xy); uvec2 c2 = unpackDouble2x32(b1); uint d3 = c2.x * qu1; uint64_t e4 = packUint2x32(c2);
+gc1_4	uvec2 qu2	uvec2 r; { double b1 = packDouble2x32(qu2); uvec2 k7 = unpackDouble2x32(b1); r = k7; }
+gc1_5	i16vec4 ps4, float pf1, uvec2 pu2, uvec2 qu2	u16vec4 b1 = u16vec4(ps4); vec2 c2 = vec2(pf1, pf1); double d3 = packDouble2x32(pu2); ivec2 e4 = bitCount(qu2); uint64_t g5 = doubleBitsToUint64(d3); uvec2 j6 = unpackUint2x32(g5);
+gc1_6	i64vec2 ql2, uint pu1, float pf1, uvec2 qu2	u64vec2 b1 = u64vec2(ql2); uvec2 c2 = unpackUint2x32(b1.y); uint d3; uint e4 = usubBorrow(c2.x, pu1, d3); uvec2 g5 = unpackUint2x32(b1.x); float j6 = min(pf1, pf1); ivec2 k7 = ivec2(qu2);
+gc1_7	double qd1, uint pu1	uvec2 b1 = unpackDouble2x32(qd1); uint c2 = min(b1.y, pu1); double d3 = packDouble2x32(b1.xx); int e4 = int(c2);
+gc1_8	uvec2 qu2, u16vec2 pt2, uvec2 pu2	uint64_t b1 = packUint2x32(qu2); uint64_t c2 = b1 ^ b1; i16vec2 d3 = i16vec2(pt2); int16_t e4 = (d3.x >> 3); double g5 = packDouble2x32(pu2); int16_t j6 = e4 - e4; int k7 = packInt2x16(d3); int a8 = (k7 << 2); double b9 = packDouble2x32(pu2);
+gc1_9	float pf1	float r; { float c2; float d3 = modf(pf1, c2); uint e4 = floatBitsToUint(c2); float k7 = uintBitsToFloat(e4); r = k7; }
+gc1_10	uvec2 pu2	ivec2 r; { uint64_t b1 = packUint2x32(pu2); int64_t c2 = int64_t(b1); ivec2 e4 = unpackInt2x32(c2); r = e4; }
+gc1_11	float16_t ph1, uint pu1	int16_t b1 = float16BitsToInt16(ph1); uint c2; uint d3 = uaddCarry(pu1, pu1, c2); int e4 = int(c2); int g5 = (e4 >> 2); i16vec2 j6 = unpackInt2x16(g5); int k7 = packInt2x16(j6);
+gc1_12	vec3 pf3	uvec3 r; { vec3 c2 = trunc(pf3); vec3 k7; vec3 a8 = modf(c2, k7); uvec3 b9 = floatBitsToUint(a8); r = b9; }
+gc1_13	uvec2 pu2	double r; { double d3 = packDouble2x32(pu2); r = d3; }
+gc1_14	u16vec4 pt4, u16vec4 qt4	i16vec4 r; { u16vec4 a8 = max(pt4, qt4); i16vec4 b9 = i16vec4(a8); r = b9; }
+gc1_15	f16vec3 qh3	uint r; { f16vec3 j6 = floor(qh3); uint k7 = packFloat2x16(j6.xz); r = k7; }
+gc1_16	int64_t ql1, uvec4 qu4, uvec4 pu4, dvec3 pd3, uint pu1	ivec2 b1 = unpackInt2x32(ql1); uvec4 c2; uvec4 d3 = uaddCarry(qu4.yyxy, pu4, c2); u64vec3 e4 = doubleBitsToUint64(pd3); uint g5, j6; umulExtended(pu1, pu1, g5, j6); float k7 = uintBitsToFloat(j6); float a8 = -k7; int b9 = int(g5);
+gc1_17	uint64_t pm1	ivec2 r; { uvec2 b1 = unpackUint2x32(pm1); ivec2 g5 = ivec2(b1); r = g5; }
+gc1_18	double qd1	uint64_t r; { uvec2 d3 = unpackDouble2x32(qd1); uint64_t e4 = packUint2x32(d3); r = e4; }
+gc1_19	i64vec2 pl2, uint64_t pm1	u64vec2 b1 = u64vec2(pl2); uint64_t c2 = b1.x ^ pm1; uvec2 d3 = unpackUint2x32(b1.x); ivec2 e4 = findLSB(d3); uvec2 g5 = uvec2(e4);
+gc1_20	f16vec2 qh2	uint r; { uint d3 = packFloat2x16(qh2); r = d3; }
+gc1_21	uvec2 qu2	i16vec2 r; { ivec2 c2 = ivec2(qu2); i16vec2 d3 = unpackInt2x16(c2.y); r = d3; }
+gc1_22	double qd1, dvec2 pd2	uvec2 b1 = unpackDouble2x32(qd1); dvec2 c2; dvec2 d3 = modf(pd2, c2); uint64_t e4 = packUint2x32(b1); dvec2 g5; dvec2 j6 = modf(d3, g5); uvec2 k7 = unpackDouble2x32(g5.x); uint a8 = (k7.y << 12); uvec2 b9 = unpackDouble2x32(g5.y);
+gc1_23	int pi1, int16_t ps1, uint pu1, float qf1	i16vec2 b1 = unpackInt2x16(pi1); i16vec2 c2 = (b1.y >= ps1) ? b1.xx : b1; u16vec2 d3 = unpackUint2x16(pu1); float e4; float g5 = modf(qf1, e4); int j6 = floatBitsToInt(e4); float k7; float a8 = modf(g5, k7); float16_t b9 = uint16BitsToFloat16(d3.x); float16_t c10 = (b9 < b9) ? b9 : b9; uint d11 = packUint2x16(d3);
+gc1_24	float16_t qh1	uint16_t b1 = float16BitsToUint16(qh1); u16vec2 c2 = u16vec2(b1, b1); uint d3 = packUint2x16(c2); u16vec4 e4 = u16vec4(c2, c2); uint g5 = packUint2x16(e4.zx); u16vec4 j6 = (g5 >= d3) ? e4 : e4; u16vec2 k7 = unpackUint2x16(d3); uint a8 = packUint2x16(k7);
+gc1_25	uvec2 pu2	uvec2 r; { double b1 = packDouble2x32(pu2); uvec2 c2 = unpackDouble2x32(b1); vec2 e4 = uintBitsToFloat(c2); uvec2 g5 = floatBitsToUint(e4); r = g5; }
+gc1_26	uvec2 pu2	double b1 = packDouble2x32(pu2); uint64_t c2 = doubleBitsToUint64(b1); uint64_t d3 = c2 | c2; uvec2 e4 = unpackUint2x32(d3); double g5; double j6 = modf(b1, g5); uvec2 k7 = unpackDouble2x32(j6); double a8 = packDouble2x32(e4);
+gc1_27	double qd1	u16vec2 r; { uvec2 d3 = unpackDouble2x32(qd1); u16vec2 e4 = unpackUint2x16(d3.x); r = e4; }
+gc1_28	uvec2 qu2, float pf1	uint64_t b1 = packUint2x32(qu2.xx); uint64_t c2 = (b1 < b1) ? b1 : b1; uvec2 d3 = unpackUint2x32(b1); float e4 = floor(pf1); vec2 g5 = uintBitsToFloat(d3);
+gc1_29	u16vec2 pt2	i16vec2 r; { uint g5 = packUint2x16(pt2); int j6 = findMSB(g5); i16vec2 k7 = unpackInt2x16(j6); r = k7; }
+gc1_30	uvec4 qu4	vec4 r; { uvec4 c2, d3; umulExtended(qu4, qu4, c2, d3); vec4 c10 = uintBitsToFloat(d3); r = c10; }
+gc1_31	u16vec2 qt2	int r; { uint b1 = packUint2x16(qt2); float d3 = uintBitsToFloat(b1); float e4 = (b1 < b1) ? d3 : d3; int g5 = floatBitsToInt(e4); r = g5; }
+gc1_32	int64_t ql1, vec3 qf3	ivec2 b1 = unpackInt2x32(ql1); int64_t c2 = packInt2x32(b1); ivec2 d3 = (b1 >> 14); uint64_t e4 = uint64_t(c2); vec3 g5 = -qf3; int j6 = floatBitsToInt(g5.z);
+gc1_33	double pd1, f16vec2 ph2	uvec2 b1 = unpackDouble2x32(pd1); uvec2 c2 = b1 + b1; ivec2 d3 = ivec2(c2); uint64_t e4 = packUint2x32(b1.yy); uint g5 = packFloat2x16(ph2);
+gc1_34	uint64_t pm1	uvec2 b1 = unpackUint2x32(pm1); double c2 = packDouble2x32(b1); double d3 = min(c2, c2); int64_t e4 = doubleBitsToInt64(d3);
+gc1_35	i16vec2 qs2, float qf1	int b1 = packInt2x16(qs2.xy); int c2 = bitCount(b1); i16vec2 d3 = unpackInt2x16(b1); float e4 = max(qf1, qf1); int g5 = floatBitsToInt(e4); float j6 = -e4; uint k7 = uint(g5);
+gc1_36	ivec4 qi4	vec4 r; { uvec4 b1 = uvec4(qi4); ivec4 d3 = ivec4(b1); uvec4 e4 = uvec4(d3); vec4 j6 = uintBitsToFloat(e4); r = j6; }
+gc1_37	uint64_t pm1, uint qu1, uvec2 qu2	ivec2 r; { uvec2 b1 = unpackUint2x32(pm1); uvec2 c2 = (b1.y < qu1) ? b1 : qu2; double d3 = packDouble2x32(c2.xx); int64_t k7 = doubleBitsToInt64(d3); ivec2 a8 = unpackInt2x32(k7); r = a8; }
+gc1_38	int qi1, ivec2 pi2	uvec3 r; { i16vec2 b1 = unpackInt2x16(qi1); int d3 = packInt2x16(b1); ivec3 e4 = ivec3(d3, pi2); uvec3 c10 = uvec3(e4); r = c10; }
+gc1_39	i16vec2 qs2	uint r; { f16vec2 b1 = int16BitsToFloat16(qs2); u16vec2 c2 = float16BitsToUint16(b1); uint d3 = packUint2x16(c2); int e4 = int(d3); int g5 = e4 & e4; uint j6 = uint(g5); r = j6; }
+gc1_40	uint pu1, ivec3 qi3	f16vec2 b1 = unpackFloat2x16(pu1); ivec3 c2 = bitfieldReverse(qi3); i16vec2 d3 = unpackInt2x16(c2.x); int e4 = packInt2x16(d3);
+gc1_41	double pd1	ivec2 r; { double d3; double e4 = modf(pd1, d3); uint64_t g5 = doubleBitsToUint64(d3); int64_t j6 = int64_t(g5); int64_t k7 = j6 & j6; ivec2 a8 = unpackInt2x32(k7); r = a8; }
+gc1_42	uvec4 pu4, vec4 pf4, uvec2 qu2	ivec2 b1 = ivec2(pu4.zy); vec4 c2 = abs(pf4); double d3 = packDouble2x32(qu2); int e4 = findMSB(b1.x); ivec2 g5 = ivec2(qu2); i16vec2 j6 = unpackInt2x16(g5.y); ivec2 k7 = bitfieldReverse(b1); i16vec2 a8 = unpackInt2x16(k7.y);
+gc1_43	uint qu1	f16vec2 b1 = unpackFloat2x16(qu1); int16_t c2 = float16BitsToInt16(b1.y); uint d3 = packFloat2x16(b1);
+gc1_44	f16vec3 qh3, float qf1, ivec2 pi2	u16vec3 b1 = float16BitsToUint16(qh3); float c2 = -qf1; int d3 = floatBitsToInt(c2); int64_t e4 = packInt2x32(pi2);
+gc1_45	f16vec4 qh4, uint pu1, ivec2 qi2, float pf1	i16vec4 b1 = float16BitsToInt16(qh4); int c2 = findLSB(pu1); uint d3 = uint(c2); int64_t e4 = packInt2x32(qi2); float g5 = trunc(pf1); int j6 = int(d3);
+gc1_46	double qd1	vec4 r; { uvec2 b1 = unpackDouble2x32(qd1); uvec4 c2 = uvec4(b1, b1); vec4 j6 = uintBitsToFloat(c2); r = j6; }
+gc1_47	uvec2 pu2	f16vec2 r; { double b1 = packDouble2x32(pu2); uvec2 c2 = unpackDouble2x32(b1); uvec2 d3 = (c2.xx >> 10); f16vec2 g5 = unpackFloat2x16(d3.y); r = g5; }
+gc1_48	u16vec2 qt2, u16vec2 pt2	f16vec3 r; { u16vec4 e4 = u16vec4(qt2, pt2); f16vec3 g5 = uint16BitsToFloat16(e4.wxz); r = g5; }
+gc1_49	u16vec2 pt2, uvec4 pu4, uint qu1	uint b1 = packUint2x16(pt2); uvec2 c2 = uvec2(b1, b1); uint64_t d3 = packUint2x32(c2); uvec4 e4, g5; umulExtended(pu4, pu4, e4, g5); f16vec2 j6 = unpackFloat2x16(qu1);
+gc1_50	uvec2 qu2	uint64_t r; { uint64_t e4 = packUint2x32(qu2); r = e4; }
+gc1_51	uvec3 pu3, uvec3 qu3	uint64_t r; { uvec3 e4; uvec3 g5 = uaddCarry(pu3, qu3, e4); uvec3 k7 = g5 ^ g5; uvec3 b9 = (k7 >> 8); uint64_t c10 = packUint2x32(b9.yy); r = c10; }
+gc1_52	uvec2 qu2, i16vec3 qs3, ivec2 qi2	double b1 = packDouble2x32(qu2); i16vec3 c2 = qs3 + qs3; int d3 = packInt2x16(c2.xy); int e4 = findMSB(d3); int64_t g5 = packInt2x32(qi2); int j6 = e4 & e4; uint64_t k7 = packUint2x32(qu2.yy);
+gc1_53	i16vec3 ps3	u16vec3 b1 = u16vec3(ps3); u16vec3 c2 = (b1 << 9); i16vec2 d3 = i16vec2(c2.zz); uint e4 = packUint2x16(c2.zx);
+gc1_54	ivec4 qi4, uvec3 pu3	uvec4 b1 = uvec4(qi4); uvec4 c2 = uvec4(pu3, b1.w); int d3 = int(c2.w); int e4 = d3 & d3; i16vec2 g5 = unpackInt2x16(e4);
+gc1_55	uint64_t pm1	ivec2 r; { uvec2 b1 = unpackUint2x32(pm1); ivec2 c2 = ivec2(b1.yy); int64_t d3 = packInt2x32(c2); ivec2 e4 = unpackInt2x32(d3); r = e4; }
+gc1_56	uint64_t qm1	vec2 r; { uvec2 b1 = unpackUint2x32(qm1); uvec2 d3, e4; umulExtended(b1.xy, b1, d3, e4); vec2 g5 = uintBitsToFloat(e4); r = g5; }
+gc1_57	double qd1, uint qu1, uint pu1	uvec2 b1 = unpackDouble2x32(qd1); uvec3 c2 = uvec3(qu1, b1); int d3 = int(pu1); ivec3 e4 = ivec3(c2);
+gc1_58	uvec2 pu2	uint64_t r; { double b1 = packDouble2x32(pu2); double e4 = max(b1, b1); uvec2 g5 = unpackDouble2x32(e4); uint64_t b9 = packUint2x32(g5.xy); r = b9; }
+gc1_59	int qi1	f16vec2 r; { i16vec2 d3 = unpackInt2x16(qi1); f16vec2 e4 = int16BitsToFloat16(d3); r = e4; }
+gc1_60	i16vec2 qs2, uint16_t qt1, uvec2 pu2	u16vec2 b1 = u16vec2(qs2); u16vec2 c2 = (b1.x < qt1) ? b1 : b1; uint d3 = packUint2x16(c2); uvec3 e4 = uvec3(d3, pu2); uint64_t g5 = packUint2x32(e4.xy); uvec2 j6; uvec2 k7 = usubBorrow(e4.xz, pu2, j6); uint64_t a8 = packUint2x32(e4.yx);
+gc1_61	uint64_t pm1, i16vec2 ps2	uvec2 b1 = unpackUint2x32(pm1); ivec2 c2 = ivec2(b1.xx); i16vec2 d3 = unpackInt2x16(c2.x); i16vec2 e4 = d3 - d3; int g5 = packInt2x16(ps2.yx); i16vec2 j6 = d3.yx - d3; int k7 = packInt2x16(e4);
+gc1_62	dvec3 pd3	ivec2 r; { dvec3 d3 = min(pd3, pd3); i64vec3 e4 = doubleBitsToInt64(d3); ivec2 j6 = unpackInt2x32(e4.x); r = j6; }
+gc1_63	uvec2 qu2, dvec3 qd3, ivec2 pi2, int64_t pl1	double b1 = packDouble2x32(qu2.xx); dvec4 c2 = dvec4(qd3, b1); int64_t d3 = packInt2x32(pi2); ivec2 e4 = unpackInt2x32(d3); int64_t g5 = d3 & pl1; ivec2 j6 = unpackInt2x32(d3);
+gc1_64	dvec4 qd4, dvec4 pd4	uvec2 r; { dvec4 c2 = min(qd4, pd4); uvec2 d3 = unpackDouble2x32(c2.y); uvec2 e4, g5; umulExtended(d3, d3, e4, g5); uint64_t j6 = packUint2x32(g5); uvec2 k7 = unpackUint2x32(j6); r = k7; }
+gc1_65	int pi1	i16vec2 r; { i16vec2 b1 = unpackInt2x16(pi1); int c2 = packInt2x16(b1); i16vec2 g5 = unpackInt2x16(c2); r = g5; }
+gc1_66	i64vec3 pl3, vec2 qf2, dvec4 qd4, uint64_t qm1, float pf1	dvec3 b1 = int64BitsToDouble(pl3); vec2 c2 = min(qf2, qf2); int64_t d3 = doubleBitsToInt64(qd4.y); uvec2 e4 = unpackUint2x32(qm1); int64_t g5 = (c2.y < pf1) ? d3 : d3; ivec2 j6 = floatBitsToInt(c2); vec2 k7 = -c2; uvec2 a8 = floatBitsToUint(k7);
+gc1_67	ivec2 pi2	ivec2 r; { int64_t d3 = packInt2x32(pi2); ivec2 e4 = unpackInt2x32(d3); r = e4; }
+gc1_68	f16vec4 ph4	uint r; { f16vec4 c2 = -ph4; f16vec4 j6 = -c2; uint b9 = packFloat2x16(j6.wy); r = b9; }
+gc1_69	ivec2 pi2	int r; { int c2 = bitfieldReverse(pi2.x); uint d3 = uint(c2); uint g5; uint j6 = usubBorrow(d3, d3, g5); int a8 = int(j6); r = a8; }
+gc1_70	uvec2 pu2	uint64_t r; { uint64_t a8 = packUint2x32(pu2); r = a8; }
+gc1_71	uvec2 pu2, f16vec2 ph2, float16_t qh1, dvec4 qd4	uint64_t b1 = packUint2x32(pu2); f16vec2 c2 = floor(ph2); uint d3 = packFloat2x16(c2); int e4 = findMSB(d3); uint g5 = uint(e4); float16_t j6 = max(c2.y, qh1); uint k7 = packFloat2x16(c2); dvec4 a8 = abs(qd4.wwzw); uvec2 b9 = unpackDouble2x32(a8.w);
+gc1_72	ivec4 pi4, uvec4 qu4	vec4 b1 = intBitsToFloat(pi4); uvec4 c2 = qu4 ^ qu4; uint64_t d3 = packUint2x32(c2.wy); int64_t e4 = int64_t(d3); vec2 g5 = floor(b1.wz); ivec2 j6 = floatBitsToInt(g5); uint64_t k7 = packUint2x32(c2.zx);
+gc1_73	u16vec4 qt4	u16vec4 r; { i16vec4 j6 = i16vec4(qt4); u16vec4 k7 = u16vec4(j6.zzzw); r = k7; }
+gc1_74	uvec2 pu2	double b1 = packDouble2x32(pu2); double c2 = (b1 < b1) ? b1 : b1; int64_t d3 = doubleBitsToInt64(c2); double e4 = packDouble2x32(pu2);
+gc1_75	uvec2 pu2	double r; { uint64_t e4 = packUint2x32(pu2); uint64_t g5 = e4 & e4; double j6 = uint64BitsToDouble(g5); r = j6; }
+gc1_76	uvec2 qu2	double r; { double j6 = packDouble2x32(qu2.yy); r = j6; }
+gc1_77	i16vec2 qs2, int64_t pl1, int64_t ql1, dvec4 qd4, dvec4 pd4	int b1 = packInt2x16(qs2); int64_t c2 = (b1 < b1) ? pl1 : ql1; uint d3 = uint(b1); dvec4 e4 = min(qd4, pd4); uvec2 g5 = unpackDouble2x32(e4.y); double j6 = packDouble2x32(g5); int k7 = (b1 >> 3); i64vec4 a8 = doubleBitsToInt64(e4);
+gc1_78	uvec2 pu2	double b1 = packDouble2x32(pu2.yx); uint64_t c2 = doubleBitsToUint64(b1); double d3 = abs(b1); uint64_t e4 = doubleBitsToUint64(b1); uvec2 g5 = unpackUint2x32(e4);
+gc1_79	f16vec2 ph2, uvec2 qu2	uint b1 = packFloat2x16(ph2); uint c2 = (b1 >= b1) ? b1 : b1; double d3 = packDouble2x32(qu2); uint e4 = min(c2, c2); u16vec2 g5 = unpackUint2x16(e4);
+gc1_80	int pi1, int16_t qs1, int16_t ps1, uvec3 qu3, uint qu1, uvec2 pu2, uvec2 qu2	i16vec2 b1 = unpackInt2x16(pi1); int16_t c2 = (b1.y >= qs1) ? b1.x : ps1; int d3 = packInt2x16(b1); uint e4, g5; umulExtended(qu3.z, qu1, e4, g5); double j6 = packDouble2x32(pu2); uint k7 = max(e4, g5); uint64_t a8 = packUint2x32(qu2);
+gc1_81	double pd1, vec3 qf3	uvec2 b1 = unpackDouble2x32(pd1); vec3 c2; vec3 d3 = modf(qf3, c2); uvec3 e4 = floatBitsToUint(c2); uvec3 g5 = e4 - e4; ivec3 j6 = floatBitsToInt(c2); uvec3 k7; uvec3 a8 = usubBorrow(g5, e4, k7); uint64_t b9 = packUint2x32(k7.xy); ivec3 c10 = ivec3(g5);
+gc1_82	double qd1, f16vec3 ph3	int64_t b1 = doubleBitsToInt64(qd1); f16vec3 c2; f16vec3 d3 = modf(ph3, c2); uint e4 = packFloat2x16(c2.zx); uint g5 = e4 * e4; f16vec2 j6 = unpackFloat2x16(g5); uint k7 = packFloat2x16(c2.yz);
+gc1_83	ivec3 qi3, uvec3 pu3	i16vec2 r; { uvec3 b1 = uvec3(qi3); uvec3 c2 = b1 & pu3; double d3 = packDouble2x32(c2.zy); uvec2 g5 = unpackDouble2x32(d3); u16vec2 k7 = unpackUint2x16(g5.x); u16vec2 a8 = (k7.yy >> 11); i16vec2 b9 = i16vec2(a8); r = b9; }
+gc1_84	u16vec2 qt2, float qf1, uint qu1	uint b1 = packUint2x16(qt2); float c2 = max(qf1, qf1); int d3 = floatBitsToInt(c2); uint e4 = uint(d3); uint g5 = e4 - qu1; u16vec2 j6 = unpackUint2x16(g5); f16vec2 k7 = uint16BitsToFloat16(j6);
+gc1_85	i16vec3 ps3, dvec4 pd4, uvec2 pu2	u16vec3 b1 = u16vec3(ps3); dvec4 c2 = abs(pd4); f16vec3 d3 = uint16BitsToFloat16(b1); double e4 = packDouble2x32(pu2);
+gc1_86	i16vec4 ps4	int r; { i16vec4 j6 = (ps4 << 14); int k7 = packInt2x16(j6.xy); r = k7; }
+gc1_87	int64_t pl1, uint pu1	ivec2 b1 = unpackInt2x32(pl1); int c2 = findMSB(pu1); i16vec2 d3 = unpackInt2x16(c2); i16vec2 e4 = d3 & d3; int g5 = packInt2x16(e4);
+gc1_88	double qd1, double pd1, uint64_t qm1	uvec2 b1 = unpackDouble2x32(qd1); double c2 = abs(pd1); uint64_t d3 = doubleBitsToUint64(c2); uint64_t e4 = max(d3, qm1); uvec2 g5 = unpackUint2x32(d3); uint64_t j6 = (e4 >> 11); ivec2 k7 = ivec2(b1);
+gc1_89	int64_t pl1	ivec2 r; { ivec2 d3 = unpackInt2x32(pl1); r = d3; }
+gc1_90	uint pu1, uvec4 qu4, uint16_t pt1, f16vec4 qh4	f16vec2 b1 = unpackFloat2x16(pu1); uvec4 c2, d3; umulExtended(qu4, qu4, c2, d3); u16vec2 e4 = unpackUint2x16(d3.y); uint16_t g5 = e4.y + pt1; u16vec4 j6 = float16BitsToUint16(qh4); f16vec2 k7 = trunc(b1); uint a8 = packUint2x16(j6.xw);
+gc1_91	f16vec2 qh2	i16vec2 r; { u16vec2 b1 = float16BitsToUint16(qh2); u16vec2 d3 = (b1 << 3); i16vec2 e4 = i16vec2(d3); r = e4; }
+gc1_92	f16vec3 qh3, int16_t ps1, f16vec2 qh2	i16vec3 b1 = float16BitsToInt16(qh3); i16vec3 c2 = (b1.y >= ps1) ? b1 : b1; u16vec3 d3 = u16vec3(c2); i16vec3 e4 = (c2 >> 5); uint g5 = packFloat2x16(qh2);
+gc1_94	ivec2 pi2, f16vec4 ph4, double pd1, uvec4 qu4, uvec4 pu4	int64_t b1 = packInt2x32(pi2.xx); f16vec4 c2 = min(ph4, ph4); uvec2 d3 = unpackDouble2x32(pd1); uvec4 e4, g5; umulExtended(qu4, pu4, e4, g5); double j6 = packDouble2x32(g5.zz);
+gc1_95	int pi1	float r; { i16vec2 b1 = unpackInt2x16(pi1); i16vec2 c2 = (b1 >> 12); int g5 = packInt2x16(c2); float j6 = intBitsToFloat(g5); r = j6; }
+gc1_96	double qd1	u16vec2 r; { uvec2 b1 = unpackDouble2x32(qd1); uvec2 c2 = (b1 >> 15); u16vec2 j6 = unpackUint2x16(c2.y); r = j6; }
+gc1_97	u16vec2 pt2, double qd1, int16_t qs1, i16vec2 qs2	int16_t b1 = int16_t(pt2.x); double c2 = abs(qd1); uvec2 d3 = unpackDouble2x32(c2); f16vec2 e4 = unpackFloat2x16(d3.y); int16_t g5 = b1 ^ qs1; int j6 = packInt2x16(qs2); i16vec2 k7 = unpackInt2x16(j6);
+gc1_98	uvec2 qu2, i16vec4 ps4, i16vec4 qs4, u16vec2 pt2	double b1 = packDouble2x32(qu2); i16vec4 c2 = ps4.zxwy | qs4; uint d3 = packUint2x16(pt2); double e4 = min(b1, b1); uint64_t g5 = doubleBitsToUint64(e4); uint64_t j6 = (g5 >= g5) ? g5 : g5; uvec2 k7 = unpackUint2x32(j6);
+gc1_99	vec2 qf2	double r; { vec2 c2 = abs(qf2); ivec2 d3 = floatBitsToInt(c2); uvec2 g5 = uvec2(d3); double b9 = packDouble2x32(g5); r = b9; }
+gc1_100	uint64_t pm1	uvec2 r; { uint64_t j6 = pm1 ^ pm1; uvec2 k7 = unpackUint2x32(j6); r = k7; }
+gc1_101	uvec2 pu2, i64vec4 ql4, int64_t ql1	uint64_t b1 = packUint2x32(pu2); int64_t c2 = ql4.x & ql1; uvec2 d3 = unpackUint2x32(b1); double e4 = packDouble2x32(d3); uint64_t g5 = doubleBitsToUint64(e4); vec2 j6 = uintBitsToFloat(d3.yx);
+gc1_102	vec4 pf4	ivec4 b1 = floatBitsToInt(pf4); ivec4 c2 = max(b1, b1); int64_t d3 = packInt2x32(c2.xx); int e4 = findLSB(c2.z); int64_t g5 = packInt2x32(b1.zx);
+gc1_103	int qi1, f16vec2 ph2	i16vec2 b1 = unpackInt2x16(qi1); i16vec2 c2 = b1 + b1; float16_t d3 = int16BitsToFloat16(b1.x); i16vec2 e4 = float16BitsToInt16(ph2);
+gc1_104	dvec2 qd2, ivec2 pi2	i64vec2 b1 = doubleBitsToInt64(qd2.xx); int64_t c2 = packInt2x32(pi2); int64_t d3 = max(c2, c2); double e4 = int64BitsToDouble(d3);
+gc1_105	uvec2 qu2, uint64_t qm1	f16vec2 r; { double b1 = packDouble2x32(qu2.xx); uvec2 c2 = qu2 & qu2; int64_t d3 = doubleBitsToInt64(b1); uint64_t g5 = uint64_t(d3); uint64_t j6 = g5 * g5; uvec2 k7 = unpackUint2x32(qm1); uvec2 a8 = (j6 >= j6) ? k7 : c2; f16vec2 b9 = unpackFloat2x16(a8.x); r = b9; }
+gc1_106	uvec2 pu2	uint64_t b1 = packUint2x32(pu2); double c2 = packDouble2x32(pu2.xy); uint64_t d3 = doubleBitsToUint64(c2); double e4 = min(c2, c2); uvec2 g5 = unpackDouble2x32(c2);
+gc1_107	f16vec3 ph3, vec2 pf2	u16vec3 b1 = float16BitsToUint16(ph3); vec2 c2; vec2 d3 = modf(pf2, c2); ivec2 e4 = floatBitsToInt(c2); i16vec2 g5 = unpackInt2x16(e4.x);
+gc1_108	uint qu1	uint r; { f16vec2 b1 = unpackFloat2x16(qu1); f16vec2 a8 = trunc(b1); uint b9 = packFloat2x16(a8); r = b9; }
+gc1_109	f16vec2 qh2, uint qu1, uint pu1	uint b1 = packFloat2x16(qh2); uint c2 = (b1 >= b1) ? b1 : qu1; float d3 = uintBitsToFloat(c2); uint e4 = c2 ^ pu1; u16vec2 g5 = unpackUint2x16(c2); f16vec2 j6 = uint16BitsToFloat16(g5); int k7 = bitCount(c2); i16vec2 a8 = unpackInt2x16(k7);
+gc1_110	int qi1, u16vec4 pt4, uvec2 pu2	i16vec2 b1 = unpackInt2x16(qi1); i16vec2 c2 = b1 * b1; f16vec4 d3 = uint16BitsToFloat16(pt4); u16vec4 e4 = float16BitsToUint16(d3); double g5 = packDouble2x32(pu2);
+gc1_111	u16vec4 pt4, float16_t ph1	f16vec4 b1 = uint16BitsToFloat16(pt4); f16vec4 c2; f16vec4 d3 = modf(b1, c2); uint e4 = packFloat2x16(c2.ww); f16vec4 g5 = (b1.y < ph1) ? d3 : b1; uint j6 = packFloat2x16(g5.xx);
+gc1_112	int pi1	i16vec2 r; { i16vec2 b9 = unpackInt2x16(pi1); r = b9; }
+gc1_113	double pd1, uint qu1, f16vec2 qh2	uvec2 b1 = unpackDouble2x32(pd1); uint c2 = b1.x + qu1; int d3 = int(c2); f16vec2 e4 = -qh2; u16vec2 g5 = float16BitsToUint16(e4);
+gc1_114	double pd1	uint64_t r; { uvec2 b1 = unpackDouble2x32(pd1); uint64_t a8 = packUint2x32(b1); r = a8; }
+gc1_115	double pd1	double r; { uvec2 b1 = unpackDouble2x32(pd1); double j6 = packDouble2x32(b1); r = j6; }
+gc1_116	vec2 qf2, uint qu1	uvec2 b1 = floatBitsToUint(qf2); uvec3 c2 = uvec3(qu1, b1); uint64_t d3 = packUint2x32(c2.yy); uvec2 e4 = unpackUint2x32(d3);
+gc1_117	uvec4 pu4, uvec4 qu4, uvec3 pu3	double r; { uvec4 c2, d3; umulExtended(pu4, qu4, c2, d3); uvec3 g5, j6; umulExtended(d3.yzw, pu3, g5, j6); double k7 = packDouble2x32(j6.zx); r = k7; }
+gc1_118	int64_t ql1	ivec2 r; { ivec2 g5 = unpackInt2x32(ql1); r = g5; }
+gc1_119	u16vec3 pt3, uvec2 pu2, uvec3 qu3	int16_t b1 = int16_t(pt3.z); ivec2 c2 = findMSB(pu2); vec2 d3 = intBitsToFloat(c2); ivec2 e4 = floatBitsToInt(d3); uvec3 g5, j6; umulExtended(qu3, qu3, g5, j6); uint64_t k7 = packUint2x32(g5.xz);
+gc1_120	dvec2 qd2	u64vec2 r; { u64vec2 g5 = doubleBitsToUint64(qd2); r = g5; }
+gc1_121	uint64_t qm1	uint r; { uvec2 b1 = unpackUint2x32(qm1); int d3 = findMSB(b1.y); int g5 = (d3 << 7); uint j6 = uint(g5); r = j6; }
+gc1_122	int qi1	i16vec2 r; { i16vec2 e4 = unpackInt2x16(qi1); r = e4; }
+gc1_123	int64_t ql1, vec3 qf3	ivec2 b1 = unpackInt2x32(ql1); int64_t c2 = packInt2x32(b1); vec2 d3 = intBitsToFloat(b1); int64_t e4 = (c2 << 5); uvec3 g5 = floatBitsToUint(qf3); ivec2 j6 = findLSB(b1); i16vec2 k7 = unpackInt2x16(j6.x);
+gc1_124	uint64_t qm1, uint qu1	uvec2 b1 = unpackUint2x32(qm1); uvec2 c2 = (b1.x >= qu1) ? b1 : b1; double d3 = packDouble2x32(b1); vec2 e4 = uintBitsToFloat(c2); uvec2 g5 = unpackUint2x32(qm1);
+gc1_125	double pd1, uint qu1	uvec2 b1 = unpackDouble2x32(pd1); uvec2 c2 = unpackDouble2x32(pd1); double d3 = packDouble2x32(c2.xx); double e4 = (c2.y >= qu1) ? d3 : d3; uint64_t g5 = doubleBitsToUint64(d3);
+gc1_126	uvec2 pu2, u64vec4 pm4	double b1 = packDouble2x32(pu2); u64vec4 c2 = (pm4 << 1); uvec2 d3 = unpackUint2x32(c2.z); uint64_t e4 = packUint2x32(d3); uvec2 g5 = unpackUint2x32(e4); ivec2 j6 = ivec2(g5);
+gc1_127	int64_t pl1, f16vec2 ph2	ivec2 b1 = unpackInt2x32(pl1); i16vec2 c2 = unpackInt2x16(b1.y); f16vec2 d3 = abs(ph2); uint e4 = packFloat2x16(d3);
+gc1_128	ivec2 qi2, u64vec3 qm3, int64_t pl1, uvec2 qu2	int64_t b1 = packInt2x32(qi2); int64_t c2 = b1 & b1; dvec3 d3 = uint64BitsToDouble(qm3); int64_t e4 = b1 | pl1; i64vec3 g5 = doubleBitsToInt64(d3); i64vec3 j6 = g5 ^ g5; dvec3 k7 = int64BitsToDouble(j6); double a8 = packDouble2x32(qu2);
+gc1_129	uvec2 qu2, uint64_t qm1, float16_t qh1, float16_t ph1	f16vec2 r; { double b1 = packDouble2x32(qu2.yx); uint64_t c2 = doubleBitsToUint64(b1); uvec2 d3 = unpackUint2x32(c2); uint64_t e4 = c2 & qm1; uvec2 g5 = unpackUint2x32(e4); uvec2 j6 = (qh1 >= ph1) ? g5 : d3; f16vec2 k7 = unpackFloat2x16(j6.x); r = k7; }
+gc1_130	vec4 qf4	ivec4 b1 = floatBitsToInt(qf4); i16vec2 c2 = unpackInt2x16(b1.w); int d3 = packInt2x16(c2); int e4 = d3 ^ d3; int64_t g5 = packInt2x32(b1.zy);
+gc1_131	uvec2 pu2	uint64_t r; { double b1 = packDouble2x32(pu2); uvec2 d3 = unpackDouble2x32(b1); uvec4 e4 = uvec4(d3, pu2); uint64_t a8 = packUint2x32(e4.yz); r = a8; }
+gc1_132	double pd1	double r; { uvec2 j6 = unpackDouble2x32(pd1); double k7 = packDouble2x32(j6); r = k7; }
+gc1_133	double qd1	i16vec2 r; { uvec2 b1 = unpackDouble2x32(qd1); ivec2 d3 = ivec2(b1); ivec2 e4 = d3.yy & d3; i16vec2 g5 = unpackInt2x16(e4.y); r = g5; }
+gc1_134	uint64_t pm1	uint64_t r; { uvec2 g5 = unpackUint2x32(pm1); uvec2 j6 = g5 ^ g5; uvec2 a8; uvec2 b9 = uaddCarry(j6, g5, a8); uint64_t c10 = packUint2x32(b9); r = c10; }
+gc1_135	u16vec4 pt4	i16vec4 r; { i16vec4 g5 = i16vec4(pt4); r = g5; }
+gc1_136	uvec3 pu3	i16vec2 r; { uvec3 e4 = pu3 | pu3; u16vec2 g5 = unpackUint2x16(e4.y); i16vec2 j6 = i16vec2(g5); r = j6; }
+gc1_137	vec4 qf4, vec4 pf4	uint r; { vec4 c2 = min(qf4, pf4); ivec4 d3 = floatBitsToInt(c2); i16vec2 e4 = unpackInt2x16(d3.y); f16vec2 j6 = int16BitsToFloat16(e4); uint a8 = packFloat2x16(j6); r = a8; }
+gc1_138	i16vec2 qs2, double qd1, int pi1	int b1 = packInt2x16(qs2); i16vec2 c2 = unpackInt2x16(b1); double d3 = -qd1; uvec2 e4 = unpackDouble2x32(d3); float g5 = intBitsToFloat(pi1); float j6 = max(g5, g5); uint k7 = floatBitsToUint(g5);
+gc1_139	double qd1, f16vec2 ph2	uint64_t b1 = doubleBitsToUint64(qd1); uint c2 = packFloat2x16(ph2); double d3; double e4 = modf(qd1, d3); uint64_t g5 = doubleBitsToUint64(e4); double j6 = uint64BitsToDouble(g5);
+gc1_140	i16vec2 ps2	i16vec2 r; { int d3 = packInt2x16(ps2); i16vec2 e4 = unpackInt2x16(d3); r = e4; }
+gc1_141	ivec2 qi2, i64vec2 ql2	int64_t b1 = packInt2x32(qi2); i64vec3 c2 = i64vec3(ql2, b1); uint64_t d3 = uint64_t(b1); double e4 = int64BitsToDouble(b1); ivec2 g5 = unpackInt2x32(b1); i64vec3 j6 = min(c2, c2); i16vec2 k7 = unpackInt2x16(g5.y);
+gc1_142	double pd1, f16vec4 qh4, f16vec4 ph4, uvec2 qu2	int64_t b1 = doubleBitsToInt64(pd1); int64_t c2 = b1 | b1; ivec2 d3 = unpackInt2x32(c2); f16vec4 e4 = max(qh4, ph4); uint g5 = packFloat2x16(e4.zx); uvec2 j6 = uvec2(g5, g5); uint64_t k7 = packUint2x32(qu2); int64_t a8 = int64_t(k7);
+gc1_143	vec3 qf3, vec4 qf4, uint qu1, i16vec4 qs4	ivec3 b1 = floatBitsToInt(qf3); vec4 c2 = max(qf4, qf4); uvec4 d3 = floatBitsToUint(c2); uvec4 e4 = (d3.x >= qu1) ? d3 : d3; uint64_t g5 = packUint2x32(e4.ww); u16vec4 j6 = u16vec4(qs4.zyyz); vec4 k7 = abs(c2); ivec2 a8 = ivec2(e4.yx);
+gc1_144	uvec2 qu2, uvec2 pu2	double r; { uvec2 c2 = pu2 * qu2; double g5 = packDouble2x32(c2); r = g5; }
+gc1_145	uvec2 pu2	uint64_t b1 = packUint2x32(pu2); uint64_t c2 = min(b1, b1); int64_t d3 = int64_t(c2); int64_t e4 = d3 | d3; ivec2 g5 = unpackInt2x32(e4);
+gc1_146	int pi1	i16vec2 r; { i16vec2 b1 = unpackInt2x16(pi1); u16vec2 e4 = u16vec2(b1); i16vec2 k7 = i16vec2(e4); r = k7; }
+gc1_147	uint pu1, uint qu1	int r; { uint c2 = max(pu1, qu1); uint j6; uint k7 = usubBorrow(c2, c2, j6); int a8 = int(k7); r = a8; }
+gc1_148	uvec2 qu2, uint64_t pm1, i64vec2 ql2	double b1 = packDouble2x32(qu2); double c2 = -b1; uvec2 d3 = unpackDouble2x32(b1); uvec2 e4 = unpackUint2x32(pm1); double g5 = abs(c2); int64_t j6 = doubleBitsToInt64(c2); i64vec2 k7 = max(ql2, ql2); u64vec2 a8 = u64vec2(k7);
+gc1_149	u16vec2 pt2, int16_t qs1, uvec2 pu2	i16vec2 b1 = i16vec2(pt2); i16vec3 c2 = i16vec3(qs1, b1); int d3 = packInt2x16(c2.zy); int e4 = d3 & d3; i16vec2 g5 = unpackInt2x16(e4); double j6 = packDouble2x32(pu2);
+gc1_150	uint pu1	f16vec2 b1 = unpackFloat2x16(pu1); uint c2; uint d3 = usubBorrow(pu1, pu1, c2); f16vec2 e4 = unpackFloat2x16(c2); uint g5 = packFloat2x16(e4); f16vec2 j6 = abs(e4); uint k7 = packFloat2x16(j6.yx);
+gc1_151	i16vec2 qs2, u16vec2 pt2	int b1 = packInt2x16(qs2); uint c2 = uint(b1); i16vec2 d3 = unpackInt2x16(b1); uint e4 = packUint2x16(pt2); i16vec2 g5 = (e4 < e4) ? d3 : d3; f16vec2 j6 = unpackFloat2x16(c2);
+gc1_152	uint64_t pm1	i16vec2 r; { uvec2 b1 = unpackUint2x32(pm1); int g5 = int(b1.y); int j6 = (g5 << 11); i16vec2 k7 = unpackInt2x16(j6); r = k7; }
+gc1_153	uvec2 qu2	int64_t r; { double b1 = packDouble2x32(qu2.yy); double c2 = abs(b1); double e4 = max(c2, b1); int64_t a8 = doubleBitsToInt64(e4); r = a8; }
+gc1_154	int64_t ql1, vec2 qf2	ivec2 b1 = unpackInt2x32(ql1); vec2 c2 = floor(qf2); vec2 d3 = intBitsToFloat(b1); uvec2 e4 = floatBitsToUint(d3); uvec2 g5; uvec2 j6 = uaddCarry(e4, e4, g5); uint64_t k7 = packUint2x32(j6.xx);
+gc1_155	int qi1, float16_t ph1, float16_t qh1	int16_t r; { i16vec2 b1 = unpackInt2x16(qi1); float16_t c2 = min(ph1, ph1); f16vec2 d3 = int16BitsToFloat16(b1); int16_t e4 = float16BitsToInt16(d3.x); float16_t g5 = int16BitsToFloat16(e4); float16_t j6 = (g5 >= c2) ? g5 : qh1; int16_t k7 = float16BitsToInt16(j6); r = k7; }
+gc1_156	ivec2 qi2	ivec2 r; { vec2 c2 = intBitsToFloat(qi2.yy); vec2 g5 = -c2; ivec2 j6 = floatBitsToInt(g5); r = j6; }
+gc1_157	uvec2 qu2, uvec3 qu3, ivec3 pi3	double b1 = packDouble2x32(qu2); uint64_t c2 = doubleBitsToUint64(b1); vec3 d3 = uintBitsToFloat(qu3.yyz); ivec3 e4 = findLSB(pi3); int64_t g5 = packInt2x32(e4.xx); ivec2 j6 = unpackInt2x32(g5);
+gc1_158	ivec2 qi2, uvec3 qu3	int64_t b1 = packInt2x32(qi2); uvec3 c2, d3; umulExtended(qu3, qu3, c2, d3); f16vec2 e4 = unpackFloat2x16(c2.z); uvec3 g5 = d3 ^ c2; ivec3 j6 = ivec3(g5);
+gc1_159	uvec2 qu2, ivec4 qi4, uvec2 pu2, dvec4 pd4	double b1 = packDouble2x32(qu2); double c2 = abs(b1); uvec4 d3 = uvec4(qi4); double e4 = -c2; uvec2 g5 = unpackDouble2x32(e4); uvec2 j6 = g5 + pu2; int64_t k7 = doubleBitsToInt64(e4); i64vec2 a8 = i64vec2(k7, k7); i64vec4 b9 = doubleBitsToInt64(pd4);
+gc1_160	uint qu1, uvec2 pu2, dvec2 qd2, uvec4 qu4, uvec4 pu4	f16vec2 b1 = unpackFloat2x16(qu1); double c2 = packDouble2x32(pu2); dvec2 d3; dvec2 e4 = modf(qd2, d3); i64vec2 g5 = doubleBitsToInt64(d3); uvec4 j6, k7; umulExtended(qu4, pu4, j6, k7); int a8 = int(pu4.x); u16vec2 b9 = unpackUint2x16(k7.z);
+gc1_161	uvec2 qu2, int qi1	double b1 = packDouble2x32(qu2); double c2 = abs(b1); uvec2 d3 = unpackDouble2x32(c2); double e4 = -c2; uvec2 g5 = unpackDouble2x32(c2); uvec2 j6 = g5 | g5; i16vec2 k7 = unpackInt2x16(qi1); double a8; double b9 = modf(c2, a8); uvec2 c10 = unpackDouble2x32(a8);
+gc1_162	u16vec2 qt2, float qf1, vec3 qf3	i16vec2 b1 = i16vec2(qt2); float c2; float d3 = modf(qf1, c2); uint e4 = floatBitsToUint(c2); float g5 = floor(qf3.z); u16vec2 j6 = unpackUint2x16(e4);
+gc1_163	f16vec2 ph2	float r; { uint b1 = packFloat2x16(ph2.yx); uint c2 = b1 ^ b1; uint e4 = (c2 >= b1) ? c2 : b1; int g5 = int(e4); int j6 = g5 | g5; float k7 = intBitsToFloat(j6); r = k7; }
+gc1_164	vec2 qf2	ivec2 r; { vec2 d3 = -qf2; ivec2 k7 = floatBitsToInt(d3); r = k7; }
+gc1_165	uvec2 qu2, uvec4 qu4, int64_t pl1, int64_t ql1, uvec4 pu4	double b1 = packDouble2x32(qu2); ivec4 c2 = findMSB(qu4); uvec4 d3 = uvec4(c2); uvec4 e4 = (pl1 < ql1) ? d3.wzyz : pu4; double g5 = packDouble2x32(e4.zw); double j6; double k7 = modf(g5, j6); uvec2 a8 = unpackDouble2x32(j6); uvec4 b9 = e4 + d3; double c10 = packDouble2x32(b9.yx);
+gc1_166	f16vec2 ph2, vec3 qf3, u64vec3 qm3, double qd1, uint pu1	uint b1 = packFloat2x16(ph2); vec3 c2; vec3 d3 = modf(qf3, c2); uvec3 e4 = floatBitsToUint(c2); ivec3 g5 = findLSB(e4); uvec3 j6 = floatBitsToUint(d3); u64vec3 k7 = (qm3 >> 12); uvec2 a8 = unpackDouble2x32(qd1); f16vec2 b9 = unpackFloat2x16(pu1);
+gc1_167	int64_t pl1, uint64_t pm1, uint pu1	ivec2 b1 = unpackInt2x32(pl1); ivec4 c2 = ivec4(b1, b1); vec4 d3 = intBitsToFloat(c2); vec2 e4 = floor(d3.wx); uvec2 g5 = unpackUint2x32(pm1); f16vec2 j6 = unpackFloat2x16(pu1);
+gc1_168	uint64_t pm1, vec3 qf3, float16_t qh1	uvec2 b1 = unpackUint2x32(pm1); float c2 = -qf3.x; int d3 = int(b1.y); float e4 = -c2; uint16_t g5 = float16BitsToUint16(qh1); int16_t j6 = int16_t(g5);
+gc1_169	uvec2 qu2	uint64_t r; { double b1 = packDouble2x32(qu2); uint64_t c2 = doubleBitsToUint64(b1); uvec2 d3 = unpackUint2x32(c2); uvec2 e4 = d3 - d3; uint64_t g5 = packUint2x32(e4.xx); r = g5; }
+gc1_170	u16vec2 pt2	uint b1 = packUint2x16(pt2); f16vec2 c2 = unpackFloat2x16(b1); u16vec2 d3 = float16BitsToUint16(c2);
+gc1_171	ivec2 qi2	i16vec2 r; { int64_t b1 = packInt2x32(qi2); ivec2 c2 = unpackInt2x32(b1); i16vec2 j6 = unpackInt2x16(c2.y); r = j6; }
+gc1_172	uvec2 pu2, u16vec3 qt3, u16vec2 pt2	double b1 = packDouble2x32(pu2.xy); u16vec2 c2 = qt3.xz + pt2; uint d3 = packUint2x16(c2); uvec2 e4 = uvec2(d3, d3); uint64_t g5 = packUint2x32(e4);
+gc1_173	uvec4 pu4, uvec4 qu4	double r; { uvec4 g5; uvec4 j6 = usubBorrow(pu4, qu4, g5); double k7 = packDouble2x32(g5.yy); r = k7; }
+gc1_174	uint qu1, vec3 qf3	f16vec2 b1 = unpackFloat2x16(qu1); vec3 c2; vec3 d3 = modf(qf3, c2); uvec3 e4 = floatBitsToUint(c2); uvec3 g5, j6; umulExtended(e4, e4, g5, j6); ivec3 k7 = ivec3(g5); ivec3 a8 = findMSB(j6); i16vec2 b9 = unpackInt2x16(k7.x);
+gc1_175	double pd1	f16vec2 r; { uvec2 b1 = unpackDouble2x32(pd1); uvec2 j6 = bitfieldReverse(b1); f16vec2 k7 = unpackFloat2x16(j6.y); r = k7; }
+gc1_176	uvec2 pu2, ivec2 qi2	double b1 = packDouble2x32(pu2.yy); uvec2 c2 = unpackDouble2x32(b1); int64_t d3 = packInt2x32(qi2); ivec2 e4 = unpackInt2x32(d3); uvec2 g5; uvec2 j6 = uaddCarry(c2, c2, g5); f16vec2 k7 = unpackFloat2x16(g5.x);
+gc1_177	f16vec2 qh2	double r; { uint d3 = packFloat2x16(qh2); uvec2 e4 = uvec2(d3, d3); double g5 = packDouble2x32(e4); r = g5; }
+gc1_178	u16vec3 pt3	i16vec3 r; { i16vec3 k7 = i16vec3(pt3); r = k7; }
+gc1_179	vec4 qf4	ivec2 r; { vec4 c2 = abs(qf4); uvec2 d3 = floatBitsToUint(c2.zy); uvec2 e4 = bitfieldReverse(d3.yy); ivec2 g5 = ivec2(e4); r = g5; }
+gc1_180	uint64_t qm1, uint pu1, dvec2 qd2, uint qu1	uvec2 b1 = unpackUint2x32(qm1); uvec2 c2 = (b1.y >= pu1) ? b1 : b1; vec2 d3 = uintBitsToFloat(b1); dvec2 e4 = abs(qd2); uvec2 g5 = unpackDouble2x32(e4.y); uvec3 j6 = uvec3(qu1, g5); f16vec2 k7 = unpackFloat2x16(j6.z); uvec3 a8 = (j6 << 7); f16vec2 b9 = unpackFloat2x16(a8.x);
+gc1_181	uvec2 qu2, i64vec2 ql2, i64vec2 pl2	double b1 = packDouble2x32(qu2); double c2 = packDouble2x32(qu2); i64vec2 d3 = ql2 | pl2; ivec2 e4 = unpackInt2x32(d3.y); i64vec2 g5 = d3 ^ d3; ivec2 j6 = unpackInt2x32(g5.y);
+gc1_182	double qd1	uvec2 b1 = unpackDouble2x32(qd1); f16vec2 c2 = unpackFloat2x16(b1.y); u16vec2 d3 = float16BitsToUint16(c2.yx);
+gc1_183	uvec2 qu2, uvec3 pu3, uvec3 qu3	uint64_t b1 = packUint2x32(qu2); uvec3 c2, d3; umulExtended(pu3, qu3, c2, d3); double e4 = packDouble2x32(c2.xy); uvec2 g5 = unpackDouble2x32(e4); f16vec2 j6 = unpackFloat2x16(c2.x);
+gc1_184	uint64_t pm1, dvec3 qd3, uint qu1	double b1 = uint64BitsToDouble(pm1); double c2; double d3 = modf(b1, c2); uvec2 e4 = unpackDouble2x32(c2); dvec4 g5 = dvec4(b1, qd3); uvec2 j6 = unpackDouble2x32(g5.z); uint k7 = e4.x | qu1; vec2 a8 = uintBitsToFloat(j6); uint b9 = (k7 << 14); uint64_t c10 = packUint2x32(j6);
+gc1_185	u16vec2 pt2, uvec2 pu2	uint b1 = packUint2x16(pt2); uint c2 = b1 + b1; uint64_t d3 = packUint2x32(pu2); uint64_t e4 = d3 ^ d3; double g5 = uint64BitsToDouble(d3);
+gc1_186	double qd1, uint pu1	int r; { uvec2 b1 = unpackDouble2x32(qd1); vec2 c2 = uintBitsToFloat(b1); uvec2 d3 = floatBitsToUint(c2); uint e4 = d3.y ^ pu1; int g5 = int(e4); r = g5; }
+gc1_187	vec3 pf3	uvec2 r; { ivec3 b1 = floatBitsToInt(pf3); int64_t c2 = packInt2x32(b1.zx); ivec2 d3 = unpackInt2x32(c2); uvec2 g5 = uvec2(d3); r = g5; }
+gc1_188	int64_t pl1	ivec2 r; { ivec2 g5 = unpackInt2x32(pl1); r = g5; }
+gc1_189	u16vec4 pt4, f16vec3 qh3, int qi1, ivec4 pi4	f16vec4 b1 = uint16BitsToFloat16(pt4.yxyz); f16vec3 c2 = max(b1.wwz, qh3); i16vec2 d3 = unpackInt2x16(qi1); ivec4 e4 = findMSB(pi4); uvec4 g5 = uvec4(e4); f16vec3 j6 = trunc(c2); uint k7 = packFloat2x16(j6.zy);
+gc1_190	i64vec3 ql3, int64_t pl1	ivec2 r; { i64vec4 k7 = i64vec4(ql3, pl1); ivec2 a8 = unpackInt2x32(k7.y); r = a8; }
+gc1_191	vec3 qf3	ivec3 r; { vec3 d3 = floor(qf3); vec3 j6 = floor(d3); ivec3 k7 = floatBitsToInt(j6); r = k7; }
+gc1_192	i16vec2 ps2, uvec2 pu2, uint pu1, ivec2 qi2, uint qu1	int b1 = packInt2x16(ps2); uint c2; uint d3 = usubBorrow(pu2.y, pu1, c2); int e4 = int(c2); int64_t g5 = packInt2x32(qi2); int j6 = findMSB(e4); float k7 = intBitsToFloat(j6); uint a8 = min(pu1, qu1); u16vec2 b9 = unpackUint2x16(a8);
+gc1_193	int pi1, int16_t ps1	i16vec2 b1 = unpackInt2x16(pi1); i16vec2 c2 = (b1.y < ps1) ? b1 : b1; f16vec2 d3 = int16BitsToFloat16(c2); int16_t e4 = (c2.x << 12); u16vec2 g5 = u16vec2(c2);
+gc1_194	uvec2 qu2	double b1 = packDouble2x32(qu2); double c2 = abs(b1); uint64_t d3 = doubleBitsToUint64(c2); double e4 = max(b1, c2); uint64_t g5 = doubleBitsToUint64(e4); double j6 = uint64BitsToDouble(d3);
+gc1_195	uvec2 pu2, uvec4 pu4	double b1 = packDouble2x32(pu2); double c2; double d3 = modf(b1, c2); int64_t e4 = doubleBitsToInt64(c2); uvec4 g5 = pu4 ^ pu4; uint64_t j6 = packUint2x32(g5.yx);
+gc1_196	uint64_t pm1, i16vec3 ps3, u16vec3 qt3, uint pu1, uvec4 qu4, uvec2 pu2	uvec2 b1 = unpackUint2x32(pm1); uvec2 c2 = max(b1, b1); u16vec3 d3 = u16vec3(ps3); u16vec3 e4 = (c2.x < pu1) ? qt3 : d3; int g5 = int(c2.y); vec4 j6 = uintBitsToFloat(qu4); int k7 = findLSB(g5); uint64_t a8 = packUint2x32(pu2);
+gc1_197	uvec2 qu2	double b1 = packDouble2x32(qu2.yx); uvec2 c2 = unpackDouble2x32(b1); double d3 = max(b1, b1); uint64_t e4 = doubleBitsToUint64(d3); double g5; double j6 = modf(d3, g5); int64_t k7 = doubleBitsToInt64(g5); ivec2 a8 = bitCount(c2); uint64_t b9 = packUint2x32(c2);
+gc1_198	float qf1	f16vec2 r; { uint d3 = floatBitsToUint(qf1); uint j6 = (d3 >> 5); f16vec2 k7 = unpackFloat2x16(j6); r = k7; }
+gc1_199	uint pu1	float r; { uint j6, k7; umulExtended(pu1, pu1, j6, k7); float a8 = uintBitsToFloat(k7); r = a8; }
+gc1_200	uint64_t pm1	uint64_t r; { uvec2 b1 = unpackUint2x32(pm1); uvec2 e4 = b1 ^ b1; uint64_t g5 = packUint2x32(e4); r = g5; }
+gc1_201	dvec2 pd2	uint r; { i64vec2 b1 = doubleBitsToInt64(pd2); i64vec4 c2 = i64vec4(b1, b1); ivec2 d3 = unpackInt2x32(c2.w); i16vec2 e4 = unpackInt2x16(d3.x); int g5 = packInt2x16(e4); uint k7 = uint(g5); r = k7; }
+gc1_202	uvec2 qu2	uint r; { double b1 = packDouble2x32(qu2); uvec2 d3 = unpackDouble2x32(b1); int j6 = int(d3.y); uint a8 = uint(j6); r = a8; }
+gc1_203	uint64_t pm1, float pf1	uvec2 b1 = unpackUint2x32(pm1); float c2; float d3 = modf(pf1, c2); uint e4 = floatBitsToUint(c2); u16vec2 g5 = unpackUint2x16(b1.y); uint j6 = e4 - e4; double k7 = packDouble2x32(b1); double a8 = abs(k7); int64_t b9 = doubleBitsToInt64(k7);
+gc1_204	u64vec3 qm3	f16vec2 r; { dvec3 b1 = uint64BitsToDouble(qm3); dvec3 d3 = min(b1, b1); uvec2 e4 = unpackDouble2x32(d3.y); f16vec2 a8 = unpackFloat2x16(e4.y); r = a8; }
+gc1_205	f16vec4 qh4	uint r; { i16vec4 b1 = float16BitsToInt16(qh4); u16vec2 c2 = u16vec2(b1.yx); uint a8 = packUint2x16(c2); r = a8; }
+gc1_206	i64vec3 pl3, i64vec3 ql3, int pi1	i16vec2 r; { i64vec3 c2 = pl3 | ql3; ivec2 d3 = unpackInt2x32(c2.x); int e4 = (d3.y < pi1) ? d3.y : pi1; i16vec2 k7 = unpackInt2x16(e4); r = k7; }
+gc1_207	uvec2 pu2, uvec3 pu3, int64_t ql1, int pi1	double b1 = packDouble2x32(pu2.xx); ivec3 c2 = findLSB(pu3); ivec2 d3 = unpackInt2x32(ql1); ivec4 e4 = ivec4(c2, pi1); i16vec2 g5 = unpackInt2x16(e4.z);
+gc1_208	uvec2 qu2, dvec2 pd2, double pd1	double b1 = packDouble2x32(qu2.yx); dvec3 c2 = dvec3(b1, pd2); uvec2 d3 = unpackDouble2x32(c2.x); double e4; double g5 = modf(b1, e4); uvec2 j6 = unpackDouble2x32(pd1);
+gc1_209	uvec2 qu2, int64_t pl1, ivec2 pi2, uint pu1	uint64_t b1 = packUint2x32(qu2.xy); uint64_t c2 = b1 & b1; ivec2 d3 = unpackInt2x32(pl1); uint64_t e4 = (b1 << 4); uvec2 g5 = unpackUint2x32(b1); ivec2 j6 = pi2 ^ d3; u16vec2 k7 = unpackUint2x16(pu1);
+gc1_210	dvec3 qd3	uvec2 r; { dvec3 j6; dvec3 k7 = modf(qd3, j6); uvec2 a8 = unpackDouble2x32(k7.z); r = a8; }
+gc1_211	i16vec2 ps2, ivec2 qi2	int b1 = packInt2x16(ps2); int c2 = b1 | b1; int64_t d3 = packInt2x32(qi2); ivec2 e4 = unpackInt2x32(d3);
+gc1_212	uint64_t pm1, uint qu1, int qi1, float pf1, float qf1, f16vec2 ph2	uvec2 b1 = unpackUint2x32(pm1); uvec2 c2 = (b1.y < qu1) ? b1 : b1; i16vec2 d3 = unpackInt2x16(qi1); f16vec2 e4 = int16BitsToFloat16(d3); f16vec2 g5 = (pf1 >= qf1) ? e4 : ph2; int j6 = packInt2x16(d3);
+gc1_213	f16vec3 qh3, u16vec2 pt2, uvec2 qu2	int16_t b1 = float16BitsToInt16(qh3.z); int16_t c2 = b1 * b1; uint16_t d3 = uint16_t(b1); uint e4 = packUint2x16(pt2); uint g5 = max(e4, e4); double j6 = packDouble2x32(qu2);
+gc1_214	uvec2 qu2	i64vec2 r; { uint64_t b1 = packUint2x32(qu2.yy); u64vec2 c2 = u64vec2(b1, b1); i64vec2 g5 = i64vec2(c2); r = g5; }
+gc1_215	uvec2 pu2	double b1 = packDouble2x32(pu2); double c2; double d3 = modf(b1, c2); uint64_t e4 = doubleBitsToUint64(c2); double g5; double j6 = modf(c2, g5); uvec2 k7 = unpackDouble2x32(j6);
+gc1_216	uvec2 qu2	uint64_t r; { uint64_t g5 = packUint2x32(qu2); r = g5; }
+gc1_217	uvec2 pu2, uint qu1, ivec3 pi3	double b1 = packDouble2x32(pu2); uvec2 c2 = unpackDouble2x32(b1); double d3; double e4 = modf(b1, d3); uvec2 g5 = unpackDouble2x32(e4); double j6 = (g5.y < qu1) ? e4 : d3; uvec3 k7 = uvec3(pi3); double a8 = (k7.x >= qu1) ? j6 : e4; uvec2 b9 = unpackDouble2x32(a8);
+gc1_218	uint pu1, uvec2 qu2	u16vec2 b1 = unpackUint2x16(pu1); f16vec2 c2 = uint16BitsToFloat16(b1); f16vec2 d3 = -c2; uint e4 = packFloat2x16(d3); f16vec2 g5 = (e4 < e4) ? d3 : d3; u16vec2 j6 = float16BitsToUint16(g5.xy); uint k7; uint a8 = uaddCarry(e4, e4, k7); uint64_t b9 = packUint2x32(qu2);
+gc1_219	uvec2 qu2, float qf1	ivec2 b1 = ivec2(qu2); int64_t c2 = packInt2x32(b1.xy); ivec2 d3 = unpackInt2x32(c2); i16vec2 e4 = unpackInt2x16(b1.x); float g5 = abs(qf1); vec2 j6 = intBitsToFloat(d3);
+gc1_220	f16vec2 ph2, ivec3 qi3	uint b1 = packFloat2x16(ph2); vec3 c2 = intBitsToFloat(qi3); uvec3 d3 = floatBitsToUint(c2); double e4 = packDouble2x32(d3.yz);
+gc1_221	ivec2 pi2, double qd1	int64_t b1 = packInt2x32(pi2.xy); ivec2 c2 = unpackInt2x32(b1); vec2 d3 = intBitsToFloat(c2); double e4; double g5 = modf(qd1, e4); int64_t j6 = doubleBitsToInt64(g5);
+gc1_222	uint qu1	uint r; { f16vec2 b1 = unpackFloat2x16(qu1); uint c2 = packFloat2x16(b1); int d3 = bitCount(c2); uint e4 = uint(d3); r = e4; }
+gc1_223	uvec2 qu2, int64_t ql1, int64_t pl1, uvec2 pu2	uint64_t r; { uint64_t b1 = packUint2x32(qu2); uvec2 c2 = unpackUint2x32(b1); uvec2 j6; uvec2 k7 = uaddCarry(c2.xy, qu2, j6); uvec2 b9 = (ql1 < pl1) ? j6 : pu2; uint64_t c10 = packUint2x32(b9); r = c10; }
+gc1_224	uvec2 pu2, float qf1, i64vec2 ql2, uint64_t qm1	uint64_t b1 = packUint2x32(pu2); float c2 = floor(qf1); u64vec2 d3 = u64vec2(ql2); uint64_t e4 = d3.y ^ qm1; dvec2 g5 = int64BitsToDouble(ql2);
+gc1_225	ivec2 qi2, i64vec2 pl2	dvec3 r; { int64_t b1 = packInt2x32(qi2); i64vec3 c2 = i64vec3(pl2, b1); u64vec3 d3 = u64vec3(c2); u64vec3 g5 = d3 + d3; dvec3 j6 = uint64BitsToDouble(g5); r = j6; }
+gc1_226	u16vec2 qt2	uint r; { uint k7 = packUint2x16(qt2.yx); r = k7; }
+gc1_227	double pd1, uvec2 pu2	uvec2 b1 = unpackDouble2x32(pd1); uvec4 c2 = uvec4(b1.xx, pu2); double d3 = packDouble2x32(c2.yw); uvec2 e4 = unpackDouble2x32(d3);
+gc1_228	f16vec2 ph2, int64_t ql1	uint b1 = packFloat2x16(ph2); uint c2; uint d3 = usubBorrow(b1, b1, c2); ivec2 e4 = unpackInt2x32(ql1); uint g5, j6; umulExtended(c2, c2, g5, j6); f16vec2 k7 = unpackFloat2x16(j6);
+gc1_229	dvec3 pd3, uvec2 qu2, i16vec2 qs2	i64vec3 b1 = doubleBitsToInt64(pd3); double c2 = packDouble2x32(qu2); double d3 = abs(c2); int e4 = packInt2x16(qs2);
+gc1_230	ivec2 qi2, ivec2 pi2	int64_t b1 = packInt2x32(qi2); int64_t c2 = (b1 << 11); ivec2 d3 = unpackInt2x32(b1); ivec2 e4 = max(d3, pi2); vec2 g5 = intBitsToFloat(e4); uvec2 j6 = floatBitsToUint(g5); vec2 k7 = min(g5.yy, g5); ivec2 a8 = floatBitsToInt(k7);
+gc1_231	int qi1, int16_t qs1, uint16_t pt1, float16_t qh1	i16vec2 b1 = unpackInt2x16(qi1); i16vec2 c2 = (b1.x >= qs1) ? b1 : b1; u16vec2 d3 = u16vec2(c2); u16vec3 e4 = u16vec3(pt1, d3); uint g5 = packUint2x16(e4.xx); float16_t j6 = -qh1; i16vec3 k7 = i16vec3(e4); float16_t a8 = -j6; int b9 = packInt2x16(k7.yz);
+gc1_232	int64_t ql1, ivec2 pi2, float16_t ph1, f16vec3 qh3, uint pu1	ivec2 b1 = unpackInt2x32(ql1); ivec2 c2 = b1.yy & pi2; i16vec2 d3 = unpackInt2x16(b1.y); i16vec2 e4 = (d3 >> 15); u16vec2 g5 = u16vec2(e4); f16vec4 j6 = f16vec4(ph1, qh3); uint k7 = packFloat2x16(j6.zy); uvec2 a8 = uvec2(k7, pu1); uint64_t b9 = packUint2x32(a8);
+gc1_233	uvec2 pu2	ivec2 b1 = ivec2(pu2); int64_t c2 = packInt2x32(b1); uvec2 d3; uvec2 e4 = usubBorrow(pu2, pu2, d3); int g5 = int(d3.x); int j6 = (g5 >> 11); int64_t k7 = packInt2x32(b1); double a8 = int64BitsToDouble(k7);
+gc1_235	dvec2 qd2, vec3 qf3, uvec3 pu3	u64vec2 b1 = doubleBitsToUint64(qd2); vec3 c2 = min(qf3, qf3); uvec3 d3 = floatBitsToUint(c2); uvec3 e4; uvec3 g5 = uaddCarry(d3, pu3, e4); vec3 j6 = uintBitsToFloat(g5.yyx); vec3 k7 = -j6.zzz; ivec3 a8 = floatBitsToInt(j6);
+gc1_236	int64_t pl1	uvec2 r; { ivec2 b1 = unpackInt2x32(pl1); uvec2 e4 = uvec2(b1); r = e4; }
+gc1_237	uint64_t pm1, float pf1	uvec2 b1 = unpackUint2x32(pm1); vec2 c2 = uintBitsToFloat(b1); vec3 d3 = vec3(pf1, c2.yy); ivec3 e4 = floatBitsToInt(d3);
+gc1_238	u64vec4 qm4	vec2 r; { dvec4 b1 = uint64BitsToDouble(qm4); uvec2 d3 = unpackDouble2x32(b1.x); vec2 j6 = uintBitsToFloat(d3); r = j6; }
+gc1_239	uvec2 pu2	uint64_t b1 = packUint2x32(pu2); uint64_t c2 = (b1 << 15); uvec2 d3 = unpackUint2x32(c2); uvec2 e4 = (b1 >= c2) ? d3 : pu2; double g5 = packDouble2x32(e4); double j6; double k7 = modf(g5, j6); int64_t a8 = doubleBitsToInt64(j6);
+gc1_240	uvec2 qu2, uvec2 pu2	u16vec2 r; { uvec2 d3, e4; umulExtended(qu2, pu2, d3, e4); u16vec2 k7 = unpackUint2x16(e4.y); r = k7; }
+gc1_241	double pd1, vec3 qf3	uvec2 b1 = unpackDouble2x32(pd1); uvec2 c2; uvec2 d3 = uaddCarry(b1, b1, c2); uint64_t e4 = packUint2x32(d3); uvec2 g5; uvec2 j6 = uaddCarry(d3, c2, g5); ivec2 k7 = ivec2(g5); float a8; float b9 = modf(qf3.z, a8); uint c10 = floatBitsToUint(b9);
+gc1_242	uvec2 pu2	uvec2 r; { double b1 = packDouble2x32(pu2.xy); double c2 = abs(b1); uvec2 j6 = unpackDouble2x32(c2); r = j6; }
+gc1_243	i16vec2 qs2, uvec3 qu3, uint pu1, ivec2 pi2, ivec2 qi2	int b1 = packInt2x16(qs2); uint c2; uint d3 = uaddCarry(qu3.z, pu1, c2); int64_t e4 = packInt2x32(pi2.yy); uint g5 = (c2 >> 9); int64_t j6 = packInt2x32(qi2);
+gc1_244	int qi1, ivec4 pi4, uint pu1	i16vec2 b1 = unpackInt2x16(qi1); ivec4 c2 = bitCount(pi4); uvec2 d3 = uvec2(c2.xz); uint e4, g5; umulExtended(d3.y, pu1, e4, g5); u16vec2 j6 = u16vec2(b1); uvec2 k7; uvec2 a8 = usubBorrow(d3.xx, d3, k7); double b9 = packDouble2x32(d3);
+gc1_245	uvec2 pu2, uint64_t pm1, f16vec4 qh4, ivec2 qi2	uint64_t b1 = packUint2x32(pu2); uint64_t c2 = b1 & b1; double d3 = uint64BitsToDouble(b1); uint64_t e4 = (d3 >= d3) ? c2 : pm1; i16vec4 g5 = float16BitsToInt16(qh4); uint64_t j6 = e4 * c2; int64_t k7 = packInt2x32(qi2);
+gc1_246	i16vec2 qs2	int b1 = packInt2x16(qs2); i16vec2 c2 = unpackInt2x16(b1); u16vec2 d3 = u16vec2(c2);
+gc1_247	int64_t ql1, int qi1	int r; { ivec2 d3 = unpackInt2x32(ql1); ivec2 e4 = (d3.y < qi1) ? d3 : d3; i16vec2 g5 = unpackInt2x16(e4.y); int a8 = packInt2x16(g5); r = a8; }
+gc1_248	f16vec2 qh2, f16vec2 ph2	uint b1 = packFloat2x16(qh2); f16vec2 c2; f16vec2 d3 = modf(ph2, c2); int16_t e4 = float16BitsToInt16(c2.x); f16vec2 g5 = abs(c2); u16vec2 j6 = float16BitsToUint16(g5.yx);
+gc1_249	int64_t ql1, u64vec2 pm2, u64vec2 qm2, f16vec4 ph4	ivec2 b1 = unpackInt2x32(ql1); ivec2 c2 = b1 | b1; int64_t d3 = packInt2x32(b1); u64vec2 e4 = min(pm2, qm2); i64vec2 g5 = i64vec2(e4); f16vec4 j6 = abs(ph4); i16vec4 k7 = float16BitsToInt16(j6); int a8 = packInt2x16(k7.xw);
+gc1_250	u16vec2 qt2	uint r; { uint k7 = packUint2x16(qt2); r = k7; }
+gc1_251	uvec2 qu2	uint64_t r; { uint64_t a8 = packUint2x32(qu2); r = a8; }
+gc1_252	u64vec3 qm3, u64vec3 pm3	i64vec3 r; { u64vec3 c2 = qm3 * pm3; i64vec3 j6 = i64vec3(c2); r = j6; }
+gc1_253	int pi1	int r; { int c2 = bitCount(pi1); float d3 = intBitsToFloat(c2); int e4 = floatBitsToInt(d3); r = e4; }
+gc1_254	uvec3 pu3, uvec3 qu3	ivec3 r; { uvec3 e4; uvec3 g5 = usubBorrow(pu3, qu3, e4); ivec3 j6 = ivec3(g5); r = j6; }
+gc1_255	double pd1, double qd1	uvec2 b1 = unpackDouble2x32(pd1); uvec2 c2 = unpackDouble2x32(qd1); double d3 = packDouble2x32(c2); uvec2 e4 = unpackDouble2x32(d3); double g5; double j6 = modf(d3, g5); uvec2 k7 = unpackDouble2x32(g5);
+gc1_256	uvec2 qu2, uint qu1	uint64_t b1 = packUint2x32(qu2); uint64_t c2 = (b1 >= b1) ? b1 : b1; uvec2 d3 = unpackUint2x32(c2); uint64_t e4 = (d3.x < qu1) ? b1 : b1; ivec2 g5 = ivec2(d3); uvec2 j6 = d3 + d3; double k7 = packDouble2x32(j6); uvec2 a8 = unpackDouble2x32(k7);
+gc1_257	uint64_t pm1	uvec2 b1 = unpackUint2x32(pm1); double c2 = packDouble2x32(b1); ivec2 d3 = ivec2(b1);
+gc1_258	int64_t ql1, i64vec3 pl3	ivec2 b1 = unpackInt2x32(ql1); vec2 c2 = intBitsToFloat(b1); dvec3 d3 = int64BitsToDouble(pl3);
+gc1_259	dvec3 pd3, uint64_t pm1, u16vec2 pt2	u64vec3 b1 = doubleBitsToUint64(pd3); u64vec4 c2 = u64vec4(pm1, b1); uint d3 = packUint2x16(pt2); u64vec3 e4 = b1 * b1; dvec4 g5 = uint64BitsToDouble(c2); dvec4 j6 = min(g5, g5); uvec2 k7 = unpackDouble2x32(j6.w); f16vec2 a8 = unpackFloat2x16(k7.x);
+gc1_260	uvec2 pu2, u16vec4 pt4, u16vec4 qt4, int16_t ps1, vec2 qf2, uvec2 qu2	double b1 = packDouble2x32(pu2); u16vec4 c2 = max(pt4, qt4); i16vec4 d3 = i16vec4(c2); i16vec4 e4 = i16vec4(ps1, d3.wzz); int g5 = packInt2x16(e4.zw); ivec2 j6 = floatBitsToInt(qf2); uvec2 k7, a8; umulExtended(pu2, qu2, k7, a8); uint64_t b9 = packUint2x32(a8);
+gc1_261	uint64_t qm1	double r; { uvec2 b1 = unpackUint2x32(qm1); uint64_t c2 = packUint2x32(b1.yx); uint64_t d3 = min(c2, c2); double e4 = uint64BitsToDouble(d3); r = e4; }
+gc1_262	f16vec2 qh2, i64vec3 ql3, uvec2 qu2	uint b1 = packFloat2x16(qh2); uint c2 = (b1 << 8); dvec3 d3 = int64BitsToDouble(ql3); dvec3 e4 = abs(d3); u64vec3 g5 = doubleBitsToUint64(e4); double j6 = -e4.y; uint64_t k7 = packUint2x32(qu2);
+gc1_263	uvec2 pu2, uvec2 qu2	uvec2 r; { uvec2 e4; uvec2 g5 = uaddCarry(qu2, pu2, e4); double j6 = packDouble2x32(g5); double k7 = min(j6, j6); uvec2 d11 = unpackDouble2x32(k7); r = d11; }
+gc1_264	int64_t pl1	uvec2 r; { ivec2 e4 = unpackInt2x32(pl1); vec2 j6 = intBitsToFloat(e4); uvec2 a8 = floatBitsToUint(j6); r = a8; }
+gc1_265	u64vec2 pm2	ivec2 r; { i64vec2 b1 = i64vec2(pm2); ivec2 g5 = unpackInt2x32(b1.x); r = g5; }
+gc1_266	uvec4 pu4, float16_t ph1, uint64_t qm1	ivec4 b1 = ivec4(pu4); float16_t c2 = trunc(ph1); uvec2 d3 = unpackUint2x32(qm1); uint16_t e4 = float16BitsToUint16(c2);
+gc1_267	uint pu1, uvec2 qu2	f16vec2 b1 = unpackFloat2x16(pu1); uint c2 = packFloat2x16(b1); uint64_t d3 = packUint2x32(qu2); float e4 = uintBitsToFloat(c2); uint64_t g5 = d3 | d3; uvec2 j6 = unpackUint2x32(g5);
+gc1_268	double qd1, f16vec4 qh4, float16_t ph1	uvec2 b1 = unpackDouble2x32(qd1); f16vec4 c2; f16vec4 d3 = modf(qh4, c2); uint e4 = packFloat2x16(c2.yx); f16vec4 g5 = f16vec4(ph1, c2.zxx); uint j6 = packFloat2x16(c2.zx); double k7 = packDouble2x32(b1); uint a8 = packFloat2x16(g5.yz);
+gc1_269	float16_t ph1	int16_t r; { float16_t g5; float16_t j6 = modf(ph1, g5); int16_t k7 = float16BitsToInt16(g5); r = k7; }
+gc1_270	dvec2 qd2	u64vec2 r; { u64vec2 a8 = doubleBitsToUint64(qd2); r = a8; }
+gc1_271	f16vec3 qh3	u16vec3 r; { u16vec3 e4 = float16BitsToUint16(qh3); r = e4; }
+gc1_272	float qf1	int r; { float c2 = abs(qf1); float e4 = floor(c2); int g5 = floatBitsToInt(e4); r = g5; }
+gc1_273	uvec2 pu2, dvec4 qd4	uint64_t b1 = packUint2x32(pu2); dvec4 c2; dvec4 d3 = modf(qd4, c2); uvec2 e4 = unpackDouble2x32(d3.x); uvec2 g5 = e4 * e4; double j6 = packDouble2x32(g5);
+gc1_274	uint qu1	f16vec2 b1 = unpackFloat2x16(qu1); uint16_t c2 = float16BitsToUint16(b1.y); uint16_t d3 = c2 & c2; uint e4 = packFloat2x16(b1); uint16_t g5 = d3 | c2; int16_t j6 = int16_t(d3); f16vec2 k7 = -b1; u16vec2 a8 = float16BitsToUint16(k7);
+gc1_275	uvec2 qu2, uvec3 qu3, uint qu1	double b1 = packDouble2x32(qu2); ivec3 c2 = findLSB(qu3); uvec2 d3 = unpackDouble2x32(b1); uvec2 e4 = (d3.x < qu1) ? d3 : d3; uint64_t g5 = packUint2x32(d3); uint64_t j6 = g5 + g5; int64_t k7 = int64_t(g5); uvec2 a8; uvec2 b9 = uaddCarry(e4, d3, a8); double c10 = packDouble2x32(b9);
+gc1_276	uvec2 pu2, double qd1, double pd1	double b1 = packDouble2x32(pu2.yx); double c2; double d3 = modf(b1, c2); uvec2 e4 = unpackDouble2x32(c2); double g5 = (c2 >= b1) ? c2 : qd1; uvec2 j6 = unpackDouble2x32(pd1); uvec3 k7 = uvec3(j6.x, j6); uint64_t a8 = packUint2x32(j6);
+gc1_277	f16vec2 qh2	uint r; { uint b9 = packFloat2x16(qh2); r = b9; }
+gc1_278	double pd1, uvec2 pu2	u16vec2 r; { uvec2 b1 = unpackDouble2x32(pd1); uvec2 c2 = b1 + pu2; uvec2 e4 = bitfieldReverse(b1.xx); uvec4 j6 = uvec4(e4, c2); u16vec2 k7 = unpackUint2x16(j6.z); r = k7; }
+gc1_279	f16vec3 qh3, float qf1	i16vec3 b1 = float16BitsToInt16(qh3); float c2 = trunc(qf1); int d3 = floatBitsToInt(c2); float e4; float g5 = modf(c2, e4); uint j6 = uint(d3);
+gc1_280	int pi1, int16_t ps1, dvec4 pd4	i16vec2 b1 = unpackInt2x16(pi1); i16vec2 c2 = (ps1 >= ps1) ? b1 : b1; int d3 = packInt2x16(c2); dvec4 e4 = -pd4; i64vec3 g5 = doubleBitsToInt64(e4.yzw); dvec4 j6 = min(e4, e4); u64vec3 k7 = doubleBitsToUint64(j6.zxz);
+gc1_281	int64_t pl1, int16_t qs1, i16vec2 qs2	ivec2 b1 = unpackInt2x32(pl1); ivec2 c2 = b1 | b1; int64_t d3 = packInt2x32(b1); ivec2 e4 = unpackInt2x32(d3); i16vec2 g5 = unpackInt2x16(e4.x); int16_t j6 = (g5.y < qs1) ? g5.y : qs1; u16vec2 k7 = u16vec2(qs2);
+gc1_282	float qf1	uint r; { float e4 = abs(qf1); uint g5 = floatBitsToUint(e4); r = g5; }
+gc1_283	int qi1	i16vec2 b1 = unpackInt2x16(qi1); int c2 = packInt2x16(b1); int d3 = c2 & c2; i16vec2 e4 = unpackInt2x16(c2);
+gc1_284	double qd1	ivec2 r; { uvec2 c2 = unpackDouble2x32(qd1); ivec2 d3 = findLSB(c2); uvec2 e4 = uvec2(d3); ivec2 j6 = ivec2(e4); r = j6; }
+gc1_285	double pd1, double qd1	ivec2 r; { uvec2 b1 = unpackDouble2x32(pd1); double c2 = max(qd1, pd1); uint64_t d3 = doubleBitsToUint64(c2); uvec2 e4 = unpackUint2x32(d3); uvec2 g5 = e4 ^ e4; uvec2 k7; uvec2 a8 = uaddCarry(g5, b1, k7); ivec2 b9 = ivec2(k7); r = b9; }
+gc1_286	uvec2 qu2, vec4 pf4	uint64_t b1 = packUint2x32(qu2.xy); int64_t c2 = int64_t(b1); vec4 d3 = max(pf4, pf4); double e4 = packDouble2x32(qu2.xy);
+gc1_287	uvec2 qu2	uint64_t r; { double g5 = packDouble2x32(qu2); uvec2 j6 = unpackDouble2x32(g5); uint64_t a8 = packUint2x32(j6); r = a8; }
+gc1_288	u16vec2 qt2, float qf1, vec2 pf2	uint b1 = packUint2x16(qt2); int c2 = findLSB(b1); i16vec2 d3 = unpackInt2x16(c2); float e4; float g5 = modf(qf1, e4); uvec2 j6 = floatBitsToUint(pf2.yx); ivec2 k7 = ivec2(j6);
+gc1_289	uint pu1	uint r; { uint c2 = min(pu1, pu1); float d3 = uintBitsToFloat(c2); float e4; float g5 = modf(d3, e4); uint j6 = floatBitsToUint(e4); r = j6; }
+gc1_290	uint64_t pm1	ivec2 r; { uvec2 b1 = unpackUint2x32(pm1); uvec2 d3 = bitfieldReverse(b1); ivec2 e4 = ivec2(d3); r = e4; }
+gc1_291	double pd1, int qi1	uvec2 b1 = unpackDouble2x32(pd1); uint c2 = uint(qi1); uint d3; uint e4 = uaddCarry(c2, c2, d3); double g5 = packDouble2x32(b1);
+gc1_292	u16vec2 pt2, ivec2 qi2, double pd1, uint qu1	i16vec2 b1 = i16vec2(pt2); ivec2 c2 = bitCount(qi2); vec2 d3 = intBitsToFloat(c2.xy); vec2 e4 = -d3; uvec2 g5 = unpackDouble2x32(pd1); uint j6; uint k7 = uaddCarry(g5.x, qu1, j6); double a8 = packDouble2x32(g5); vec2 b9 = floor(e4); uint64_t c10 = doubleBitsToUint64(a8);
+gc1_293	int64_t ql1, int pi1	ivec2 b1 = unpackInt2x32(ql1); uvec2 c2 = uvec2(b1); int64_t d3 = packInt2x32(b1); ivec2 e4 = findLSB(c2); vec2 g5 = intBitsToFloat(e4); vec2 j6 = (e4.y >= pi1) ? g5 : g5; ivec2 k7 = floatBitsToInt(j6.xy);
+gc1_294	uint64_t qm1	vec2 r; { uvec2 k7 = unpackUint2x32(qm1); uvec2 a8 = (k7 << 13); vec2 b9 = uintBitsToFloat(a8); r = b9; }
+gc1_295	int64_t pl1, uint qu1, vec2 qf2	double b1 = int64BitsToDouble(pl1); uint64_t c2 = doubleBitsToUint64(b1); dvec2 d3 = dvec2(b1, b1); uvec2 e4 = unpackDouble2x32(b1); uvec2 g5 = (e4.x < qu1) ? e4 : e4; double j6 = packDouble2x32(g5); vec2 k7; vec2 a8 = modf(qf2, k7); f16vec2 b9 = unpackFloat2x16(g5.x);
+gc1_296	u16vec2 qt2, double qd1, i16vec2 ps2, double pd1	i16vec2 b1 = i16vec2(qt2); i16vec2 c2 = (b1 << 11); uvec2 d3 = unpackDouble2x32(qd1); i16vec4 e4 = i16vec4(ps2, c2); u16vec2 g5 = u16vec2(b1); double j6; double k7 = modf(pd1, j6); ivec2 a8 = ivec2(d3);
+gc1_297	uvec2 pu2, u16vec4 pt4, uvec2 qu2	double b1 = packDouble2x32(pu2); u16vec4 c2 = (pt4 >> 1); uint d3 = packUint2x16(c2.zy); uint e4 = (d3 >> 2); double g5 = packDouble2x32(qu2);
+gc1_298	float qf1	uint r; { float d3 = -qf1; uint e4 = floatBitsToUint(d3); r = e4; }
+gc1_299	dvec4 qd4	u64vec4 r; { dvec4 j6 = abs(qd4); u64vec4 k7 = doubleBitsToUint64(j6); r = k7; }
+gc1_300	float qf1, dvec4 pd4	uint b1 = floatBitsToUint(qf1); float c2 = uintBitsToFloat(b1); float d3 = abs(c2); i64vec4 e4 = doubleBitsToInt64(pd4);
+gc1_301	double pd1	uvec2 b1 = unpackDouble2x32(pd1); ivec2 c2 = findMSB(b1); uint64_t d3 = packUint2x32(b1); int64_t e4 = int64_t(d3);
+gc1_302	uint64_t qm1, uvec2 qu2	u16vec2 r; { uvec2 b1 = unpackUint2x32(qm1); uvec2 c2 = (b1 >> 13); uvec2 e4 = min(c2, qu2); ivec2 g5 = ivec2(e4); ivec2 j6 = bitfieldReverse(g5); i16vec2 k7 = unpackInt2x16(j6.x); u16vec2 a8 = u16vec2(k7); r = a8; }
+gc1_303	ivec2 pi2	int64_t b1 = packInt2x32(pi2); ivec2 c2 = unpackInt2x32(b1); i16vec2 d3 = unpackInt2x16(c2.y); f16vec2 e4 = int16BitsToFloat16(d3);
+gc1_304	uvec2 qu2, vec2 qf2, u64vec4 pm4, dvec3 qd3, dvec3 pd3	uint64_t b1 = packUint2x32(qu2); vec2 c2 = abs(qf2); i64vec3 d3 = i64vec3(pm4.zxx); vec3 e4 = vec3(c2, c2.y); uvec3 g5 = floatBitsToUint(e4); dvec3 j6 = max(qd3, pd3); u16vec2 k7 = unpackUint2x16(g5.x);
+gc1_305	uint pu1, u64vec4 pm4, uint64_t pm1, int64_t pl1	f16vec2 b1 = unpackFloat2x16(pu1); uint64_t c2 = min(pm4.w, pm1); ivec2 d3 = unpackInt2x32(pl1); ivec2 e4 = bitCount(d3.xy); int64_t g5 = packInt2x32(e4); ivec2 j6 = d3 ^ d3; uvec2 k7 = uvec2(j6); int64_t a8 = g5 ^ pl1; double b9 = int64BitsToDouble(a8);
+gc1_306	uvec2 qu2, vec2 qf2, uvec2 pu2	uint64_t b1 = packUint2x32(qu2); uvec2 c2 = unpackUint2x32(b1); u16vec2 d3 = unpackUint2x16(c2.y); float e4 = floor(qf2.y); vec2 g5 = uintBitsToFloat(c2); ivec2 j6 = findLSB(c2); uint64_t k7 = packUint2x32(pu2.yx);
+gc1_307	float pf1	i16vec2 r; { float c2 = -pf1; int d3 = floatBitsToInt(c2); i16vec2 e4 = unpackInt2x16(d3); r = e4; }
+gc1_308	ivec2 pi2	int64_t r; { int64_t g5 = packInt2x32(pi2); r = g5; }
+gc1_309	uvec2 qu2	double b1 = packDouble2x32(qu2.xx); double c2 = max(b1, b1); int64_t d3 = doubleBitsToInt64(c2); uvec2 e4 = unpackDouble2x32(c2);
+gc1_310	dvec3 pd3	u64vec3 b1 = doubleBitsToUint64(pd3); uvec2 c2 = unpackUint2x32(b1.z); uvec2 d3 = max(c2, c2); vec2 e4 = uintBitsToFloat(c2); uvec2 g5 = min(d3, d3); ivec2 j6 = ivec2(g5);
+gc1_311	uvec2 qu2	double r; { uint64_t d3 = packUint2x32(qu2); double a8 = uint64BitsToDouble(d3); r = a8; }
+gc1_312	double pd1, i16vec2 qs2, dvec4 qd4, f16vec2 qh2	uvec2 b1 = unpackDouble2x32(pd1); uvec2 c2 = (b1 >> 14); int d3 = packInt2x16(qs2); uint64_t e4 = packUint2x32(c2); dvec4 g5 = abs(qd4); uint j6 = packFloat2x16(qh2); double k7 = packDouble2x32(c2.xx);
+gc1_313	int qi1, f16vec4 qh4, uint64_t pm1	i16vec2 b1 = unpackInt2x16(qi1); f16vec4 c2; f16vec4 d3 = modf(qh4, c2); uint e4 = packFloat2x16(c2.xw); uvec2 g5 = unpackUint2x32(pm1);
+gc1_314	u16vec4 qt4, u16vec4 pt4	i16vec4 r; { u16vec4 c2 = qt4 | pt4; i16vec4 j6 = i16vec4(c2); r = j6; }
+gc1_315	uvec2 qu2, u64vec4 pm4, u64vec3 qm3, int64_t pl1, u64vec3 pm3	double b1 = packDouble2x32(qu2); u64vec3 c2 = min(pm4.ywx, qm3); uvec2 d3 = unpackUint2x32(c2.x); u64vec3 e4 = (pl1 < pl1) ? c2 : pm3; dvec3 g5 = uint64BitsToDouble(e4);
+gc1_316	int pi1	i16vec2 r; { i16vec2 d3 = unpackInt2x16(pi1); r = d3; }
+gc1_317	f16vec4 ph4, double qd1	u16vec4 b1 = float16BitsToUint16(ph4); double c2 = min(qd1, qd1); uvec2 d3 = unpackDouble2x32(c2); double e4 = packDouble2x32(d3); uvec2 g5 = d3 ^ d3; f16vec2 j6 = unpackFloat2x16(d3.x);
+gc1_318	int pi1, uvec4 pu4, vec4 qf4	i16vec2 b1 = unpackInt2x16(pi1); ivec4 c2 = findMSB(pu4); vec4 d3 = intBitsToFloat(c2.zwyw); vec4 e4 = -qf4; uvec4 g5 = uvec4(c2); uvec4 j6 = (g5 << 14); double k7 = packDouble2x32(g5.wx);
+gc1_319	uint qu1, uint16_t pt1, float16_t qh1, uvec2 pu2	u16vec2 b1 = unpackUint2x16(qu1); int16_t c2 = int16_t(pt1); float16_t d3 = trunc(qh1); uint e4 = packUint2x16(b1); uint g5 = bitfieldReverse(e4); double j6 = packDouble2x32(pu2.xy);
+gc1_320	uint16_t qt1, u16vec2 pt2	float16_t b1 = uint16BitsToFloat16(qt1); int16_t c2 = float16BitsToInt16(b1); int16_t d3 = c2 + c2; uint16_t e4 = uint16_t(d3); uint g5 = packUint2x16(pt2);
+gc1_321	uvec2 pu2, dvec2 qd2, uvec4 qu4	double b1 = packDouble2x32(pu2); dvec3 c2 = dvec3(qd2, b1); uvec2 d3 = unpackDouble2x32(c2.x); ivec4 e4 = findLSB(qu4); int64_t g5 = packInt2x32(e4.zy); u64vec3 j6 = doubleBitsToUint64(c2.zyx); dvec3 k7; dvec3 a8 = modf(c2, k7); uvec2 b9 = unpackUint2x32(j6.z);
+gc1_322	i16vec2 qs2, uint64_t pm1	int b1 = packInt2x16(qs2); i16vec2 c2 = unpackInt2x16(b1); uvec2 d3 = unpackUint2x32(pm1); int e4 = (b1 << 5); float g5 = intBitsToFloat(e4); float j6 = intBitsToFloat(b1);
+gc1_323	ivec4 qi4	uint64_t r; { uvec4 b1 = uvec4(qi4); uvec4 c2 = (b1 >> 14); double d3 = packDouble2x32(b1.zw); uvec4 e4 = (d3 < d3) ? c2 : c2; uint64_t g5 = packUint2x32(e4.xz); r = g5; }
+gc1_324	uint16_t qt1, uvec2 qu2, uvec2 pu2, u16vec4 qt4, u16vec2 qt2	float16_t b1 = uint16BitsToFloat16(qt1); uvec2 c2 = qu2 | pu2; vec2 d3 = uintBitsToFloat(c2); u16vec2 e4 = qt4.wz | qt2; uint g5 = packUint2x16(e4.yx);
+gc1_325	i16vec2 ps2	int r; { int e4 = packInt2x16(ps2); r = e4; }
+gc1_326	uvec2 qu2, uint qu1	int r; { uint e4; uint g5 = uaddCarry(qu2.y, qu1, e4); int k7 = int(e4); r = k7; }
+gc1_327	ivec2 pi2, u16vec4 pt4, uint pu1, uint qu1, ivec2 qi2, u64vec4 pm4, int16_t qs1	vec2 b1 = intBitsToFloat(pi2); f16vec4 c2 = uint16BitsToFloat16(pt4); uint d3; uint e4 = uaddCarry(pu1, qu1, d3); int64_t g5 = packInt2x32(qi2); vec2 j6 = min(b1, b1); uint k7 = packFloat2x16(c2.yw); uint64_t a8 = (pm4.z >> 15); float16_t b9 = int16BitsToFloat16(qs1);
+gc1_328	uint qu1, uint pu1	float r; { uint e4 = qu1 & pu1; uint j6 = e4 * e4; float a8 = uintBitsToFloat(j6); r = a8; }
+gc1_329	double pd1	vec2 r; { uvec2 b1 = unpackDouble2x32(pd1); uvec2 c2; uvec2 d3 = uaddCarry(b1, b1, c2); uvec2 g5 = d3 ^ b1; vec2 j6 = uintBitsToFloat(g5); r = j6; }
+gc1_330	int64_t ql1	ivec2 b1 = unpackInt2x32(ql1); i16vec2 c2 = unpackInt2x16(b1.x); f16vec2 d3 = int16BitsToFloat16(c2);
+gc1_331	i16vec2 ps2, uvec2 pu2, ivec3 qi3, double pd1	int b1 = packInt2x16(ps2.xx); uint64_t c2 = packUint2x32(pu2); ivec3 d3 = max(qi3, qi3); i16vec2 e4 = unpackInt2x16(d3.x); uint64_t g5 = c2 * c2; uvec2 j6 = unpackDouble2x32(pd1);
+gc1_332	int64_t ql1	ivec2 r; { ivec2 b1 = unpackInt2x32(ql1); vec2 d3 = intBitsToFloat(b1); vec2 e4; vec2 g5 = modf(d3, e4); ivec2 j6 = floatBitsToInt(g5); r = j6; }
+gc1_333	double pd1, vec2 pf2, vec2 qf2, i16vec4 qs4	uvec2 b1 = unpackDouble2x32(pd1); uvec2 c2 = min(b1, b1); u16vec2 d3 = unpackUint2x16(c2.x); uint e4 = packUint2x16(d3); vec2 g5 = max(pf2, qf2); uvec2 j6 = floatBitsToUint(g5.yy); i16vec4 k7 = (qs4 >> 8); uvec2 a8 = unpackDouble2x32(pd1);
+gc1_334	double pd1	uvec2 b1 = unpackDouble2x32(pd1); vec2 c2 = uintBitsToFloat(b1); uvec2 d3 = floatBitsToUint(c2);
+gc1_335	i16vec4 qs4	f16vec4 b1 = int16BitsToFloat16(qs4); i16vec4 c2 = float16BitsToInt16(b1); f16vec4 d3 = int16BitsToFloat16(c2);
+gc1_336	double qd1	uint64_t r; { uvec2 b1 = unpackDouble2x32(qd1); uvec2 e4 = (b1 << 10); uint64_t g5 = packUint2x32(e4); r = g5; }
+gc1_337	int64_t ql1	int r; { ivec2 b1 = unpackInt2x32(ql1); ivec2 c2 = bitCount(b1); ivec2 e4 = min(c2, c2); vec2 g5 = intBitsToFloat(e4); vec2 j6 = -g5; int k7 = floatBitsToInt(j6.y); r = k7; }
+gc1_338	f16vec4 qh4	uint r; { i16vec4 b1 = float16BitsToInt16(qh4); i16vec4 c2 = b1 | b1; f16vec4 d3 = int16BitsToFloat16(c2); f16vec3 e4 = floor(d3.wyx); uint g5 = packFloat2x16(e4.yy); r = g5; }
+gc1_339	int pi1	int r; { i16vec2 b1 = unpackInt2x16(pi1); int k7 = packInt2x16(b1); r = k7; }

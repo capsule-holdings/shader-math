@@ -474,7 +474,14 @@ inline constexpr bool any_foreign_elem = (foreign_elem<T, As>() || ...);
 template <class T, class A>
 SHADER_MATH_INLINE void put_components(T* out, int& k, int n, const A& a) {
     if constexpr (vec_size_v<A> >= 2) {
+#if defined(SHADER_MATH_ISA_NEON) && defined(_MSC_VER) && !defined(__clang__)
+        // A 16-bit integer converted lane by lane: with /GL, MSVC for ARM64
+        // (seen in 19.52) reads it as 32 bits, so convert the whole register
+        constexpr bool whole = is_int_elem_v<vec_elem_t<A>> && sizeof(vec_elem_t<A>) == 2;
+        const fvec<vec_size_v<A>, std::conditional_t<whole, T, vec_elem_t<A>>, vec_lang_t<A>> v(to_vec(a));
+#else
         const auto v = to_vec(a);
+#endif
         for (int i = 0; i < vec_size_v<A> && k < n; ++i) out[k++] = elem_cast<T>(v[i]);
     } else if constexpr (bvec_size_v<A> >= 2) {
         const auto v = to_bvec(a);
