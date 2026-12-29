@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798515732453,
+  "lastUpdate": 1798522582346,
   "repoUrl": "https://github.com/capsule-holdings/shader-math",
   "entries": {
     "linux-x64-gcc": [
@@ -17125,6 +17125,220 @@ window.BENCHMARK_DATA = {
           {
             "name": "half4 a * b + c [scalar]",
             "value": 88.658,
+            "unit": "ns/elem"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "1418865+emuesuenu@users.noreply.github.com",
+            "name": "Hidenori Kondo",
+            "username": "emuesuenu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "32a9784b0ed56d284ac6efbd6cee390640c7bcf6",
+          "message": "Compare the stored values with optimized builds, and fix two wrong results (#171)\n\nCompares the stored values with optimized builds (`-O2`, `-O3`, MSVC `/O2`), and fixes the two wrong results this found.\n\n## Fixes\n\n- **`half` on ARM's 16-bit ALU (`-march=armv8.2-a+fp16`), g++ 13 at `-O2` / `-O3`**: converting a `half` matrix built from components, such as `mat2(f16mat2(v, 1.0))`, gave wrong values, in one case all zeros. gcc treats the elements of the register (`__fp16`) and `half_t` (`_Float16`) as not aliasing, so a component written through `h[i]` was not seen by a read of the register. The register type now has `may_alias`.\n- **`asuint(double, lo, hi)`, MSVC for x64 at `/O2`**: one half could come out as the other. This is a fault of the optimizer when a double's bits are split with shifts; it reproduces without shader-math on 19.44 and 19.52. The halves are now read from memory.\n\nBoth have regression tests, and `unpackDouble2x32` has new ones with run-time values.\n\n## Comparison\n\n- `SHADER_MATH_STORED_VALUES_OPT` sets the optimization levels of the stored-value tests, separated by commas (`-O1` by default). A level can carry more flags.\n- CI compares at `/O1` and `/O2` with MSVC for x64 and ARM64, at `/O2` with `/arch:AVX2` (which had no comparison before), and at `-O2` or `-O3` with gcc and clang on Linux. macOS stays at `-O1`.\n- The job for ARM's half arithmetic uses `-ffp-contract=off`. Without it, gcc rounds `a * b + c` once from `-O2` on, which changes the last bits of three `half` cases.\n\n`docs/compat_mapping.md` said that gcc does not contract in ISO mode. It does for C++, so this is corrected.\n\nThe longest CI job takes about 13 minutes instead of 8.",
+          "timestamp": "2026-12-29T14:22:14+09:00",
+          "tree_id": "1f2c2c45cf0480101c914cfb327a82e6cb8caebe",
+          "url": "https://github.com/capsule-holdings/shader-math/commit/32a9784b0ed56d284ac6efbd6cee390640c7bcf6"
+        },
+        "date": 1798522581193,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hlsl mul(float4x4, float4x4) [SSE2]",
+            "value": 2.754,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [SSE2]",
+            "value": 2.761,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [SSE2]",
+            "value": 0.679,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [SSE2]",
+            "value": 1.723,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [SSE2]",
+            "value": 5.525,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [SSE2]",
+            "value": 11.433,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [SSE2]",
+            "value": 0.798,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [SSE2]",
+            "value": 1.472,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [SSE2]",
+            "value": 7.781,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [SSE2]",
+            "value": 2.948,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [SSE2]",
+            "value": 4.187,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [SSE2]",
+            "value": 0.405,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [SSE2]",
+            "value": 7.202,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [SSE2]",
+            "value": 5.573,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [SSE2]",
+            "value": 4.839,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [SSE2]",
+            "value": 15.246,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [SSE2]",
+            "value": 13.48,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [SSE2]",
+            "value": 5.332,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [SSE2]",
+            "value": 10.29,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4x4) [scalar]",
+            "value": 4.734,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [scalar]",
+            "value": 3.859,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [scalar]",
+            "value": 1.002,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [scalar]",
+            "value": 3.33,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [scalar]",
+            "value": 5.081,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [scalar]",
+            "value": 12.056,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [scalar]",
+            "value": 0.802,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [scalar]",
+            "value": 1.143,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [scalar]",
+            "value": 7.501,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [scalar]",
+            "value": 2.771,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [scalar]",
+            "value": 3.941,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [scalar]",
+            "value": 1,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [scalar]",
+            "value": 6.32,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [scalar]",
+            "value": 5.479,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [scalar]",
+            "value": 6.304,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [scalar]",
+            "value": 11.449,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [scalar]",
+            "value": 26.731,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [scalar]",
+            "value": 5.234,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [scalar]",
+            "value": 87.498,
             "unit": "ns/elem"
           }
         ]
