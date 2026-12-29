@@ -39,9 +39,9 @@ SHADER_MATH_INLINE fvec<N, T, Lg> map_lanes2(const fvec<N, T, Lg>& a, const fvec
 SHADER_MATH_INLINE mreg lanes_between(freg lo, freg r, freg hi) {
     return ops::m_and(ops::cmp_lt(lo, r), ops::cmp_lt(r, hi));
 }
-// positive and finite; finite; |r| < limit
+// positive and finite; |r| < limit
 SHADER_MATH_INLINE mreg lanes_positive(freg r) {
-    return lanes_between(ops::zero(), r, ops::splat(std::numeric_limits<float>::infinity()));
+    return ops::m_and(ops::cmp_lt(ops::zero(), r), ops::cmp_le(r, ops::splat(std::numeric_limits<float>::max())));
 }
 SHADER_MATH_INLINE mreg lanes_below(freg r, float limit) { return ops::cmp_lt(ops::abs(r), ops::splat(limit)); }
 #  define SM_VEC_LIBM_FN(fn, name, condition)                                              \
@@ -118,7 +118,7 @@ SHADER_MATH_INLINE auto pow(const A& a, const B& b) {
     constexpr int N = vec_size_v<A>;
     if constexpr (N > 2) {
         const freg x = to_f32_regs<T>(av.q_), y = to_f32_regs<T>(bv.q_);
-        const mreg finite = lanes_below(y, std::numeric_limits<float>::infinity());
+        const mreg finite = ops::cmp_le(ops::abs(y), ops::splat(std::numeric_limits<float>::max()));
         if (ops::all_n(ops::m_and(lanes_positive(x), finite), N))
             return vec_t<A>(from_f32_regs<T>(simd_math::pow_regs(x, y)));
     }
@@ -237,7 +237,9 @@ SHADER_MATH_INLINE bool atan2_regs([[maybe_unused]] freg y, [[maybe_unused]] fre
 // x == 0: a y of -0 counts as positive, two zeros give pi/2, two infinities NaN
 SHADER_MATH_INLINE float atan2_dxil_lane(float y, float x) {
     if (y == 0.0f && x <= 0.0f) return x == 0.0f ? 1.57079633f : 3.14159265f;
+#if !defined(SHADER_MATH_FINITE_MATH)
     if (std::isinf(y) && std::isinf(x)) return std::numeric_limits<float>::quiet_NaN();
+#endif
     return std::atan2(y, x);
 }
 template <class A, class B>
@@ -298,7 +300,11 @@ SHADER_MATH_INLINE bool fmod_regs(freg a, freg b, int n, freg& r) {
     const mreg neg = ops::cmp_lt(a, zero);
     // on |a|, so that one comparison finds the lanes to correct
     const freg p = ops::sel(neg, ops::neg(m), m);
-    const freg q = ops::abs(ops::sel(ops::cmp_lt(p, zero), ops::add(p, ab), p));
+    freg q = ops::abs(ops::sel(ops::cmp_lt(p, zero), ops::add(p, ab), p));
+#if defined(SHADER_MATH_FINITE_MATH)
+    // clang for x86 divides by way of a reciprocal, and a / a can be below 1
+    q = ops::sel(ops::cmp_le(ab, q), ops::sub(q, ab), q);
+#endif
     r = iops::bits_to_f32(iops::bor(iops::bits_from_f32(q),
                                     iops::band(iops::bits_from_f32(a), iops::splat(INT32_MIN))));
     return true;
@@ -330,7 +336,14 @@ SHADER_MATH_INLINE auto fmod_impl(const A& a, const S& s) {
 // as written; differs from hlsl::fmod for operands of opposite sign)
 template <class T>
 SHADER_MATH_INLINE vreg<T> mod_core(vreg<T> x, vreg<T> y) {
-    return vops<T>::sub(x, vops<T>::mul(y, vops<T>::rnd_floor(vops<T>::div(x, y))));
+    using O = vops<T>;
+    const vreg<T> r = O::sub(x, O::mul(y, O::rnd_floor(O::div(x, y))));
+#if defined(SHADER_MATH_FINITE_MATH)
+    // as in fmod_regs
+    return O::sel(O::cmp_le(O::abs(y), O::abs(r)), O::sub(r, y), r);
+#else
+    return r;
+#endif
 }
 template <class A, class B>
     requires SameFloatVec<A, B>
@@ -388,7 +401,11 @@ SHADER_MATH_INLINE fvec<N, T, Lg> modf(const A& a, fvec<N, T, Lg>& ip) {
         const freg x = to_f32_regs<T>(to_vec(a).q_);
         const freg whole = ops::rnd_trunc(x);
         // x - x is NaN for an infinity; the fraction is then 0
+#if defined(SHADER_MATH_FINITE_MATH)
+        const mreg inf = lanes_abs_bits<float>(x, inf_bits<float>, inf_bits<float>);
+#else
         const mreg inf = ops::cmp_eq(ops::abs(x), ops::splat(std::numeric_limits<float>::infinity()));
+#endif
         const freg fr = ops::sel(inf, ops::zero(), ops::sub(x, whole));
         const ireg sign = iops::band(iops::bits_from_f32(x), iops::splat(INT32_MIN));
         ip = fvec<N, T, Lg>(from_f32_regs<T>(whole));

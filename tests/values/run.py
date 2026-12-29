@@ -378,9 +378,39 @@ def cpp_text(lang, s):
 SYNTAX_LEFT_OUT = re.compile(r"\bint r = dot\(")
 
 
-def cpp_source(lang, chunk, index, syntax=False):
-    fns = "".join("static " + cpp_text(lang, case_function(c, k)) for k, c in enumerate(chunk))
-    calls = "".join(call(c, k, "cur") for k, c in enumerate(chunk))
+def constant_sets(c, n):
+    """The n input sets a case has as constants: some of every kind over the cases."""
+    rng, ordinary, edge = random.Random(c.cid), list(range(EDGE_FROM)), list(range(EDGE_FROM, len(SETS)))
+    if re.fullmatch(r"[hg][rnm]\d+_\d+", c.cid):
+        edge = ordinary  # random_cases.py compares its cases on these only
+    return sorted({*rng.sample(ordinary, (n + 1) // 2), *rng.sample(edge, n // 2)})
+
+
+def constant_call(c, k, n, words):
+    out = f"SM_CONSTANTS void constants_{k}()\n{{\n    switch (set_index) {{\n"
+    for s in constant_sets(c, n):
+        args = []
+        for a, (t, _) in enumerate(c.params):
+            items = []
+            for i in range(elements(t)):
+                at = s * STRIDE + ((KINDS.index(t.kind) * ARGS + a) * COMPS + i) * 2
+                bits = words[at] | (words[at + 1] << 32 if WORDS.get(t.kind, 1) == 2 else 0)
+                items.append(f"C_{t.kind}({bits:#x}{'ull' if WORDS.get(t.kind, 1) == 2 else 'u'})")
+            args.append(", ".join(items) if t.outer == 0 else f"{t.name}({', '.join(items)})")
+        out += f"    case {s}: case_{k}({', '.join(args)}); break;\n"
+    return out + f"    default: cur += {case_words(c)};\n    }}\n}}\n"
+
+
+def cpp_source(lang, chunk, index, syntax=False, constant=0):
+    prefix = "SM_CASE " if constant else "static "
+    fns = "".join(prefix + cpp_text(lang, case_function(c, k)) for k, c in enumerate(chunk))
+    if constant:
+        words, _ = make_inputs()
+        # a function for each case: MSVC takes minutes for one that has them all
+        fns = "extern int set_index;\n" + fns + "".join(constant_call(c, k, constant, words) for k, c in enumerate(chunk))
+        calls = "".join(f"    constants_{k}();\n" for k in range(len(chunk)))
+    else:
+        calls = "".join(call(c, k, "cur") for k, c in enumerate(chunk))
     inc = begin = end = ""
     if syntax:
         inc = "#include <shader_math/syntax.hpp>\n"
@@ -394,14 +424,14 @@ def cpp_source(lang, chunk, index, syntax=False):
 def cpp_main(n, stride):
     decl = "".join(f"void run_chunk_{i}();\n" for i in range(n))
     calls = "".join(f"        run_chunk_{i}();\n" for i in range(n))
-    return (f'#include "cpp_side.hpp"\n#include <cstdio>\n#include <vector>\nconst std::uint32_t* in_words;\n'
+    return (f'#include "cpp_side.hpp"\n#include <cstdio>\n#include <vector>\nconst std::uint32_t* in_words;\nint set_index;\n'
             f"std::uint32_t* cur;\n{decl}int main(int argc, char** argv)\n{{\n"
             f"    if (argc != 4) return 1;\n"
             f"    const std::size_t sets = {len(SETS)}, stride = {stride}, words = std::stoul(argv[3]);\n"
             f"    std::vector<std::uint32_t> in(sets * stride), out(sets * words);\n"
             f'    std::FILE* f = std::fopen(argv[1], "rb");\n'
             f"    if (!f || std::fread(in.data(), 4, in.size(), f) != in.size()) return 1;\n    std::fclose(f);\n"
-            f"    for (std::size_t s = 0; s < sets; ++s) {{\n        in_words = in.data() + s * stride;\n"
+            f"    for (std::size_t s = 0; s < sets; ++s) {{\n        in_words = in.data() + s * stride;\n        set_index = int(s);\n"
             f"        cur = out.data() + s * words;\n{calls}"
             f"        if (cur != out.data() + (s + 1) * words) return 2;\n    }}\n"
             f'    f = std::fopen(argv[2], "wb");\n'
@@ -562,20 +592,21 @@ def load_ref(path, todo):
 
 def cpp_flags(args):
     include = ["-I" + os.path.join(ROOT, "include"), "-I" + HERE]
-    if conformance.is_msvc(args.cxx):
+    if conformance.takes_cl_options(args.cxx):
         # the defaults of CMake's Release builds; /w: the cases convert as shaders do
         return ["/nologo", "/std:c++20", "/Zc:__cplusplus", "/permissive-", "/EHsc", "/bigobj", "/utf-8", "/w",
-                {"-O0": "/Od", "-O1": "/O1"}.get(args.opt, "/O2"), *include, *args.extra]
+                *({"-O0": "/Od", "-O1": "/O1", "-O2": "/O2", "-O3": "/O2"}.get(o, o) for o in args.opt.split()),
+                *include, *args.extra]
     return ["-std=c++20", *args.opt.split(), *include, *args.extra]
 
 
 def compile_cmd(args, src):
-    out = ["/Fo" + src + ".o"] if conformance.is_msvc(args.cxx) else ["-o", src + ".o"]
+    out = ["/Fo" + src + ".o"] if conformance.takes_cl_options(args.cxx) else ["-o", src + ".o"]
     return [args.cxx, *cpp_flags(args), "-c", src, *out]
 
 
 def link_cmd(args, srcs, exe):
-    out = ["/Fe" + exe] if conformance.is_msvc(args.cxx) else ["-o", exe]
+    out = ["/Fe" + exe] if conformance.takes_cl_options(args.cxx) else ["-o", exe]
     return [args.cxx, *cpp_flags(args), *[s + ".o" for s in srcs], *out]
 
 
@@ -583,7 +614,7 @@ def blame(name, text, out):
     """{index of a case: its first error} from what a compiler says about the source `text` of several cases."""
     owner, k = [None], None  # the case of each line
     for ln in text.split("\n"):
-        m = re.match(r"(?:static )?void case_(\d+)\(", ln)
+        m = re.match(r"(?:static |SM_CASE )?void case_(\d+)\(", ln)
         k = int(m.group(1)) if m else k
         owner.append(k)
         k = None if ln == "}" else k
@@ -607,7 +638,7 @@ def compile_cpp(args, todo, tmp):
     again = list(range(len(parts)))
     while again:
         for i in again:
-            texts[i] = cpp_source(args.lang, parts[i], i, args.syntax)
+            texts[i] = cpp_source(args.lang, parts[i], i, args.syntax, args.constant)
             write(f"{tmp}/c{i}.cpp", texts[i])
         results = list(zip(again, parallel(args.jobs, [compile_cmd(args, f"{tmp}/c{i}.cpp") for i in again], args.env)))
         again = []
@@ -623,7 +654,7 @@ def compile_cpp(args, todo, tmp):
                 parts[i] = [c for k, c in enumerate(parts[i]) if k not in bad]
                 again.append(i)
     srcs = [f"{tmp}/main.cpp"] + [f"{tmp}/c{i}.cpp" for i in range(len(parts))]
-    fail_on([sh(link_cmd(args, srcs, f"{tmp}/cpp" + ".exe" * conformance.is_msvc(args.cxx)), args.env)], ["link"])
+    fail_on([sh(link_cmd(args, srcs, f"{tmp}/cpp" + ".exe" * conformance.takes_cl_options(args.cxx)), args.env)], ["link"])
     if rejected:
         print(f"{args.lang}: {len(rejected)} of {len(todo)} cases do not compile")
     return [c for c in todo if c.cid not in rejected]
@@ -634,13 +665,15 @@ HALF_NAME = re.compile(r"\b(?:half|float16_t|f16vec|f16mat|min16float|min10float
 
 def set_compiler(args):
     """What there is to know about the C++ compiler."""
-    args.env, args.no_half = None, False
+    args.env, args.no_half, args.class_half = None, False, False
     if args.cxx:
         if conformance.is_msvc(args.cxx):
             args.env = conformance.msvc_env(args.cxx)
         probe_args = argparse.Namespace(cxx=args.cxx, env=args.env, extra=["-I" + os.path.join(ROOT, "include"), *args.extra])
-        args.no_half = not re.search(r"^has_half\s*$", conformance.preprocess(
-            probe_args, "#include <shader_math/config.hpp>\n#if defined(SHADER_MATH_HAS_HALF)\nhas_half\n#endif\n"), re.M)
+        out = conformance.preprocess(probe_args, "#include <shader_math/config.hpp>\n#if defined(SHADER_MATH_HAS_HALF)\n"
+                                     "has_half\n#endif\n#if defined(SHADER_MATH_HALF_IS_FLOAT16)\nis_float16\n#endif\n")
+        args.no_half = not re.search(r"^has_half\s*$", out, re.M)
+        args.class_half = not args.no_half and not re.search(r"^is_float16\s*$", out, re.M)
 
 
 def without_half(args, todo):
@@ -682,7 +715,7 @@ def probe(args, todo, tmp):
             cmds.append(shader_cmd(args, src, f"{tmp}/p{i}.spv"))
         else:
             write(f"{tmp}/p{i}.cpp", cpp_source(args.lang, [c], 0, args.syntax))
-            cmds.append([args.cxx, *cpp_flags(args), "/Zs" if conformance.is_msvc(args.cxx) else "-fsyntax-only", f"{tmp}/p{i}.cpp"])
+            cmds.append([args.cxx, *cpp_flags(args), "/Zs" if conformance.takes_cl_options(args.cxx) else "-fsyntax-only", f"{tmp}/p{i}.cpp"])
     results = parallel(args.jobs, cmds, args.env)
     if args.runner:
         write_inputs(f"{tmp}/input.bin")
@@ -707,7 +740,7 @@ def compare(args, todo, ref, cpp, values, label, known=frozenset(), reasons=True
     for c in todo:
         rule = rules.Rule(c)
         bad = []
-        for s in range(len(SETS)):
+        for s in constant_sets(c, args.constant) if args.constant else range(len(SETS)):
             inp = [[values[s, t.kind, a, k] for k in range(elements(t))] for a, (t, _) in enumerate(c.params)]
             off = 0
             for t, name in c.locals:
@@ -736,7 +769,7 @@ def compare(args, todo, ref, cpp, values, label, known=frozenset(), reasons=True
             print(f"     set {s} ({SETS[s][0]}) {name}: ref={fmt(rv)} cpp={fmt(cv)} in={' '.join(map(fmt, inp))}")
     for why, n in sorted(skipped.items()) if reasons else ():
         print(f"not compared: {n} values ({why})")
-    print(f"{label}: {len(todo) - len(failures)}/{len(todo)} cases match on {len(SETS)} input sets, "
+    print(f"{label}: {len(todo) - len(failures)}/{len(todo)} cases match on {args.constant or len(SETS)} input sets{' as constants' * bool(args.constant)}, "
           f"{slots} values compared")
     return {c.cid for c, _ in failures}
 
@@ -817,6 +850,8 @@ def main():
     ap.add_argument("--probe", action="store_true")
     ap.add_argument("--syntax", action="store_true",
                     help="put the cases between the opt-in headers *_syntax_begin.hpp and syntax_end.hpp")
+    ap.add_argument("--constant", type=int, default=0, metavar="N",
+                    help="C++: give N input sets of each case as constants, for the compiler to compute with")
     ap.add_argument("--only", help="regular expression on the case ids")
     ap.add_argument("--show", type=int, default=2, help="input sets shown per failing case")
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
@@ -824,6 +859,8 @@ def main():
     args.extra = extra
     set_compiler(args)
 
+    if args.constant and args.seeds:
+        ap.error("--constant has the inputs of seed 0 only")
     if args.seeds and not (args.runner and args.cxx):
         ap.error("--seeds needs --runner and --cxx")
 

@@ -30,6 +30,33 @@ inline T read_input(int arg, int comp) {
 #define I_m(a, c) read_input<std::uint64_t, 8>(a, c)
 #define I_b(a, c) (read_input<std::uint32_t, 9>(a, c) != 0)
 
+// --constant: the inputs are literals, given by their bits, for the compiler to
+// compute with. The cases are inlined, as it does not do so across a call.
+#if defined(_MSC_VER)
+#  define SM_CASE static __forceinline
+#  define SM_CONSTANTS static __declspec(noinline)
+#else
+#  define SM_CASE static inline __attribute__((__always_inline__))
+#  define SM_CONSTANTS static __attribute__((__noinline__))
+#endif
+template <class T, class B>
+SHADER_MATH_INLINE T constant_input(B bits) {
+    static_assert(sizeof(T) == sizeof(B));
+    T v;
+    std::memcpy(&v, &bits, sizeof(T));
+    return v;
+}
+#define C_f(w) constant_input<float>(std::uint32_t(w))
+#define C_h(w) constant_input<::shader_math::hlsl::half>(std::uint16_t(w))
+#define C_d(w) constant_input<double>(std::uint64_t(w))
+#define C_i(w) std::int32_t(std::uint32_t(w))
+#define C_u(w) std::uint32_t(w)
+#define C_s(w) std::int16_t(std::uint16_t(w))
+#define C_t(w) std::uint16_t(w)
+#define C_l(w) std::int64_t(std::uint64_t(w))
+#define C_m(w) std::uint64_t(w)
+#define C_b(w) ((w) != 0)
+
 template <class T>
 inline void store_output(const T& v) {
     std::uint32_t w[2] = {0, 0};

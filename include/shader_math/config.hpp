@@ -74,6 +74,13 @@
 #  define SHADER_MATH_HAS_AVX 1
 #endif
 
+//   SHADER_MATH_FINITE_MATH - the compiler assumes that no value is NaN or
+//                             infinite (-ffast-math, -ffinite-math-only,
+//                             /fp:fast) and drops comparisons with them.
+#if (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ > 0) || defined(_M_FP_FAST)
+#  define SHADER_MATH_FINITE_MATH 1
+#endif
+
 // What `length` becomes between the GLSL syntax headers on MSVC: its default
 // preprocessor has no __VA_OPT__, so length(v) and v.length() need one name.
 #if defined(_MSC_VER) && !defined(__clang__)
@@ -88,7 +95,12 @@
 //                          __FLT16_MANT_DIG__. gcc < 13 on AArch64 defines
 //                          that macro but accepts _Float16 only in C, not C++.
 //                          MSVC has no _Float16; a bit-stored software type
-//                          (detail::binary16) is used instead. On unsupported
+//                          (detail::binary16) is used instead, and with
+//                          clang-cl for x86 (without AVX512-FP16), where
+//                          _Float16 needs conversion functions of
+//                          compiler-rt that clang-cl does not link: all of
+//                          them without F16C, from double with it.
+//                          On unsupported
 //                          compilers the half surface silently disappears;
 //                          the float surface is unaffected.
 //   SHADER_MATH_HAS_FP16 - the ARM FEAT_FP16 vector ALU is available
@@ -101,7 +113,8 @@
 // without MSVC. Not a user-facing option.
 #if defined(SHADER_MATH_TEST_FORCE_BINARY16)
 #  define SHADER_MATH_HAS_HALF 1
-#elif defined(_MSC_VER) && !defined(__clang__)
+#elif defined(_MSC_VER) && \
+    (!defined(__clang__) || ((defined(_M_X64) || defined(_M_IX86)) && !defined(__AVX512FP16__)))
 #  define SHADER_MATH_HAS_HALF 1
 #elif defined(__FLT16_MANT_DIG__) && \
     (defined(__clang__) || __GNUC__ >= 13 || defined(__x86_64__) || defined(__i386__))

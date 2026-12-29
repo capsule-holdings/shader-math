@@ -189,6 +189,11 @@ def is_msvc(cxx):
     return os.path.basename(cxx.replace("\\", "/")).lower() in ("cl", "cl.exe")
 
 
+def takes_cl_options(cxx):
+    """cl, or clang with its options."""
+    return is_msvc(cxx) or os.path.basename(cxx.replace("\\", "/")).lower() in ("clang-cl", "clang-cl.exe")
+
+
 def msvc_env(cxx):
     """The environment for a cl.exe given by its path, as the developer command prompt sets it."""
     m = re.match(r"(.*)/Tools/MSVC/.*/bin/Host(\w+)/(\w+)/cl(?:\.exe)?$", cxx.replace("\\", "/"), re.I)
@@ -206,7 +211,7 @@ def preprocess(args, src):
         path = os.path.join(tmp, "conditions.cpp")
         with open(path, "w") as f:
             f.write(src)
-        flags = ["/nologo", "/std:c++20", "/Zc:__cplusplus", "/EP"] if is_msvc(args.cxx) else ["-std=c++20", "-E"]
+        flags = ["/nologo", "/std:c++20", "/Zc:__cplusplus", "/EP"] if takes_cl_options(args.cxx) else ["-std=c++20", "-E"]
         p = subprocess.run([args.cxx, *flags, *args.extra, path], capture_output=True, text=True,
                            env=getattr(args, "env", None))
     if p.returncode:

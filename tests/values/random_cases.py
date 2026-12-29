@@ -44,8 +44,8 @@ import run  # noqa: E402
 
 PATH = os.path.join(run.HERE, "random_cases.txt")
 REFS = os.path.join(run.HERE, "random_refs")
-# ?: of a half scalar and a double or int: MSVC's half is a class, which converts both ways
-NOT_MSVC = {"hn11_103", "hn11_172"}
+# ?: of a half scalar and a double or int, where half is a class (MSVC), which converts both ways
+NOT_CLASS_HALF = {"hn11_103", "hn11_172"}
 
 # ---- making cases ------------------------------------------------------------
 SCALAR = {"f": "float", "h": "half", "d": "double", "i": "int", "u": "uint", "s": "int16_t", "t": "uint16_t",
@@ -467,7 +467,7 @@ def same(kind, r, v, tolerance, floating):
     return kind != "b" and floating and abs(r - v) <= max(1, tolerance * abs(r))
 
 
-def compare(todo, ref, cpp, values, label, show, strict):
+def compare(todo, ref, cpp, values, label, show, strict, constant=0):
     """The ids of the cases that differ; strict: by more than half the tolerance."""
     bad = {}
     for c in todo:
@@ -475,7 +475,7 @@ def compare(todo, ref, cpp, values, label, show, strict):
         tolerance /= 2 if strict else 1
         (t, _), = c.locals
         w, size, usual = run.WORDS.get(t.kind, 1), None if is_nested(c) else half_sum(c), tolerance
-        for s in sets_of(c):
+        for s in sorted({*sets_of(c)} & {*run.constant_sets(c, constant)}) if constant else sets_of(c):
             if size:
                 scale = size([[values[s, t.kind, a, k] for k in range(run.elements(t))] for a, (t, _) in enumerate(c.params)])
                 if scale > math.sqrt(run.FMAX["h"]) / 4:
@@ -490,7 +490,7 @@ def compare(todo, ref, cpp, values, label, show, strict):
             inp = [[values[s, t.kind, a, k] for k in range(run.elements(t))] for a, (t, _) in enumerate(c.params)]
             print(f"FAIL {line_of(c)}  [{len(bad[c.cid])} sets]\n     set {s} ({run.SETS[s][0]}): "
                   f"ref={run.fmt(r)} cpp={run.fmt(v)} in={' '.join(map(run.fmt, inp))}")
-    print(f"{label}: {len(todo) - len(bad)}/{len(todo)} random cases match on ordinary inputs")
+    print(f"{label}: {len(todo) - len(bad)}/{len(todo)} random cases match on ordinary inputs{' as constants' * bool(constant)}")
     return set(bad)
 
 
@@ -572,13 +572,15 @@ def main():
     ap.add_argument("--ref", help="read the reference values from this file")
     ap.add_argument("--stored-refs", action="store_true", help="read them from random_refs/")
     ap.add_argument("--prune", action="store_true", help="remove the stored cases that differ")
+    ap.add_argument("--constant", type=int, default=0, metavar="N", help="give N input sets as constants, as in run.py")
     ap.add_argument("--show", type=int, default=1, help="input sets shown per failing case")
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
     args = ap.parse_args(argv)
     if args.stored_refs:
         args.ref = f"{REFS}/{args.lang}.txt.xz"
     # HLSL's functions and() and or() are operators to C++, always with MSVC
-    args.extra = [*extra, *(["-fno-operator-names", "-DSHADER_MATH_NO_OPERATOR_NAMES"]
+    clang_cl = args.cxx and run.conformance.takes_cl_options(args.cxx)
+    args.extra = [*extra, *(["/clang:" * bool(clang_cl) + "-fno-operator-names", "-DSHADER_MATH_NO_OPERATOR_NAMES"]
                              if args.lang == "hlsl" and not (args.cxx and run.conformance.is_msvc(args.cxx)) else [])]
     args.dxil = args.syntax = False
     args.vendor = None
@@ -606,8 +608,10 @@ def main():
         run_cases = todo  # what the kernels were made of
         if args.cxx:
             wanted = run.without_half(args, todo)
+            if args.class_half:
+                wanted = [c for c in wanted if c.cid not in NOT_CLASS_HALF]
             if run.conformance.is_msvc(args.cxx):
-                wanted = [c for c in wanted if c.cid not in NOT_MSVC and not re.search(r"\b(and|or)\(", c.body)]
+                wanted = [c for c in wanted if not re.search(r"\b(and|or)\(", c.body)]
             todo = run.compile_cpp(args, wanted, tmp)
             bad |= {c.cid for c in wanted} - {c.cid for c in todo}
         for seed in [0, *map(int, filter(None, args.seeds.split(",") if args.runner else []))]:
@@ -622,7 +626,7 @@ def main():
                                      "it has to be made again (--save-ref)")
                 cpp = run.run_cpp(todo, tmp, input_path)
                 bad |= compare(todo, ref, cpp, values, args.lang + (f", seed {seed}" if seed else ""), args.show,
-                               args.append or args.prune)
+                               args.append or args.prune, args.constant)
     if args.append:
         with open(PATH, "a") as f:
             f.writelines(line_of(c) + "\n" for c in todo if c.cid not in bad)

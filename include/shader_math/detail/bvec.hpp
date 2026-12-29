@@ -397,35 +397,52 @@ SHADER_MATH_INLINE bool any(const bvec<N, Lg>& b) {
 // MSVC UCRT declares unconstrained global templates isnan(_Ty) / isinf(_Ty) /
 // isfinite(_Ty), and only a more specialized parameter wins overload
 // resolution against them (a constrained generic `const A&` is ambiguous).
+// With SHADER_MATH_FINITE_MATH they look at the bits.
 template <int N, class T, class Lg>
     requires(N >= 2 && !is_int_elem_v<T>)
 SHADER_MATH_INLINE bvec<N, Lg> isnan(const fvec<N, T, Lg>& v) {
+#if defined(SHADER_MATH_FINITE_MATH)
+    return bvec<N, Lg>(lanes_abs_bits<T>(v.q_, fbits_t<T>(inf_bits<T> + 1), std::numeric_limits<fbits_t<T>>::max()));
+#else
     return bvec<N, Lg>(vops<T>::cmp_ne(v.q_, v.q_));
+#endif
 }
 template <int N, class T, class Lg>
     requires(N >= 2 && !is_int_elem_v<T>)
 SHADER_MATH_INLINE bvec<N, Lg> isinf(const fvec<N, T, Lg>& v) {
+#if defined(SHADER_MATH_FINITE_MATH)
+    return bvec<N, Lg>(lanes_abs_bits<T>(v.q_, inf_bits<T>, inf_bits<T>));
+#else
     using LimT = std::conditional_t<std::is_same_v<T, double>, double, float>;
     const auto inf = vops<T>::splat(static_cast<T>(std::numeric_limits<LimT>::infinity()));
     return bvec<N, Lg>(vops<T>::cmp_eq(vops<T>::abs(v.q_), inf));
+#endif
 }
 template <int N, class T, class Lg>
     requires(N >= 2 && !is_int_elem_v<T>)
 SHADER_MATH_INLINE bvec<N, Lg> isfinite_impl(const fvec<N, T, Lg>& v) {
+#if defined(SHADER_MATH_FINITE_MATH)
+    return bvec<N, Lg>(lanes_abs_bits<T>(v.q_, fbits_t<T>(0), fbits_t<T>(inf_bits<T> - 1)));
+#else
     using LimT = std::conditional_t<std::is_same_v<T, double>, double, float>;
     const auto inf = vops<T>::splat(static_cast<T>(std::numeric_limits<LimT>::infinity()));
     return bvec<N, Lg>(vops<T>::cmp_lt(vops<T>::abs(v.q_), inf));
+#endif
 }
 // not zero, subnormal, infinite or NaN
 template <int N, class T, class Lg>
     requires(N >= 2 && !is_int_elem_v<T>)
 SHADER_MATH_INLINE bvec<N, Lg> isnormal_impl(const fvec<N, T, Lg>& v) {
+#if defined(SHADER_MATH_FINITE_MATH)
+    return bvec<N, Lg>(lanes_abs_bits<T>(v.q_, min_bits<T>, fbits_t<T>(inf_bits<T> - 1)));
+#else
     using LimT = std::conditional_t<std::is_same_v<T, double>, double, float>;
     const auto inf = vops<T>::splat(static_cast<T>(std::numeric_limits<LimT>::infinity()));
     const auto min = vops<T>::splat(
         static_cast<T>(sizeof(T) == 2 ? LimT(0x1p-14) : std::numeric_limits<LimT>::min()));
     const auto a = vops<T>::abs(v.q_);
     return bvec<N, Lg>(vops<float>::m_and(vops<T>::cmp_ge(a, min), vops<T>::cmp_lt(a, inf)));
+#endif
 }
 template <class T, int N, class Lg, int... Is>
     requires(sizeof...(Is) >= 2 && !is_int_elem_v<T>)

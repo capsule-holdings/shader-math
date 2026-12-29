@@ -31,7 +31,7 @@ constexpr int kReps = 64;  // passes over the working set per trial
 // Keeps a value alive without a memory round trip on gcc / clang.
 template <class T>
 inline void keep(T& v) {
-#if defined(__GNUC__)
+#if defined(__GNUC__) || defined(__clang__)
     asm volatile("" : "+m"(v) : : "memory");
 #else
     static volatile char sink;

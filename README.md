@@ -101,7 +101,7 @@ For this, each namespace has `hlsl::lang_tag` / `glsl::lang_tag`, which represen
   `determinant` / `inverse` are also computed in half. Real fp16 underflows / overflows early, so do not pass ill-conditioned matrices
   - `sizeof(half3) == 8` (four packed binary16 values). As with `sizeof(float3) == 16`, this is **language compatibility, not GPU ABI compatibility**
   - **Mixed half / float arithmetic computes in float** (`half3 * float3` and `half3 * 2.0f` are `float3`). HLSL converts back implicitly (`half3 r = h * a;`); GLSL only widens (`vec3 r = h;`). An unsuffixed literal follows the language: HLSL `h * 2.0` stays `half3` (a `double` variable cannot be told from such a literal), GLSL `h * 2.0` is a `vec3`
-  - Minimum compilers: gcc/clang need a `_Float16` that works in C++ (gcc 12+ / clang 15+ on x86, gcc 13+ on AArch64). MSVC is supported with a software type that stores the bits. On unsupported compilers the half types are not defined (the float surface is unaffected)
+  - Minimum compilers: gcc/clang need a `_Float16` that works in C++ (gcc 12+ / clang 15+ on x86, gcc 13+ on AArch64). MSVC, and clang-cl on x86, are supported with a software type that stores the bits. On unsupported compilers the half types are not defined (the float surface is unaffected)
   - On ARM targets, `arm_neon.h` defines a global `float16_t`, so an unqualified `float16_t` under `using namespace glsl` is ambiguous. Qualify it as `glsl::float16_t` or use `hlsl::half`
 - Matrices: HLSL has all 16 shapes with R, C ∈ {1,2,3,4} (`float1x1`–`float4x4`, `double1x1`–`double4x4`, `half1x1`–`half4x4`, `int1x1`–`uint4x4`, `bool1x1`–`bool4x4`, `matrix<T, R, C>`); GLSL has all 9 shapes with C, R ∈ {2,3,4}. `hlsl::floatRxC` (stored by rows, row-major ctor) and `glsl::matCxR` (stored by columns, column-major ctor) are **distinct types**; conversion between them is explicit (for shapes with R, C ≥ 2)
 - The correspondence swaps for non-square shapes: `float3x4` (3 rows, 4 columns) ≡ `mat4x3` (4 columns, 3 rows)
@@ -337,7 +337,7 @@ Semantic notes:
 - `refract` returns the zero vector on total internal reflection (k < 0). `reflect` / `refract` assume the normal is normalized
 - `modf(x, ip)` returns the fractional part, with the same sign as x, and stores the integer part in `ip`. For ±inf the fractional part is NaN in HLSL and ±0 in GLSL
 - `frexp` returns the mantissa of |x| in HLSL, as DXC's DXIL does, and one with the sign of x in GLSL
-- `isnan` / `isinf` / `isfinite` / `isnormal` return `bool2/3/4` (under `-ffast-math`, NaN checks may be optimized away)
+- `isnan` / `isinf` / `isfinite` / `isnormal` return `bool2/3/4` (under `-ffast-math`, those of scalars are the C++ library's, which find neither NaN nor infinity)
 - When using `<windows.h>` on Windows, `NOMINMAX` is required (it collides with the `min` / `max` macros)
 
 ## Migrating from 0.7
@@ -469,9 +469,9 @@ See [docs/conformance.md](docs/conformance.md) for details.
 Demo: `-DSHADER_MATH_DEMO_SDLGPU=ON` builds a sample with SDL_GPU + FBX (ufbx) + CPU skinning
 ([examples/sdl_gpu_skinning/](examples/sdl_gpu_skinning/README.md)).
 
-Requirements: C++20 (concepts). gcc 10+ / clang 14+ / MSVC 19.30+ / Apple Clang.
+Requirements: C++20 (concepts). gcc 10+ / clang 14+ / MSVC 19.30+ / clang-cl / Apple Clang.
 gcc 10 and clang 14 are checked in CI as the minimum versions (clang 11 to 12 hit internal compiler errors, and 13 produces false warnings).
-MSVC and Apple Clang are checked only at the CI runners' default versions.
+MSVC, clang-cl and Apple Clang are checked only at the CI runners' default versions.
 
 ## Known deviations (differences from HLSL/GLSL)
 
