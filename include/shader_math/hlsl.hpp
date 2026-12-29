@@ -1620,13 +1620,7 @@ SHADER_MATH_INLINE void asuint(const A& a, Lo&& lo, Hi&& hi) {
         return detail::hmap<double, shape>(
             [shift](const auto& x) {
                 return detail::map_int_lanes<uint>(x, [shift](double d) {
-#if defined(SM_V2)
-                    return shift ? static_cast<uint>(detail::bitcast_lane<uint64_t>(d) >> 32) : static_cast<uint>(detail::bitcast_lane<uint64_t>(d));
-#elif defined(SM_V3)
-                    uint t[2]; std::memcpy(t, &d, 8); return t[shift / 32];
-#else
                     return static_cast<uint>(detail::bitcast_lane<uint64_t>(d) >> shift);
-#endif
                 });
             },
             a);
