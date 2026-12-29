@@ -20,12 +20,13 @@ with tempfile.TemporaryDirectory() as tmp:
             if not run.compile_cpp(a, [c], tmp): sys.exit("does not compile")
             res[opt] = run.run_cpp([c], tmp, inp)[c.cid]
             if env is not None:
-                subprocess.run([cl, *run.cpp_flags(a), "-c", tmp + "/c0.cpp", "/FA", f"/Fa{tmp}/{opt}.asm", f"/Fo{tmp}/x.obj"], env=env, capture_output=True)
+                q = subprocess.run([cl, *run.cpp_flags(a), "/c", tmp + "/c0.cpp", "/FA", f"/Faasm{opt[2]}.asm", "/Fox.obj"], env=env, capture_output=True, text=True)
+                if not os.path.exists(f"asm{opt[2]}.asm"): print(q.returncode, q.stdout[-800:], q.stderr[-800:])
         same = repr(res["-O1"]) == repr(res["-O2"])
         print("==", b, "same" if same else "DIFFERENT", flush=True)
         if not same or n == 1:
             for opt in ("-O1", "-O2"):
                 if env is None: continue
-                t = open(f"{tmp}/{opt}.asm", errors="replace").read()
+                t = open(f"asm{opt[2]}.asm", errors="replace").read()
                 m = re.search(r"(?ms)^\S*run_chunk_0\S*\s+PROC.*?ENDP", t)
                 print("--", opt); print("\n".join(ln for ln in (m.group(0) if m else t[-6000:]).splitlines() if ln.strip()), flush=True)
