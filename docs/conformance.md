@@ -109,8 +109,9 @@ comparison with the SPIR-V expects that difference.
 
 ### Random expressions
 
-`tests/values/random_cases.txt` holds about 1,000 random cases for each language: one function call, operator, compound
-assignment or constructor each, whose operands mix types, widths, swizzles, literals and casts. `random_cases.py` compares
+`tests/values/random_cases.txt` holds about 1,500 random cases for each language: one function call, operator, compound
+assignment or constructor each, nested expressions, and expressions of matrices. Their operands mix types, widths,
+swizzles, literals and casts. `random_cases.py` compares
 them on the 20 sets of ordinary inputs, and on those of two further seeds; the interop CI jobs run it for HLSL through
 SPIR-V and for GLSL.
 
@@ -119,11 +120,22 @@ SPIR-V and for GLSL.
 python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner build/dxc_interop_values_check_runner --cxx g++
 # look for differences in 500 new ones, made from the seed 7
 python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner build/dxc_interop_values_check_runner --cxx g++ --new 7 --count 500
+# ... of nested expressions; --shape matrix makes expressions of matrices
+python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner build/dxc_interop_values_check_runner --cxx g++ --new 7 --count 500 --shape nested
+```
+
+`tests/values/random_refs` holds lavapipe's values of the stored cases. The macOS job compares NEON and Apple Clang with them and with the values of
+the GPU (below), as it has neither the shader compilers nor Vulkan. A build with `-DSHADER_MATH_STORED_VALUES=ON` does so
+on any platform (`ctest -R stored_values`). After changing `random_cases.txt`, write the values again for each language:
+
+```bash
+python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner build/dxc_interop_values_check_runner --save-ref tests/values/random_refs/hlsl.txt.xz
 ```
 
 The stored cases are the ones that both sides accept and that agree, with SSE2, AVX2, NEON and the scalar backend. About 1 to 2 % of the
 new cases that compile differ, so look at each one. Known reasons are results that the languages leave undefined (`clamp` with
-min > max, a negative `float` converted to `uint`, integers beyond `half`), sums that cancel out, and lavapipe's precision.
+min > max, a negative `float` converted to `uint`, integers beyond `half`), sums that cancel out, lavapipe's precision, a 64-bit integer to `float` (DXC's SPIR-V goes through 32 bits, its DXIL does
+not), and plain C++ scalars, which follow C++ (`~` of a `uint16_t` is an `int`).
 The tolerance is wider than that of `run.py` (relative 4e-6 for `float` and 1e-2 for `half`, absolute below 1; sums of products in `half`
 follow the rule of `run.py`): this check is for wrong types,
 components and conversions, not for the last bits.

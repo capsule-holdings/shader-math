@@ -32,6 +32,33 @@ static_assert(std::is_same_v<h::dword, unsigned int>);
 static_assert(!std::is_same_v<h::int3, g::ivec3>);
 static_assert(g::ivec3::length() == 3);
 
+// ---- min, max and clamp of components and integers of other types -----------
+// the common type, as for vectors; an HLSL int counts as an unsuffixed literal
+static_assert(std::is_same_v<decltype(min(h::int4(1).x, 2u)), h::uint>);
+static_assert(std::is_same_v<decltype(min(h::int4(1).x, h::int16_t2(1).x)), int>);
+static_assert(std::is_same_v<decltype(max(3, h::uint4(1).x)), h::uint>);
+static_assert(std::is_same_v<decltype(clamp(h::int16_t2(1).x, 2, 9)), std::int16_t>);
+static_assert(std::is_same_v<decltype(clamp(h::int16_t2(1).x, 2u, 9)), h::uint>);
+static_assert(std::is_same_v<decltype(min(g::ivec4(1).x, 2u)), g::uint>);
+static_assert(std::is_same_v<decltype(max(2u, g::ivec4(1).x)), g::uint>);
+static_assert(std::is_same_v<decltype(clamp(g::ivec4(1).x, 2u, 11)), g::uint>);
+static_assert(std::is_same_v<decltype(clamp(g::i16vec4(1).x, 3, 9)), int>);
+
+// ---- ?: of a component or swizzle and a vector of a narrower type -----------
+// C++ would pick the vector's type and cut the values, so it does not compile
+template <class A, class B>
+concept Selectable = requires(bool c, const A& a, const B& b) { c ? a : b; };
+static_assert(!Selectable<decltype(h::float4().xy), h::int2> && !Selectable<h::int2, decltype(h::float4().xy)>);
+static_assert(!Selectable<decltype(h::float4().x), h::int2> && !Selectable<h::bool2, decltype(h::int4().xy)>);
+static_assert(!Selectable<decltype(h::double4().xy), h::float2> && !Selectable<decltype(h::int4().xy), h::int16_t2>);
+static_assert(!Selectable<decltype(h::float2x2()._m00), h::int2>);
+static_assert(Selectable<decltype(h::float4().xy), h::float2> && Selectable<h::int2, decltype(h::int4().zw)>);
+static_assert(std::is_same_v<decltype(true ? h::float4().xy : h::float2()), h::float2>);
+// ... while assignments convert
+static_assert(std::is_assignable_v<decltype((std::declval<h::float4&>().xy)), h::int2>);
+static_assert(std::is_assignable_v<decltype((std::declval<h::float4&>().xy)), h::bool2>);
+static_assert(std::is_convertible_v<decltype(h::float4().xy), h::int2>);
+
 // ---- forms the languages reject (or that phase 1 leaves explicit) -----------
 template <class A, class B>
 concept Addable = requires(const A& a, const B& b) { a + b; };

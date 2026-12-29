@@ -95,6 +95,30 @@ struct scalar_call_elem_plain<S0, S...> {
         std::conditional_t<std::is_same_v<U0, double> && !std::is_void_v<rest>, rest, first>>;
 };
 template <class... S>
+struct scalar_call_lang {
+    using type = glsl::lang_tag;
+};
+template <class S0, class... S>
+struct scalar_call_lang<S0, S...> {
+    using first = typename scalar_lang<std::remove_cvref_t<S0>>::type;
+    using type = std::conditional_t<std::is_void_v<first>,
+                                    typename scalar_call_lang<S...>::type, first>;
+};
+template <class... S>
+using scalar_lang_t = typename scalar_call_lang<S...>::type;
+// Integer components and integer scalars compute in their common type, as the
+// vectors do (min(iv.x, 2u) is a uint); T where an argument is no integer
+template <class T, class... S>
+struct scalar_call_ints {
+    using type = T;
+};
+template <class T, class... S>
+    requires(is_int_elem_v<T> && (is_int_scalar_v<typename scalar_value<std::remove_cvref_t<S>>::type> && ...))
+struct scalar_call_ints<T, S...> {
+    using Lg = scalar_lang_t<S...>;
+    using type = typename common_elems<Lg, T, typename decltype(int_scalar_elem<S, T, Lg>())::type...>::type;
+};
+template <class... S>
 struct scalar_call_elem {
     using plain = typename scalar_call_elem_plain<S...>::type;
     static constexpr bool any_float =
@@ -109,23 +133,10 @@ struct scalar_call_elem {
         (is_double_proxy_v<S> || ...), double,
         std::conditional_t<
             is_half_elem_v<plain> && (any_float || (glsl_half && (any_literal || any_int))),
-            float, plain>>;
+            float, typename scalar_call_ints<plain, S...>::type>>;
 };
 template <class... S>
 using scalar_call_t = typename scalar_call_elem<S...>::type;
-
-template <class... S>
-struct scalar_call_lang {
-    using type = glsl::lang_tag;
-};
-template <class S0, class... S>
-struct scalar_call_lang<S0, S...> {
-    using first = typename scalar_lang<std::remove_cvref_t<S0>>::type;
-    using type = std::conditional_t<std::is_void_v<first>,
-                                    typename scalar_call_lang<S...>::type, first>;
-};
-template <class... S>
-using scalar_lang_t = typename scalar_call_lang<S...>::type;
 
 template <class S, class T>
 concept ScalarArgFor =
@@ -137,7 +148,7 @@ concept ScalarArgFor =
     (std::is_same_v<T, double> &&
      std::is_arithmetic_v<typename scalar_value<std::remove_cvref_t<S>>::type> &&
      !std::is_same_v<typename scalar_value<std::remove_cvref_t<S>>::type, bool>) ||
-    (is_int_elem_v<T> && is_int_scalar_v<S>);
+    (is_int_elem_v<T> && is_int_scalar_v<typename scalar_value<std::remove_cvref_t<S>>::type>);
 template <class... S>
 concept ScalarCall = !std::is_void_v<scalar_call_t<S...>> &&
                      (ScalarArgFor<S, scalar_call_t<S...>> && ...);

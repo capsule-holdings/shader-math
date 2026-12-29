@@ -159,6 +159,9 @@ jobs:
             runner: macos-15
             cxx: clang++
             package: true
+            # NEON's values against those of the real shader compilers
+            interop_tests: stored_values
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON
           - name: linux-x64-sdl-demo
             runner: blacksmith-2vcpu-ubuntu-2404
             cxx: g++

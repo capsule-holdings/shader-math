@@ -383,7 +383,32 @@ static void test_half_conversions() {
 static void test_half_conversions() {}
 #endif
 
+// two components in ?:, of any two half vectors or matrices
+template <class H3, class H4>
+static void test_half_select() {
+    const H3 a(1.0f, 2.0f, 3.0f);
+    const H4 b(4.0f, 5.0f, 6.0f, 7.0f);
+    for (bool c : {true, false}) {
+        const d::half_t r1 = c ? a.x : a.y, r2 = c ? a.y : a.x, r3 = c ? a.z : b.w, r4 = c ? b.w : a.z;
+        CHECK(float(r1) == (c ? 1.0f : 2.0f) && float(r2) == (c ? 2.0f : 1.0f));
+        CHECK(float(r3) == (c ? 3.0f : 7.0f) && float(r4) == (c ? 7.0f : 3.0f));
+    }
+}
+static void test_half_select_matrix() {
+    namespace h = shader_math::hlsl;
+    const h::half2x2 m(1.0f, 2.0f, 3.0f, 4.0f);
+    const h::half3 a(5.0f, 6.0f, 7.0f);
+    for (bool c : {true, false}) {
+        const d::half_t r1 = c ? m._m01 : m._m10, r2 = c ? m._m10 : m._m01, r3 = c ? m._m11 : a.z, r4 = c ? a.z : m._m11;
+        CHECK(float(r1) == (c ? 2.0f : 3.0f) && float(r2) == (c ? 3.0f : 2.0f));
+        CHECK(float(r3) == (c ? 4.0f : 7.0f) && float(r4) == (c ? 7.0f : 4.0f));
+    }
+}
+
 void test_half() {
+    test_half_select<shader_math::hlsl::half3, shader_math::hlsl::half4>();
+    test_half_select<shader_math::glsl::f16vec3, shader_math::glsl::f16vec4>();
+    test_half_select_matrix();
     test_half_hlsl();
     test_half_glsl();
     test_half_matrix_hlsl();
