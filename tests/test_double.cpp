@@ -262,6 +262,13 @@ void test_hlsl_double() {
     int3 ivlo, ivhi;
     asuint(bits_in, ivlo, ivhi);
     CHECK(all(asdouble(ivlo, ivhi) == bits_in));
+    // values the compiler does not know: MSVC 19.44 with /arch:AVX2 /O2 took a
+    // high half for the third low half
+    volatile double in[3] = {0.328166976, 1.42544543, -0.814837293};
+    const double3 rt(in[0], in[1], in[2]);
+    asuint(rt, vlo, vhi);
+    const double3 rt_out = asdouble(vlo, vhi);
+    CHECK(rt_out.x == in[0] && rt_out.y == in[1] && rt_out.z == in[2]);
 
     // HLSL float-lowered functions return float / float3 / float3x3
     const double3 d(1.5, -2.25, 4.0);

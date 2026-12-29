@@ -35,12 +35,15 @@ else:
         print("==", only, opt, f, "ok" if p.returncode == 0 else "WRONG", flush=True)
         if p.returncode: print("\n".join("  FAIL " + ln[:300] for ln in (p.stdout + p.stderr[-800:]).splitlines() if "values (" not in ln), flush=True)
     A = "/arch:AVX2"
-    for f in ([A], [], ["/arch:AVX"], [A, "/DSM_MAP"], [A, "/DSM_V2"], [A, "/DSM_V3"], [A, "/Ob1"], [A, "/d2SSAOptimizer-"], [A, "/d2SLP-"], [A, "/Qvec-report:1"]):
-        go("h_double_asdouble", *f)
-    go("h_double", A); go("h_double", A, "/DSM_MAP"); go("h_double", A, "/DSM_V3")
-    d3 = rc.make_case("hlsl", "p", "double3 da", "uint3 lo, hi; asuint(da, lo, hi); double3 r = asdouble(lo, hi);")
-    a = types.SimpleNamespace(cxx=cl, opt="-O2", extra=inc + [A], env=None, lang="hlsl", syntax=False, jobs=2); run.set_compiler(a)
+    for ob in ([], ["/Ob1"], ["/Ob3"], ["/Ob0"]):
+        for v in ([], ["/DSM_MAP"], ["/DSM_V2"], ["/DSM_V3"]): go("h_double", A, *ob, *v)
+    for ob in ([], ["/Ob1"]):
+        for arch in ([], [A]): go("h_name|h_int|h_uint|h_bit|h_asuint|h_pack|h_gen_(count|first|rev|f16|f32|as)", *arch, *ob, "/DSM_MAP")
+    a = types.SimpleNamespace(cxx=cl, opt="-O2", extra=inc + [A, "/Ob1"], env=None, lang="hlsl", syntax=False, jobs=2); run.set_compiler(a)
+    cs = [c for c in run.corpus(types.SimpleNamespace(lang="hlsl", syntax=False)) if c.cid == "h_double_asdouble_asuint"]
     with tempfile.TemporaryDirectory() as tmp:
-        run.compile_cpp(a, [d3], tmp); c = run.compile_cmd(a, tmp + "/c0.cpp") + ["/FAs", "/Fa" + tmp + "/x.asm"]
-        r = run.sh(c, a.env) if a.env else run.sh(c); t = open(tmp + "/x.asm", errors="replace").read()
-        i = t.index("run_chunk_0"); print(r[0]); i = t.index("PROC", t.index("?run_chunk_0@@YAXXZ PROC")); print("ASM", t[i:i + 14000])
+        for v in ([], ["/DSM_MAP"]):
+            a.extra = inc + [A, "/Ob1"] + v
+            run.compile_cpp(a, cs, tmp); c = run.compile_cmd(a, tmp + "/c0.cpp") + ["/FAs", "/Fa" + tmp + "/x.asm"]
+            r = run.sh(c, a.env) if a.env else run.sh(c); t = open(tmp + "/x.asm", errors="replace").read()
+            for m in re.finditer(r"^(\S*asuint\S*)\s+PROC.*?^\1\s+ENDP", t, re.M | re.S): print("ASM", v, m.group(0)[:9000], "\nASMEND", flush=True)
