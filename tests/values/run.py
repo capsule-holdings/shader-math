@@ -565,7 +565,7 @@ def cpp_flags(args):
     if conformance.is_msvc(args.cxx):
         # the defaults of CMake's Release builds; /w: the cases convert as shaders do
         return ["/nologo", "/std:c++20", "/Zc:__cplusplus", "/permissive-", "/EHsc", "/bigobj", "/utf-8", "/w",
-                "/O2" if args.opt == "-O2" else "/O1", *include, *args.extra]
+                {"-O0": "/Od", "-O1": "/O1"}.get(args.opt, "/O2"), *include, *args.extra]
     return ["-std=c++20", *args.opt.split(), *include, *args.extra]
 
 
