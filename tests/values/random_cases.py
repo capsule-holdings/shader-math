@@ -44,6 +44,8 @@ import run  # noqa: E402
 
 PATH = os.path.join(run.HERE, "random_cases.txt")
 REFS = os.path.join(run.HERE, "random_refs")
+# ?: of a half scalar and a double or int: MSVC's half is a class, which converts both ways
+NOT_MSVC = {"hn11_103", "hn11_172"}
 
 # ---- making cases ------------------------------------------------------------
 SCALAR = {"f": "float", "h": "half", "d": "double", "i": "int", "u": "uint", "s": "int16_t", "t": "uint16_t",
@@ -514,14 +516,7 @@ def accepted(args, todo, tmp, shader):
             if rc == 0:
                 good += part
                 continue
-            owner, k = [None], None  # the case of each line
-            for ln in texts[i].split("\n"):
-                m = re.match(r"(?:static )?void case_(\d+)\(", ln)
-                k = int(m.group(1)) if m else k
-                owner.append(k)
-                k = None if ln == "}" else k
-            at = re.compile(rf"try{i}\.{ext}:(\d+):.*(?:error|requested here|required from)|ERROR: .*try{i}\.{ext}:(\d+):")
-            bad = {owner[int(m.group(1) or m.group(2))] for m in map(at.search, out.splitlines()) if m} - {None}
+            bad = run.blame(f"try{i}.{ext}", texts[i], out)
             if bad:
                 rest = [c for k, c in enumerate(part) if k not in bad]
                 again += [rest] if rest else []
@@ -582,12 +577,14 @@ def main():
     args = ap.parse_args(argv)
     if args.stored_refs:
         args.ref = f"{REFS}/{args.lang}.txt.xz"
-    # HLSL's functions and() and or() are operators to C++
-    args.extra = [*extra, *(["-fno-operator-names", "-DSHADER_MATH_NO_OPERATOR_NAMES"] if args.lang == "hlsl" else [])]
+    # HLSL's functions and() and or() are operators to C++, always with MSVC
+    args.extra = [*extra, *(["-fno-operator-names", "-DSHADER_MATH_NO_OPERATOR_NAMES"]
+                             if args.lang == "hlsl" and not (args.cxx and run.conformance.is_msvc(args.cxx)) else [])]
     args.dxil = args.syntax = False
     args.vendor = None
     if not args.runner and not args.ref:
         ap.error("--runner or --ref is needed")
+    run.set_compiler(args)
     if not args.cxx and (args.new or not args.save_ref):
         ap.error("--cxx is needed")
 
@@ -606,13 +603,18 @@ def main():
             todo = runnable(args, [c for c in by_ref if c.cid in ids], tmp, input_path)
         if args.runner:
             run.compile_kernels(args, run.chunks(precise(todo), 64), tmp)
+        run_cases = todo  # what the kernels were made of
         if args.cxx:
-            run.compile_cpp(args, todo, tmp)
+            wanted = run.without_half(args, todo)
+            if run.conformance.is_msvc(args.cxx):
+                wanted = [c for c in wanted if c.cid not in NOT_MSVC and not re.search(r"\b(and|or)\(", c.body)]
+            todo = run.compile_cpp(args, wanted, tmp)
+            bad |= {c.cid for c in wanted} - {c.cid for c in todo}
         for seed in [0, *map(int, filter(None, args.seeds.split(",") if args.runner else []))]:
             values = run.write_inputs(input_path, seed)
-            ref = run.run_reference(args, todo, tmp, input_path) if args.runner else run.load_ref(args.ref, todo)
+            ref = run.run_reference(args, run_cases, tmp, input_path) if args.runner else run.load_ref(args.ref, todo)
             if args.save_ref and seed == 0:
-                run.save_ref(args.save_ref, todo, ref)
+                run.save_ref(args.save_ref, run_cases, ref)
             if args.cxx:
                 missing = [c.cid for c in todo if c.cid not in ref]
                 if missing:

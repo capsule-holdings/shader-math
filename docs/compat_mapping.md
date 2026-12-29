@@ -24,7 +24,7 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | double scalar | `double` | `double`, `float64_t` | ○ / ○ | |
 | Minimum precision | `min16float3` `min10float3`, `min16int3` `min12int3` `min16uint3` | − | ○ / − | Other names of half and the 16-bit integers, as DXC treats them with `-enable-16bit-types`. DXC still tells `min16float` and `half` apart as overloads; here they are one type |
 | Sized names | `float32_t3` `int32_t3` `float16_t3x3`, `dword3` | `f32vec3` `f32mat3` `i32vec3` `u32vec3` `float32_t` `int32_t` | ○ / ○ | Other names of `float3`, `vec3`, … |
-| Literal suffixes | `1.5h` | `7s` `7us` | ○ / ○ | clang accepts only the suffixes of the C++ standard library. `1.5H`, `7S`, `7US`, `1.5hf` and `1.5lf` work with gcc only (△); elsewhere write `half(1.5)`, `float16_t(1.5)` and a plain `1.5`. `7s` and `7us` need `using namespace shader_math::glsl::int16_literals;`, because `<chrono>` has the same suffixes |
+| Literal suffixes | `1.5h` | `7s` `7us` | ○ / ○ | clang accepts only the suffixes of the C++ standard library. `1.5H`, `7S`, `7US`, `1.5hf` and `1.5lf` work with gcc and MSVC only (△); elsewhere write `half(1.5)`, `float16_t(1.5)` and a plain `1.5`. `7s` and `7us` need `using namespace shader_math::glsl::int16_literals;`, because `<chrono>` has the same suffixes |
 | bool vector | `bool2` to `bool4` | `bvec2` to `bvec4` | ○ / ○ | Type of comparison results. No arithmetic (same in both languages) |
 | Matrix | `floatRxC` (R rows, C columns) | `matCxR` (C columns, R rows) | ○ / ○ | `float3x4` and `mat4x3` have the same shape. They are distinct types, and conversion is explicit |
 | double matrix | `doubleRxC` | `dmatCxR`, `f64matCxR` | ○ / ○ | HLSL covers all 1..4 × 1..4 shapes; GLSL covers 2..4 × 2..4 (`dmat3 = mat3` implicit widening) |
@@ -213,7 +213,7 @@ HLSL `int i = v.x`, `double d = v.x` and `half h = v.x` with a float vector need
 C++ would otherwise make `c ? v.x : 1` an `int`.
 
 Constructs that cannot be written because of C++ syntax: swizzles on scalars (`s.xxx`), `and()` /
-`or()`, the literal suffixes `1.0lf`, `1.0hf`, `1.0H`, `7S`, `7US` (except with gcc), HLSL scalar `s % t` (write `fmod`), `v.x` passed to
+`or()`, the literal suffixes `1.0lf`, `1.0hf`, `1.0H`, `7S`, `7US` (with clang), HLSL scalar `s % t` (write `fmod`), `v.x` passed to
 variadic arguments, and `out` / `inout` (taken by reference; a component `v.x` binds to a `float&`, and a swizzle goes through
 `ext::ref(v.xyz)`). The opt-in syntax headers add the scalar swizzles, `s % t`, `in`, `inout T p`, `float f = v` in HLSL, the
 qualifiers, `[unroll]`, `[numthreads(...)]` and a `cbuffer` without a register, and
@@ -263,7 +263,7 @@ Whether code compiles:
 | Unqualified scalar `round(s)` | Ambiguous (an error) with libc++ and MSVC, because they have a global `::round(float)`. Compiles with libstdc++ |
 | `float16_t` | Ambiguous on ARM with `::float16_t` from `arm_neon.h` |
 | `vector r = v4` (without `<>`) | Compiles with clang and gcc 14, does not compile with gcc 13 |
-| half types | Require `_Float16` usable in C++ (x86: gcc 12+ / clang 15+, AArch64: gcc 13+). MSVC uses a software implementation. Without it, the types do not exist |
+| half types | Require `_Float16` usable in C++ (x86: gcc 12+ / clang 15+, AArch64: gcc 13+). MSVC uses a software implementation with the same conversions and mixed operands (`h * 2.0f` is a `float`, `h * 2` a `half`), but `c ? h : 2.0` with a `half` variable is ambiguous there (write `half(2.0)`). Without either, the types do not exist |
 | `std::format` | Only in environments that have `<format>` (gcc 13+ and others) |
 | `<windows.h>` | Requires `NOMINMAX`, because it conflicts with the `min` / `max` macros |
 

@@ -9,6 +9,7 @@
 #include <arm_neon.h>
 
 #include <cstdint>
+#include <cstring>
 #include <type_traits>
 
 namespace shader_math {
@@ -16,6 +17,20 @@ namespace detail {
 
 using freg = float32x4_t;
 using mreg = uint32x4_t;
+
+#if defined(_MSC_VER) && !defined(__clang__)
+// Four 16-bit lanes as the struct S, stored at once: from four stores and a load
+// of the 64 bits, MSVC for ARM64 (seen in 19.52) can lose the first lane
+template <class S>
+SHADER_MATH_INLINE S pack_lanes16(std::uint16_t x, std::uint16_t y, std::uint16_t z, std::uint16_t w) {
+    const std::uint64_t b = x | static_cast<std::uint64_t>(y) << 16 | static_cast<std::uint64_t>(z) << 32 |
+                            static_cast<std::uint64_t>(w) << 48;
+    S r;
+    static_assert(sizeof(r) == sizeof(b));
+    std::memcpy(&r, &b, sizeof(b));
+    return r;
+}
+#endif
 
 struct ops {
     static SHADER_MATH_INLINE freg zero() { return vdupq_n_f32(0.0f); }
@@ -109,9 +124,20 @@ struct int_ops {
     static SHADER_MATH_INLINE ireg zero() { return vdupq_n_s32(0); }
     static SHADER_MATH_INLINE ireg splat(T s) { return vdupq_n_s32(static_cast<std::int32_t>(s)); }
     static SHADER_MATH_INLINE ireg set(T x, T y, T z, T w) {
+#if defined(_MSC_VER) && !defined(__clang__)
+        // Through an array {x, y, z, 0} of widened 16-bit integers, MSVC for
+        // ARM64 (seen in 19.52) reads x as 32 bits, with y in the high half,
+        // and through vsetq_lane_s32 it can take the wrong lane
+        const auto pair = [](T a, T b) {
+            return vcreate_s32(static_cast<std::uint32_t>(a) |
+                               static_cast<std::uint64_t>(static_cast<std::uint32_t>(b)) << 32);
+        };
+        return vcombine_s32(pair(x, y), pair(z, w));
+#else
         const std::int32_t t[4] = {static_cast<std::int32_t>(x), static_cast<std::int32_t>(y),
                                    static_cast<std::int32_t>(z), static_cast<std::int32_t>(w)};
         return vld1q_s32(t);
+#endif
     }
     static SHADER_MATH_INLINE ireg load4(const T* p) {
         return vld1q_s32(reinterpret_cast<const std::int32_t*>(p));
@@ -211,7 +237,12 @@ struct int_ops {
     // abs(INT_MIN) wraps to INT_MIN; unsigned lanes are returned unchanged
     static SHADER_MATH_INLINE ireg abs(ireg a) {
         if constexpr (Signed)
+#if defined(_MSC_VER) && !defined(__clang__)
+            // MSVC (seen in 19.52) drops both of vabsq_s32(vabsq_s32(a))
+            return vmaxq_s32(a, vnegq_s32(a));
+#else
             return vabsq_s32(a);
+#endif
         else
             return a;
     }

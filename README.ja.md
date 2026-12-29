@@ -45,7 +45,7 @@ void glsl_side() {
   GLSL は `float` および全整数幅（16 / 32 / 64 ビット）から `double` への拡幅のみ暗黙変換し（`dmat3 = mat3`、`dvec`/`vec` や `dmat`/`mat` の混在演算）、縮小は明示のみ、超越関数（`sin`、`exp`、`pow` など）は double ベクトルをエラーとし（C++ のただの `double` は、`glsl::pow(1.0 - v.x, 5.0)` のようにリテラルとみなして float で計算する）、`floor` `ceil` `trunc` `round` `roundEven` `fract` `mod` `mix` `step` `smoothstep` `sqrt` `inversesqrt` `fma` `modf` `frexp` `ldexp` `determinant` `inverse`・幾何関数を double 精度のまま計算する。さらに `packDouble2x32` / `unpackDouble2x32` と `doubleBitsToInt64` / `doubleBitsToUint64` / `int64BitsToDouble` / `uint64BitsToDouble` を提供する
 - 同じ型の別名: HLSL の `dword3`、`min16float3`、`min10float3`（half）、`min16int3`、`min12int3`、`min16uint3`（16 ビット整数。DXC の
   `-enable-16bit-types` と同じ扱い）、GLSL の `f32vec3`、`f32mat3`、`i32vec3`、`u32vec3`。それぞれスカラーとほかの大きさもある
-- リテラルの接尾辞: HLSL の `1.5h`（half）、GLSL の `7s` / `7us`（16 ビット整数）。clang が受け付けるのはこれだけで、gcc では
+- リテラルの接尾辞: HLSL の `1.5h`（half）、GLSL の `7s` / `7us`（16 ビット整数）。clang が受け付けるのはこれだけで、gcc と MSVC では
   `1.5H` と GLSL の `7S`、`7US`、`1.5hf`、`1.5lf` も使える。`7s` と `7us` には `using namespace shader_math::glsl::int16_literals;` が要る（`<chrono>` に同じ接尾辞があるため）
 - 1 成分のベクトル（HLSL のみ）: `float1`、`double1`、`half1`、`int1`、`uint1`、`bool1` と 16 / 64 ビットのもの（`vector<T, 1>`）。ベクトルの
   綴りをしたスカラーで、要素型とは双方向に暗黙変換し、どの演算にもスカラーとして加わる（`float1 + float3` は `float3`）。

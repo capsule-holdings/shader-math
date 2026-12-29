@@ -38,7 +38,9 @@ inline void store_output(const T& v) {
     if (sizeof(T) == 8) *cur++ = w[1];
 }
 inline void O_f(float v) { store_output(v); }
+#if defined(SHADER_MATH_HAS_HALF)
 inline void O_h(::shader_math::hlsl::half v) { store_output(v); }
+#endif
 inline void O_d(double v) { store_output(v); }
 inline void O_i(std::int32_t v) { store_output(v); }
 inline void O_u(std::uint32_t v) { store_output(v); }

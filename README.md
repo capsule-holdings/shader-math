@@ -43,7 +43,7 @@ For this, each namespace has `hlsl::lang_tag` / `glsl::lang_tag`, which represen
   GLSL widens implicitly from `float` and all integer widths (16 / 32 / 64 bits) to `double` (`dmat3 = mat3`, mixed `dvec`/`vec` and `dmat`/`mat` operations), keeps narrowing explicit, rejects transcendentals (`sin`, `exp`, `pow`, …) on `double` vectors (a plain C++ `double`, as in `glsl::pow(1.0 - v.x, 5.0)`, counts as a literal and computes in float), keeps native double precision for `floor` `ceil` `trunc` `round` `roundEven` `fract` `mod` `mix` `step` `smoothstep` `sqrt` `inversesqrt` `fma` `modf` `frexp` `ldexp` `determinant` `inverse` and geometry, and provides `packDouble2x32` / `unpackDouble2x32` and `doubleBitsToInt64` / `doubleBitsToUint64` / `int64BitsToDouble` / `uint64BitsToDouble`
 - Other names of the same types: HLSL `dword3`, `min16float3`, `min10float3` (half), `min16int3`, `min12int3`, `min16uint3` (16-bit
   integers, as DXC treats them with `-enable-16bit-types`), and GLSL `f32vec3`, `f32mat3`, `i32vec3`, `u32vec3`, each with its scalar and other sizes
-- Literal suffixes: HLSL `1.5h` (half), GLSL `7s` / `7us` (16-bit integers). These are the ones clang accepts; with gcc,
+- Literal suffixes: HLSL `1.5h` (half), GLSL `7s` / `7us` (16-bit integers). These are the ones clang accepts; with gcc and MSVC,
   `1.5H`, and GLSL `7S`, `7US`, `1.5hf`, `1.5lf` work too. `7s` and `7us` need `using namespace shader_math::glsl::int16_literals;`, because `<chrono>` has the same suffixes
 - One-component vectors (HLSL only): `float1`, `double1`, `half1`, `int1`, `uint1`, `bool1` and the 16- / 64-bit ones (`vector<T, 1>`). They
   are scalars spelled as vectors: they convert to and from their element type implicitly and take part in every operation as a

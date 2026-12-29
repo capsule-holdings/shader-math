@@ -148,7 +148,7 @@ SHADER_MATH_INLINE half operator""h() {
     constexpr double v = detail::literal<Cs...>::read_float();
     return static_cast<half>(v);
 }
-#if defined(__GNUC__) && !defined(__clang__)
+#if !defined(__clang__)
 template <char... Cs>
     requires(detail::literal<Cs...>::is_float)
 SHADER_MATH_INLINE half operator""H() {

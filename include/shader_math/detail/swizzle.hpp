@@ -265,7 +265,7 @@ struct SHADER_MATH_MAY_ALIAS swz
     // need two user-defined conversions
     template <class F>
         requires(M == 1 && is_soft_half_v<T> && std::is_floating_point_v<F>)
-    SHADER_MATH_INLINE explicit operator F() const {
+    SHADER_MATH_INLINE operator F() const {
         return static_cast<F>(static_cast<float>(d[idx[0]]));
     }
     // Width is clamped in the *declaration* so that fvec<1, ...> is never named:
