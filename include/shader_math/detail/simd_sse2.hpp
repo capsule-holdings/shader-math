@@ -331,7 +331,12 @@ struct int_ops {
     static SHADER_MATH_INLINE ireg abs(ireg a) {
         if constexpr (Signed) {
 #if defined(SHADER_MATH_HAS_SSE41)
+#if defined(_MSC_VER) && !defined(__clang__)
+            // MSVC (seen in 19.52) drops both of _mm_abs_epi32(_mm_abs_epi32(a))
+            return _mm_max_epi32(a, _mm_sub_epi32(_mm_setzero_si128(), a));
+#else
             return _mm_abs_epi32(a);
+#endif
 #else
             const __m128i s = _mm_srai_epi32(a, 31);
             return _mm_sub_epi32(_mm_xor_si128(a, s), s);

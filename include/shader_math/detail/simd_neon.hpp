@@ -109,9 +109,18 @@ struct int_ops {
     static SHADER_MATH_INLINE ireg zero() { return vdupq_n_s32(0); }
     static SHADER_MATH_INLINE ireg splat(T s) { return vdupq_n_s32(static_cast<std::int32_t>(s)); }
     static SHADER_MATH_INLINE ireg set(T x, T y, T z, T w) {
+#if defined(_MSC_VER) && !defined(__clang__)
+        // Through an array {x, y, z, 0} of widened 16-bit integers, MSVC for
+        // ARM64 (seen in 19.52) reads x as 32 bits, with y in the high half
+        ireg r = vdupq_n_s32(static_cast<std::int32_t>(x));
+        r = vsetq_lane_s32(static_cast<std::int32_t>(y), r, 1);
+        r = vsetq_lane_s32(static_cast<std::int32_t>(z), r, 2);
+        return vsetq_lane_s32(static_cast<std::int32_t>(w), r, 3);
+#else
         const std::int32_t t[4] = {static_cast<std::int32_t>(x), static_cast<std::int32_t>(y),
                                    static_cast<std::int32_t>(z), static_cast<std::int32_t>(w)};
         return vld1q_s32(t);
+#endif
     }
     static SHADER_MATH_INLINE ireg load4(const T* p) {
         return vld1q_s32(reinterpret_cast<const std::int32_t*>(p));
@@ -212,7 +221,7 @@ struct int_ops {
     static SHADER_MATH_INLINE ireg abs(ireg a) {
         if constexpr (Signed)
 #if defined(_MSC_VER) && !defined(__clang__)
-            // MSVC for ARM64 (seen in 19.52) drops both of vabsq_s32(vabsq_s32(a))
+            // MSVC (seen in 19.52) drops both of vabsq_s32(vabsq_s32(a))
             return vmaxq_s32(a, vnegq_s32(a));
 #else
             return vabsq_s32(a);

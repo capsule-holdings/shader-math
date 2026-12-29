@@ -266,6 +266,12 @@ private:
         } else if constexpr (((std::is_same_v<U, float> || is_half_elem_v<U>) && !std::is_same_v<T, double>) ||
                              (is_int_elem_v<U> && (std::is_same_v<T, float> || is_half_elem_v<T>))) {
             return from_f32_regs<T>(to_f32_regs<U>(o.q_));
+        } else if constexpr (is_int_elem_v<U> && sizeof(U) == 2 && is_int32_elem_v<T>) {
+            return vops<U>::widen(o.q_);
+        } else if constexpr (is_int_elem_v<U> && sizeof(U) == 2 && sizeof(T) == 8) {
+            return convert(fvec<N, typename vops<U>::W, Lg2>(vops<U>::widen(o.q_)));
+        } else if constexpr (is_int32_elem_v<U> && is_int_elem_v<T> && sizeof(T) == 2) {
+            return ops_t::narrow(o.q_);  // modulo 2^16
         } else {
             return ops_t::set(elem_cast<T>(o[0]), elem_cast<T>(o[1]),
                               N > 2 ? elem_cast<T>(o[2]) : T(0.0f),

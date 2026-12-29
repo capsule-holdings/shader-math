@@ -625,8 +625,21 @@ static void test_int_functions() {
     }
 }
 
-// Values the compiler does not know: MSVC for ARM64 widened the first 16-bit
-// lane together with the second, and dropped abs(abs(v))
+// Values the compiler does not know: MSVC for ARM64 widened the first of three
+// 16-bit lanes together with the second, and MSVC dropped abs(abs(v))
+#if defined(_MSC_VER) && !defined(__clang__)
+#  define SM_TEST_NOINLINE __declspec(noinline)
+#else
+#  define SM_TEST_NOINLINE __attribute__((noinline))
+#endif
+template <class R, class V>
+SM_TEST_NOINLINE void widen_vector(const V& v, R& r) {
+    r = R(v);
+}
+template <class R, class V>
+SM_TEST_NOINLINE void widen_components(const V& v, R& r) {
+    r = R(v.x, v.y, v.z);
+}
 static void test_int_runtime() {
     using namespace shader_math::hlsl;
     volatile int in[4] = {-5, -12, 7, -20};
@@ -638,6 +651,28 @@ static void test_int_runtime() {
     CHECK(w.x == -5 && w.y == -12 && w.z == 7 && w.w == -20);
     const uint4 x = u;
     CHECK(x.x == 65531u && x.y == 65524u && x.z == 7u && x.w == 65516u);
+    int3 i3, c3;
+    widen_vector(s.xyz, i3);
+    widen_components(s, c3);
+    CHECK(i3.x == -5 && i3.y == -12 && i3.z == 7 && c3.x == -5 && c3.y == -12 && c3.z == 7);
+    uint3 u3, d3;
+    widen_vector(u.xyz, u3);
+    widen_components(u, d3);
+    CHECK(u3.x == 65531u && u3.y == 65524u && u3.z == 7u && d3.x == 65531u && d3.y == 65524u && d3.z == 7u);
+    double3 e3, g3;
+    widen_vector(s.xyz, e3);
+    widen_components(s, g3);
+    CHECK(e3.x == -5.0 && e3.y == -12.0 && e3.z == 7.0 && g3.x == -5.0 && g3.y == -12.0 && g3.z == 7.0);
+    int64_t3 l3, m3;
+    widen_vector(s.xyz, l3);
+    widen_components(s, m3);
+    CHECK(l3.x == -5 && l3.y == -12 && l3.z == 7 && m3.x == -5 && m3.y == -12 && m3.z == 7);
+    int16_t3 n3;
+    widen_vector(int3(70000, -40000, in[2]), n3);
+    CHECK(n3.x == 4464 && n3.y == 25536 && n3.z == 7);
+    uint3 b3;
+    b3 = countbits(u.xyz);
+    CHECK(b3.x == 15u && b3.y == 13u && b3.z == 3u);
     const float4 f = s;
     CHECK(f.x == -5.0f && f.y == -12.0f && f.z == 7.0f && f.w == -20.0f);
     const int4 a = abs(abs(v)), n = -(-v), an = abs(-v);
