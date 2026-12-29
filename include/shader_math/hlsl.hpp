@@ -1619,9 +1619,19 @@ SHADER_MATH_INLINE void asuint(const A& a, Lo&& lo, Hi&& hi) {
     auto half = [&a](int shift) {
         return detail::hmap<double, shape>(
             [shift](const auto& x) {
+#if defined(SM_V3)
+                return detail::map_int_lanes<uint>(x, [shift](double d) {
+                    uint t[2]; std::memcpy(t, &d, 8); return t[shift / 32];
+                });
+#elif defined(SM_V5)
+                using X = std::remove_cvref_t<decltype(x)>;
+                uint t[8]; std::memcpy(t, x.q_.v, 32); const int k = shift / 32;
+                return detail::lvec<X::size_v, uint>(detail::vops<uint>::set(t[k], t[2 + k], t[4 + k], t[6 + k]));
+#else
                 return detail::map_int_lanes<uint>(x, [shift](double d) {
                     return static_cast<uint>(detail::bitcast_lane<uint64_t>(d) >> shift);
                 });
+#endif
             },
             a);
     };

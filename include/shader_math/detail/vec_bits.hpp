@@ -14,7 +14,7 @@ template <class R, class A, class F>
 SHADER_MATH_INLINE fvec<vec_size_v<A>, R, vec_lang_t<A>> map_int_lanes(const A& a, F f) {
     constexpr int n = vec_size_v<A>;
     const vec_t<A> v = to_vec(a);
-#if defined(_MSC_VER) && !defined(__clang__)
+#if defined(_MSC_VER) && !defined(__clang__) && !defined(SM_ARR)
     // no array: see int_ops::set in simd_neon.hpp. On x64, 19.44 with /O2 /arch:AVX2
     // filled a lane of asuint(double3, lo, hi) from the wrong half
     return fvec<n, R, vec_lang_t<A>>(vops<R>::set(f(v[0]), f(v[1]), n > 2 ? f(v[n > 2 ? 2 : 0]) : R(0),
