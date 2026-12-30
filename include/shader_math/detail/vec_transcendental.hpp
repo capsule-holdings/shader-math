@@ -370,7 +370,10 @@ template <class A, class B, class C>
     requires(SameFloatVec<A, B> && SameVec<A, C>)
 SHADER_MATH_INLINE auto mad_impl(const A& a, const B& b, const C& c) {
     using T = vec_elem_t<A>;
-    return vec_t<A>(vops<T>::fmadd(to_vec(a).q_, to_vec(b).q_, to_vec(c).q_));
+    if constexpr (std::is_same_v<T, double>)
+        return vec_t<A>(vops<T>::fused(to_vec(a).q_, to_vec(b).q_, to_vec(c).q_));
+    else
+        return vec_t<A>(vops<T>::fmadd(to_vec(a).q_, to_vec(b).q_, to_vec(c).q_));
 }
 template <class A, class B, class C>
     requires(FnMixedVec3<A, B, C> && FloatVec<mixed3_t<A, B, C>>)

@@ -61,17 +61,47 @@ struct dops {
 #  pragma warning(pop)
 #endif
     static SHADER_MATH_INLINE dreg neg(dreg a) { return {{-a.v[0], -a.v[1], -a.v[2], -a.v[3]}}; }
+    // a*b + c: one rounding with FMA, two without, like the float backends
     static SHADER_MATH_INLINE dreg fmadd(dreg a, dreg b, dreg c) {
 #if defined(SHADER_MATH_ISA_NEON)
         dreg r;
         for (int i = 0; i < 4; i += 2)
             vst1q_f64(r.v + i, vfmaq_f64(vld1q_f64(c.v + i), vld1q_f64(a.v + i), vld1q_f64(b.v + i)));
         return r;
+#elif defined(SHADER_MATH_HAS_FMA)
+        return fused(a, b, c);
+#else
+        return add(mul(a, b), c);
+#endif
+    }
+    // a*b + c rounded once on every backend (the mad / fma functions); a call
+    // to libm per lane where there is no FMA
+    static SHADER_MATH_INLINE dreg fused(dreg a, dreg b, dreg c) {
+#if defined(SHADER_MATH_ISA_NEON)
+        return fmadd(a, b, c);
 #else
         return {{std::fma(a.v[0], b.v[0], c.v[0]), std::fma(a.v[1], b.v[1], c.v[1]),
                  std::fma(a.v[2], b.v[2], c.v[2]), std::fma(a.v[3], b.v[3], c.v[3])}};
 #endif
     }
+
+#if defined(SHADER_MATH_ISA_NEON)
+    // The sums of the first K lanes of a, b, c and d; four lanes are added in
+    // pairs, (x + y) + (z + w). (On x86, compilers do as well from dot.)
+    template <int K>
+    static SHADER_MATH_INLINE dreg sums(const dreg& a, const dreg& b, const dreg& c, const dreg& d) {
+        const auto two = [](const dreg& p, const dreg& q) {
+            float64x2_t s = vpaddq_f64(vld1q_f64(p.v), vld1q_f64(q.v));
+            if constexpr (K == 3) s = vaddq_f64(s, vzip1q_f64(vld1q_f64(p.v + 2), vld1q_f64(q.v + 2)));
+            if constexpr (K == 4) s = vaddq_f64(s, vpaddq_f64(vld1q_f64(p.v + 2), vld1q_f64(q.v + 2)));
+            return s;
+        };
+        dreg r;
+        vst1q_f64(r.v, two(a, b));
+        vst1q_f64(r.v + 2, two(c, d));
+        return r;
+    }
+#endif
 
 #define SM_DOUBLE_MAP1(name, expr)                                                   \
     static SHADER_MATH_INLINE dreg name(dreg a) {                                    \

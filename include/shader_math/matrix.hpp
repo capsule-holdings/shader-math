@@ -557,6 +557,9 @@ SHADER_MATH_INLINE vreg<T> dot_regs(const fvec<K, T, Lg>* regs, const fvec<K, T,
             if constexpr (K == 2) return xy;
             else return O::add(xy, O::odd(ab, cd));
         }
+    } else if constexpr (requires(vreg<T> r) { O::template sums<K>(r, r, r, r); }) {
+        const auto product = [&](int i) { return i < N ? O::mul(regs[i].q_, v.q_) : O::zero(); };
+        return O::template sums<K>(product(0), product(1), product(2), product(3));
     } else {
         T t[4] = {T(0), T(0), T(0), T(0)};
         for (int i = 0; i < N; ++i) {
