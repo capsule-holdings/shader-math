@@ -249,7 +249,7 @@ and `half3 * 2.0` becomes a `float3`: an unsuffixed literal adapts to half only 
 - `SHADER_MATH_HAS_FMA` — when FMA3 is detected, `ops::fmadd` becomes `_mm_fmadd_ps` (single rounding).
   Enabled by `__FMA__` on gcc/clang (e.g. `-march=x86-64-v3`) and by `/arch:AVX2` on MSVC
 - `SHADER_MATH_HAS_SSE41` — when SSE4.1 is detected, `floor` / `ceil` / `trunc` / `roundEven` / `round` become
-  `roundps` (one instruction). Other x86 targets call libm per lane.
+  `roundps` (one instruction). Other x86 targets go through an integer conversion.
   Enabled by `__SSE4_1__` on gcc/clang (e.g. `-march=x86-64-v2`) and by `/arch:AVX` or higher on MSVC. Results are bit-identical
   to libm (including signed zeros and NaN)
 - `SHADER_MATH_HAS_F16C` — when F16C is detected (SSE2 backend on x86 only), widening half to f32 and narrowing it back

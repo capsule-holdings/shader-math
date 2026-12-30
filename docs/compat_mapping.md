@@ -269,8 +269,10 @@ Whether code compiles:
 
 Values:
 
-- Whether FMA is available (SSE2 only, or `x86-64-v3` / NEON) changes the rounding of `mad` / `fma`, `lerp`,
-  `smoothstep`, and matrix products
+- Whether FMA is available (SSE2 only, or `x86-64-v3` / NEON) changes the rounding of `mad` / `fma` (not on `double`),
+  `lerp`, `smoothstep`, and matrix products
+- `dot` of four components (and `length`, `normalize`, `mul(m, v)` with four) adds the products in pairs, `(x + y) + (z + w)`.
+  GPUs add in an order of their own, so the last bits can differ
 - Contraction of `a * b + c` to one rounding (`-ffp-contract`) depends on the compiler. clang contracts scalar
   expressions; gcc, from `-O2` on, scalars and vectors, where the target has the instruction. It shows most in half
   vectors with `-march=armv8.2-a+fp16` (`h * 0.1h + .5h`, `mod`). `-ffp-contract=off` turns it off

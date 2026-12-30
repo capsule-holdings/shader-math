@@ -246,7 +246,7 @@ C++ は `1.0 / 3.0` を double で計算するが、シェーダーは float で
 - `SHADER_MATH_HAS_FMA` — FMA3 検出時に `ops::fmadd` が `_mm_fmadd_ps`（単一丸め）になる。
   gcc/clang は `__FMA__`（例: `-march=x86-64-v3`）、MSVC は `/arch:AVX2` で有効
 - `SHADER_MATH_HAS_SSE41` — SSE4.1 検出時、`floor` / `ceil` / `trunc` / `roundEven` / `round` が
-  `roundps`（1 命令）になる。それ以外の x86 はレーンごとの libm 呼び出し。
+  `roundps`（1 命令）になる。それ以外の x86 は整数への変換を使う。
   gcc/clang は `__SSE4_1__`（例: `-march=x86-64-v2`）、MSVC は `/arch:AVX` 以上で有効。結果は libm と
   ビット一致（符号付きゼロ・NaN 含む）
 - `SHADER_MATH_HAS_F16C` — F16C 検出時（x86 の SSE2 バックエンドのみ）、half を f32 に広げる / 戻す変換が

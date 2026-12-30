@@ -62,6 +62,11 @@ struct ops {
     static SHADER_MATH_INLINE freg swap_halves(freg a) {
         return _mm_shuffle_ps(a, a, _MM_SHUFFLE(1, 0, 3, 2));
     }
+    // (x + y) + (z + w)
+    static SHADER_MATH_INLINE float sum4(freg v) {
+        const freg pairs = _mm_add_ps(v, _mm_shuffle_ps(v, v, _MM_SHUFFLE(2, 3, 0, 1)));
+        return _mm_cvtss_f32(_mm_add_ss(pairs, _mm_movehl_ps(pairs, pairs)));
+    }
 
     static SHADER_MATH_INLINE freg add(freg a, freg b) { return _mm_add_ps(a, b); }
     static SHADER_MATH_INLINE freg sub(freg a, freg b) { return _mm_sub_ps(a, b); }
@@ -131,20 +136,30 @@ struct ops {
         return _mm_round_ps(v, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
     }
 #else
-    // Rounding: the SSE2 baseline has no packed rounding instruction
-    // (roundps is SSE4.1), so these are per-lane libm. Correctness over
-    // speed; the baseline is deliberately not raised.
-#define SHADER_MATH_SSE2_RND(name, fn)                                  \
-    static SHADER_MATH_INLINE freg name(freg v) {                       \
-        float t[4];                                                     \
-        _mm_storeu_ps(t, v);                                            \
-        return _mm_setr_ps(fn(t[0]), fn(t[1]), fn(t[2]), fn(t[3]));     \
+    // Rounding: the SSE2 baseline has no packed rounding instruction (roundps
+    // is SSE4.1). Lanes below 2^23 go through an int, which keeps no sign for
+    // zero, so v's sign is put back; larger ones, infinities and NaN have no
+    // fraction and stay as they are.
+    static SHADER_MATH_INLINE freg rnd_from(freg v, freg rounded) {
+        const freg sign = _mm_set1_ps(-0.0f);
+        const mreg fraction = _mm_cmplt_ps(_mm_andnot_ps(sign, v), _mm_set1_ps(8388608.0f));
+        return sel(fraction, _mm_or_ps(rounded, _mm_and_ps(sign, v)), v);
     }
-    SHADER_MATH_SSE2_RND(rnd_floor, std::floor)
-    SHADER_MATH_SSE2_RND(rnd_ceil, std::ceil)
-    SHADER_MATH_SSE2_RND(rnd_trunc, std::trunc)
-    SHADER_MATH_SSE2_RND(rnd_even, std::nearbyint)  // assumes default FE_TONEAREST
-#undef SHADER_MATH_SSE2_RND
+    static SHADER_MATH_INLINE freg rnd_floor(freg v) {
+        const freg t = _mm_cvtepi32_ps(_mm_cvttps_epi32(v));
+        return rnd_from(v, _mm_sub_ps(t, _mm_and_ps(_mm_cmpgt_ps(t, v), _mm_set1_ps(1.0f))));
+    }
+    static SHADER_MATH_INLINE freg rnd_ceil(freg v) {
+        const freg t = _mm_cvtepi32_ps(_mm_cvttps_epi32(v));
+        return rnd_from(v, _mm_add_ps(t, _mm_and_ps(_mm_cmplt_ps(t, v), _mm_set1_ps(1.0f))));
+    }
+    static SHADER_MATH_INLINE freg rnd_trunc(freg v) {
+        return rnd_from(v, _mm_cvtepi32_ps(_mm_cvttps_epi32(v)));
+    }
+    // in MXCSR's rounding mode, by default to nearest with ties to even
+    static SHADER_MATH_INLINE freg rnd_even(freg v) {
+        return rnd_from(v, _mm_cvtepi32_ps(_mm_cvtps_epi32(v)));
+    }
 #endif
 
     // m ? a : b, per lane
@@ -212,6 +227,12 @@ struct int_ops {
         return _mm_shuffle_epi32(v, _MM_SHUFFLE(I, I, I, I));
     }
 
+    static SHADER_MATH_INLINE ireg even(ireg a, ireg b) {
+        return _mm_castps_si128(ops::even(_mm_castsi128_ps(a), _mm_castsi128_ps(b)));
+    }
+    static SHADER_MATH_INLINE ireg odd(ireg a, ireg b) {
+        return _mm_castps_si128(ops::odd(_mm_castsi128_ps(a), _mm_castsi128_ps(b)));
+    }
     static SHADER_MATH_INLINE ireg add(ireg a, ireg b) { return _mm_add_epi32(a, b); }
     static SHADER_MATH_INLINE ireg sub(ireg a, ireg b) { return _mm_sub_epi32(a, b); }
     static SHADER_MATH_INLINE ireg neg(ireg a) { return _mm_sub_epi32(_mm_setzero_si128(), a); }

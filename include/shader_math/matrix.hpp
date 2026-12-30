@@ -536,6 +536,40 @@ SHADER_MATH_INLINE vreg<T> mad_accum(vreg<T> coeff, const fvec<L, T, Lg>* regs) 
     return acc;
 }
 
+// lane i = dot(regs[i], v) for i in [0, N): a matrix times a vector where the
+// registers are the matrix's rows, with dot's order of the sums. Lanes past K
+// are never added.
+template <int K, int N, class T, class Lg>
+SHADER_MATH_INLINE vreg<T> dot_regs(const fvec<K, T, Lg>* regs, const fvec<K, T, Lg>& v) {
+    static_assert(K >= 2 && N >= 2);
+    using O = vops<T>;
+    if constexpr (requires(vreg<T> r) { O::even(r, r); }) {
+        const auto product = [&](int i) { return i < N ? O::mul(regs[i].q_, v.q_) : O::zero(); };
+        const vreg<T> a = product(0), b = product(1), c = product(2), d = product(3);
+        const vreg<T> ab_even = O::even(a, b), cd_even = O::even(c, d);
+        const vreg<T> ab_odd = O::odd(a, b), cd_odd = O::odd(c, d);
+        if constexpr (K == 3) {
+            const vreg<T> xy = O::add(O::even(ab_even, cd_even), O::even(ab_odd, cd_odd));
+            return O::add(xy, O::odd(ab_even, cd_even));
+        } else {
+            const vreg<T> ab = O::add(ab_even, ab_odd), cd = O::add(cd_even, cd_odd);
+            const vreg<T> xy = O::even(ab, cd);
+            if constexpr (K == 2) return xy;
+            else return O::add(xy, O::odd(ab, cd));
+        }
+    } else if constexpr (requires(vreg<T> r) { O::template sums<K>(r, r, r, r); }) {
+        const auto product = [&](int i) { return i < N ? O::mul(regs[i].q_, v.q_) : O::zero(); };
+        return O::template sums<K>(product(0), product(1), product(2), product(3));
+    } else {
+        T t[4] = {T(0), T(0), T(0), T(0)};
+        for (int i = 0; i < N; ++i) {
+            if constexpr (is_int_elem_v<T>) t[i] = core::idot(regs[i], v);
+            else t[i] = core::dot(regs[i], v);
+        }
+        return O::load4(t);
+    }
+}
+
 // o[i] = fvec(f(i)) for i in [0, N): the component-wise matrix loop shared by
 // both language surfaces (binary/scalar operators, negation, matrixCompMult).
 // f receives the register index and returns a vreg<T>.

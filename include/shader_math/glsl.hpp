@@ -1638,9 +1638,7 @@ template <class V, int Cn, int Rn, class T>
     requires std::is_same_v<detail::vec_t<V>, detail::gvec<Rn, T>>
 SHADER_MATH_INLINE detail::gvec<Cn, T> operator*(const V& v0, const matrix<Cn, Rn, T>& m) {
     const detail::gvec<Rn, T> v = detail::to_vec(v0);
-    T t[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
-    for (int c = 0; c < Cn; ++c) t[c] = detail::core::dot(v, m.col_[c]);
-    return detail::gvec<Cn, T>(detail::vops<T>::load4(t));
+    return detail::gvec<Cn, T>(detail::dot_regs<Rn, Cn>(m.col_, v));
 }
 template <class V, int Cn, int Rn, class T>
     requires(detail::VecOf<V, lang_tag> && detail::vec_size_v<V> == Rn &&

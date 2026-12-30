@@ -488,6 +488,27 @@ static void test_int_operators() {
     CHECK(z.x == -1 && z.y == 7 && z.z == -1);
     CHECK((int2(INT_MIN, 4) / int2(-1, 2)).x == INT_MIN);
     CHECK((int2(INT_MIN, 4) % int2(-1, 0)).x == 0);
+    // every quotient next to an exact one, divisors read at run time
+    for (int d : {1, -1, 2, -3, 7, 641, -65537, 2147483647, -2147483647 - 1}) {
+        for (int k : {0, 1, -1, 5, 3343, -46341, 2147483647}) {
+            for (int e : {-1, 0, 1}) {
+                const uint un = uint(k) * uint(d) + uint(e);
+                const int n = int(un);
+                volatile int vd = d;
+                const int4 num(n, INT_MIN, 7, n), den(vd, vd, 0, 3);
+                const uint4 unum(num), uden(den);
+                const int4 quot = num / den, rest = num % den;
+                const uint4 uquot = unum / uden, urest = unum % uden;
+                if (d != -1) {
+                    CHECK(quot.x == n / d && rest.x == n % d);
+                    CHECK(quot.y == INT_MIN / d && rest.y == INT_MIN % d);
+                }
+                CHECK(quot.z == -1 && rest.z == -1 && quot.w == n / 3 && rest.w == n % 3);
+                CHECK(uquot.x == un / uint(d) && urest.x == un % uint(d));
+                CHECK(uquot.z == 0xFFFFFFFFu && uquot.w == un / 3u && urest.w == un % 3u);
+            }
+        }
+    }
     CHECK((int2(INT_MIN, 4) % int2(-1, 0)).y == -1);
     const uint2 u(5u, 0u);
     CHECK((u - 6u).x == 0xFFFFFFFFu);

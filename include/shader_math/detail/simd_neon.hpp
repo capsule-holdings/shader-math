@@ -71,6 +71,8 @@ struct ops {
     }
     static SHADER_MATH_INLINE freg even(freg a, freg b) { return vuzp1q_f32(a, b); }
     static SHADER_MATH_INLINE freg odd(freg a, freg b) { return vuzp2q_f32(a, b); }
+    // (x + y) + (z + w)
+    static SHADER_MATH_INLINE float sum4(freg v) { return vaddv_f32(vget_low_f32(vpaddq_f32(v, v))); }
     static SHADER_MATH_INLINE freg swap_pairs(freg a) { return vrev64q_f32(a); }
     static SHADER_MATH_INLINE freg swap_halves(freg a) { return vextq_f32(a, a, 2); }
 
@@ -169,12 +171,54 @@ struct int_ops {
     template <int I>
     static SHADER_MATH_INLINE ireg bcast(ireg v) { return vdupq_laneq_s32(v, I); }
 
+    static SHADER_MATH_INLINE ireg even(ireg a, ireg b) { return vuzp1q_s32(a, b); }
+    static SHADER_MATH_INLINE ireg odd(ireg a, ireg b) { return vuzp2q_s32(a, b); }
     static SHADER_MATH_INLINE ireg add(ireg a, ireg b) { return vaddq_s32(a, b); }
     static SHADER_MATH_INLINE ireg sub(ireg a, ireg b) { return vsubq_s32(a, b); }
     static SHADER_MATH_INLINE ireg neg(ireg a) { return vnegq_s32(a); }
     static SHADER_MATH_INLINE ireg mul(ireg a, ireg b) { return vmulq_s32(a, b); }
-    // no integer division in Advanced SIMD: one lane at a time
+    // Advanced SIMD has no integer division, and doubles hold every quotient
+    // of 32-bit integers. A divisor the compiler knows is divided by one lane
+    // at a time, which it turns into a multiplication.
     static SHADER_MATH_INLINE ireg div(ireg a, ireg b) {
+        if (known(b)) return lanes_div(a, b);
+        const ireg by_zero = vreinterpretq_s32_u32(vceqq_s32(b, zero()));
+        return vorrq_s32(quotient(a, b, by_zero), by_zero);
+    }
+    static SHADER_MATH_INLINE ireg rem(ireg a, ireg b) {
+        if (known(b)) return lanes_rem(a, b);
+        const ireg by_zero = vreinterpretq_s32_u32(vceqq_s32(b, zero()));
+        return vorrq_s32(vmlsq_s32(a, quotient(a, b, by_zero), b), by_zero);
+    }
+    static SHADER_MATH_INLINE bool known(ireg b) {
+#if defined(__GNUC__) || defined(__clang__)
+        const T x = lane_c<0>(b), y = lane_c<1>(b), z = lane_c<2>(b), w = lane_c<3>(b);
+        return __builtin_constant_p(x) && __builtin_constant_p(y) && __builtin_constant_p(z) &&
+               __builtin_constant_p(w);
+#else
+        (void)b;
+        return false;
+#endif
+    }
+    // a / b toward zero, and a where b is zero. The next quotient is at least
+    // 2^-32 away in proportion, so scaling a up by 2^-45 changes no result; it
+    // keeps exact quotients exact where the compiler multiplies by the
+    // reciprocal instead (-ffast-math).
+    static SHADER_MATH_INLINE ireg quotient(ireg a, ireg b, ireg by_zero) {
+        const ireg d = vsubq_s32(b, by_zero);
+        const float64x2_t scale = vdupq_n_f64(1.0 + 0x1p-45);
+        const auto q = [scale](int32x2_t x, int32x2_t y) {
+            if constexpr (Signed)
+                return vreinterpretq_s32_s64(vcvtq_s64_f64(
+                    vdivq_f64(vmulq_f64(vcvtq_f64_s64(vmovl_s32(x)), scale), vcvtq_f64_s64(vmovl_s32(y)))));
+            else
+                return vreinterpretq_s32_u64(vcvtq_u64_f64(
+                    vdivq_f64(vmulq_f64(vcvtq_f64_u64(vmovl_u32(vreinterpret_u32_s32(x))), scale),
+                              vcvtq_f64_u64(vmovl_u32(vreinterpret_u32_s32(y))))));
+        };
+        return vuzp1q_s32(q(vget_low_s32(a), vget_low_s32(d)), q(vget_high_s32(a), vget_high_s32(d)));
+    }
+    static SHADER_MATH_INLINE ireg lanes_div(ireg a, ireg b) {
         T x[4], y[4];
         store4(a, x);
         store4(b, y);
@@ -185,7 +229,7 @@ struct int_ops {
             return set(int_lane::udiv(x[0], y[0]), int_lane::udiv(x[1], y[1]),
                        int_lane::udiv(x[2], y[2]), int_lane::udiv(x[3], y[3]));
     }
-    static SHADER_MATH_INLINE ireg rem(ireg a, ireg b) {
+    static SHADER_MATH_INLINE ireg lanes_rem(ireg a, ireg b) {
         T x[4], y[4];
         store4(a, x);
         store4(b, y);

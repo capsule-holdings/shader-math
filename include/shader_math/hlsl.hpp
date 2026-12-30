@@ -1892,9 +1892,13 @@ SHADER_MATH_INLINE auto mul(const A& a, const B& b)
         constexpr int K = X::cols < Y::cols ? X::cols : Y::cols;
         const matrix<E, X::rows, K> m = detail::hconv<E, detail::hshape_mat(X::rows, K)>(a);
         const vector<E, K> v = detail::hconv<E, detail::hshape_vec(K)>(b);
-        vector<E, X::rows> o;
-        for (int r = 0; r < X::rows; ++r) o[r] = ::shader_math::hlsl::dot(m.row_[r], v);
-        return o;
+        if constexpr (X::rows >= 2 && K >= 2 && !std::is_same_v<E, bool>) {
+            return vector<E, X::rows>(detail::dot_regs<K, X::rows>(m.row_, v));
+        } else {
+            vector<E, X::rows> o;
+            for (int r = 0; r < X::rows; ++r) o[r] = ::shader_math::hlsl::dot(m.row_[r], v);
+            return o;
+        }
     } else {
         constexpr int K = X::cols < Y::rows ? X::cols : Y::rows;
         const matrix<E, X::rows, K> l = detail::hconv<E, detail::hshape_mat(X::rows, K)>(a);

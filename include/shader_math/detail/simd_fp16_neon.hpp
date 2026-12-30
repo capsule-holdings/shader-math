@@ -52,6 +52,8 @@ struct hops {
     template <int I>
     static SHADER_MATH_INLINE hreg bcast(hreg v) { return vdup_lane_f16(v, I); }
 
+    static SHADER_MATH_INLINE hreg even(hreg a, hreg b) { return vuzp1_f16(a, b); }
+    static SHADER_MATH_INLINE hreg odd(hreg a, hreg b) { return vuzp2_f16(a, b); }
     static SHADER_MATH_INLINE hreg add(hreg a, hreg b) { return vadd_f16(a, b); }
     static SHADER_MATH_INLINE hreg sub(hreg a, hreg b) { return vsub_f16(a, b); }
     static SHADER_MATH_INLINE hreg mul(hreg a, hreg b) { return vmul_f16(a, b); }
