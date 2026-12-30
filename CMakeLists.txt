@@ -31,7 +31,10 @@ else()
     set(SHADER_MATH_IS_TOP_LEVEL OFF)
 endif()
 
-set(CMAKE_CXX_STANDARD 20)
+# C++20 is the minimum; -DCMAKE_CXX_STANDARD=23 (or 26) builds with a newer one
+if(NOT CMAKE_CXX_STANDARD)
+    set(CMAKE_CXX_STANDARD 20)
+endif()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 

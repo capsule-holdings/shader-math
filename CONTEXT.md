@@ -221,8 +221,8 @@ nearest ancestor that passed CI contains only documentation).
   x86-64-v3 = FMA+AVX), Linux ARM
   (NEON / armv8.2-a+fp16), FORCE_SCALAR (x64 / ARM)
 - Compilers: g++ / clang++, MSVC (SSE2 / `/arch:AVX2` / ARM64), clang-cl, Apple Clang (macOS arm64),
-  minimum versions (gcc 10 x64 / ARM, clang 14)
-- Quality: Debug ASan/UBSan, codegen checks (disassembly is used to confirm fmadd / roundps / inlining),
+  minimum versions (gcc 10 x64 / ARM, clang 14), C++23 / C++26 (`-DCMAKE_CXX_STANDARD`; C++20 everywhere else)
+- Quality: Debug ASan/UBSan (with `implicit-conversion`), codegen checks (disassembly is used to confirm fmadd / roundps / inlining),
   consumer-side validation of the CMake package (install + `find_package` / `add_subdirectory`)
 - Other: Slang cross-validation (pinned version + sha256; regenerating the committed SPIR-V must produce identical output), GLSL cross-validation
   (glslang → SPIR-V → lavapipe), DXC cross-validation (SPIR-V → lavapipe, and DXIL → D3D12 WARP on Windows), both with the value comparison of the whole

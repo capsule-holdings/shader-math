@@ -1,0 +1,4 @@
+# For -fsanitize-ignorelist in CI's sanitizer job: the C++ standard library's
+# own headers convert -1 to size_t and the like (libstdc++'s <format>).
+[implicit-conversion]
+src:*/include/c++/*
