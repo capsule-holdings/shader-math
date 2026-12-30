@@ -219,8 +219,33 @@ inline constexpr bool is_shader_float_v<shader_float<Lg>> = true;
 // storage. T = element type, N = parent vector width, Lg = language tag,
 // Is... = selected component indices. A vec4 has about 340 of these types, so
 // each member declared here adds to the compile time of every program: what a
-// free function can do is not a member, and v.x is a class of its own.
+// free function can do is not a member, and v.x is a class of its own. Most of
+// them repeat a component (v.xxyz) and are read-only: they have no operator=.
+
 // two components or more: v.xy
+// (the reads, for the two classes below)
+#define SM_SWZ_READS                                                                        \
+    SHADER_MATH_INLINE operator fvec<M, T, Lg>() const { return fvec<M, T, Lg>(d[Is]...); } \
+    /* the other swizzle of a ?: */                                                         \
+    template <int N2, int... Js>                                                            \
+        requires(sizeof...(Js) == sizeof...(Is) &&                                          \
+                 swz_converts(N, lane_list<Is...>{}, N2, lane_list<Js...>{}))               \
+    SHADER_MATH_INLINE operator swz<T, N2, Lg, Js...>() const {                             \
+        swz<T, N2, Lg, Js...> r{};                                                          \
+        ((r.d[Js] = d[Is]), ...);                                                           \
+        return r;                                                                           \
+    }                                                                                       \
+    /* the first component (float(v.zyx)), as for vectors */                                \
+    template <class S>                                                                      \
+        requires VecToScalar<S>                                                             \
+    SHADER_MATH_INLINE explicit operator S() const {                                        \
+        return elem_cast<S>(d[idx[0]]);                                                     \
+    }                                                                                       \
+    /* v.zyx[i] */                                                                          \
+    SHADER_MATH_INLINE T operator[](int i) const { return d[idx[i]]; }
+
+// a component repeats: read-only. The constructor is here to reject c ? v.xx : iv,
+// as for v.xy
 template <class T, int N, class Lg, int... Is>
 struct SHADER_MATH_MAY_ALIAS swz
 #if defined(SHADER_MATH_NESTED_SWIZZLE)
@@ -229,15 +254,43 @@ struct SHADER_MATH_MAY_ALIAS swz
 {
     static constexpr int M = static_cast<int>(sizeof...(Is));
     static constexpr int idx[M] = {Is...};
-    static constexpr bool writable = swz_unique<Is...>();
+    static constexpr bool writable = false;
 #if defined(SHADER_MATH_NESTED_SWIZZLE)
     using swz_store<M, T, N, Lg, Is...>::d;
 #else
     T d[N == 1 ? 1 : 4];
 #endif
 
-    // Trivial copy (a proxy passed by value) is declared explicitly because
-    // the copy assignment below is user-defined.
+    // Trivial copy (a proxy passed by value)
+    swz() = default;
+    swz(const swz&) = default;
+    swz& operator=(const swz&) = delete;
+    template <class V>
+        requires cuts_v<V, T, Lg>
+    swz(const V&) {
+        static_assert(!cuts_v<V, T, Lg>, "shader-math: this vector cannot be assigned here");
+    }
+    SM_SWZ_READS
+};
+
+// every component once: writable
+template <class T, int N, class Lg, int... Is>
+    requires(swz_unique<Is...>())
+struct SHADER_MATH_MAY_ALIAS swz<T, N, Lg, Is...>
+#if defined(SHADER_MATH_NESTED_SWIZZLE)
+    : swz_store<static_cast<int>(sizeof...(Is)), T, N, Lg, Is...>
+#endif
+{
+    static constexpr int M = static_cast<int>(sizeof...(Is));
+    static constexpr int idx[M] = {Is...};
+    static constexpr bool writable = true;
+#if defined(SHADER_MATH_NESTED_SWIZZLE)
+    using swz_store<M, T, N, Lg, Is...>::d;
+#else
+    T d[N == 1 ? 1 : 4];
+#endif
+
+    // Trivial copy, as above; declared because the copy assignment is user-defined
     swz() = default;
     swz(const swz&) = default;
     template <class V>
@@ -245,35 +298,11 @@ struct SHADER_MATH_MAY_ALIAS swz
     swz(const V&) {
         static_assert(!cuts_v<V, T, Lg>, "shader-math: this vector cannot be assigned here");
     }
-    // ---- reads --------------------------------------------------------
-    SHADER_MATH_INLINE operator fvec<M, T, Lg>() const { return fvec<M, T, Lg>(d[Is]...); }
-    // the other swizzle of a ?:
-    template <int N2, int... Js>
-        requires(sizeof...(Js) == sizeof...(Is) &&
-                 swz_converts(N, lane_list<Is...>{}, N2, lane_list<Js...>{}))
-    SHADER_MATH_INLINE operator swz<T, N2, Lg, Js...>() const {
-        swz<T, N2, Lg, Js...> r{};
-        ((r.d[Js] = d[Is]), ...);
-        return r;
-    }
-    // the first component (float(v.zyx)), as for vectors
-    template <class S>
-        requires VecToScalar<S>
-    SHADER_MATH_INLINE explicit operator S() const {
-        return elem_cast<S>(d[idx[0]]);
-    }
-    // v.zyx[i]
-    SHADER_MATH_INLINE T operator[](int i) const { return d[idx[i]]; }
-    SHADER_MATH_INLINE T& operator[](int i)
-        requires writable
-    {
-        return d[idx[i]];
-    }
+    SM_SWZ_READS
+    SHADER_MATH_INLINE T& operator[](int i) { return d[idx[i]]; }
 
     // ---- writes (constraint-based: misuse is a compile error) ----------
-    SHADER_MATH_INLINE swz& operator=(const fvec<M, T, Lg>& v)
-        requires writable
-    {
+    SHADER_MATH_INLINE swz& operator=(const fvec<M, T, Lg>& v) {
         T t[4];
         vops<T>::store4(v.q_, t);
         int k = 0;
@@ -281,23 +310,21 @@ struct SHADER_MATH_MAY_ALIAS swz
         return *this;
     }
     template <class V>
-        requires(writable && cuts_v<V, T, Lg>)
+        requires cuts_v<V, T, Lg>
     SHADER_MATH_INLINE swz& operator=(const V& v) {
         const fvec<M, T, Lg> t = v;
         return *this = t;
     }
-    SHADER_MATH_INLINE swz& operator=(const swz& o)
-        requires writable
-    {
+    SHADER_MATH_INLINE swz& operator=(const swz& o) {
         return *this = fvec<M, T, Lg>(o);  // gather first: handles aliasing (v.xy = v.yx)
     }
     template <int N2, int... Js>
-    SHADER_MATH_INLINE swz& operator=(const swz<T, N2, Lg, Js...>& o)
-        requires(static_cast<int>(sizeof...(Js)) == M && writable)
-    {
+        requires(sizeof...(Js) == sizeof...(Is))
+    SHADER_MATH_INLINE swz& operator=(const swz<T, N2, Lg, Js...>& o) {
         return *this = fvec<M, T, Lg>(o);
     }
 };
+#undef SM_SWZ_READS
 
 // one component: v.x
 template <class T, int N, class Lg, int I>
