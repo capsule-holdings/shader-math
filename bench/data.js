@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798665016744,
+  "lastUpdate": 1798665019123,
   "repoUrl": "https://github.com/capsule-holdings/shader-math",
   "entries": {
     "linux-x64-gcc": [
@@ -40031,6 +40031,220 @@ window.BENCHMARK_DATA = {
           {
             "name": "half4 a * b + c [scalar]",
             "value": 6.654,
+            "unit": "ns/elem"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "1418865+emuesuenu@users.noreply.github.com",
+            "name": "Hidenori Kondo",
+            "username": "emuesuenu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "66c303cf3a064c0c476b8c226f63606ab63f5c8d",
+          "message": "Fix the defects found in a review of every header (#184)\n\n## Why\n\nA read of every header, in four parts, with a reproduction for each finding. The largest: a program that includes only `hlsl.hpp` or only `glsl.hpp` could not compile ordinary matrix code (in v0.8.0 too), because no test included one language's header alone.\n\n## What\n\n**One language's header alone**\n- `float4x4 * float`, `float2x2 b(a)`, `mat3(m2)` and scalar `length(s)` / `normalize(s)` / `distance(s, t)` asked for a type of the other language. The constructors between the two languages' matrices are templates now, and a call on plain scalars computes in the internal vectors.\n\n**Values**\n- NEON `min` / `max`: of two operands that compare equal (the two zeros) the second is returned, as on the other backends. Was FMINNM / FMAXNM, which order the zeros.\n- `pow(v, 2)` with three or four components is `x * x`, as it already was with two and in the scalar backend.\n- `atan2` of two zeros with three or four components gave NaN under `-ffast-math`.\n- `cross`, `determinant` and the dense inverses round both products of `a*b - c*d`. Written as one expression, clang fused one of them, and `cross(v, v)` or the determinant of a matrix with two equal rows was not zero.\n- The scalar backend rounds `a*b + c` once where the target has the instruction (`SHADER_MATH_FUSES`), whatever `-ffp-contract` says, like the SIMD backend there. `double` matrix products under `SHADER_MATH_FORCE_SCALAR` on AArch64 were not fused.\n- The float 3x3 and 4x4 inverses are the same operations on every backend (in registers). The scalar and NEON backends used the dense formulas before, SSE2 its own. **The last bits of `inverse` can differ from 0.8.0.**\n- `usubBorrow(x, y, x)`: the difference was computed after the borrow was written.\n- `b.yx = b` on a bool vector, and `m._m01_m00 = m[0]` (opt-in matrix accessors), read the source while writing it.\n- `lit` takes its power through the library's `pow`.\n\n**Integer components (undefined behaviour before)**\n- HLSL `v.x + 1`, `v.x << 33`, `v.x / 0`, `-v.x`, `i += v.x`, `v.x++`, `m._11++`; GLSL `iv.x /= 0`, `iv.x += k`, and `* / %` between 16-bit components. They used the C++ operators on the converted `int`; now they compute like the vectors (wrap, `x / 0` is all bits set, shift counts modulo the width).\n- Integer matrices convert their float scalars like the vectors do (NaN to 0, saturation).\n\n**Valid code that did not compile**\n- GLSL `atan(1, 1)`, `pow(2, 10)`, `atan(i, 2.0)` (two plain numbers of which none is a `float`), `b4.x = b2.y`, `v.xy.length()`.\n- HLSL `f *= h.x` with a plain `float` or integer on the left and a half component on the right.\n- Between the syntax headers, `double d; d += s;` computed in `float`.\n\n**Other**\n- 32-bit ARM with NEON takes the scalar backend; the NEON backend uses AArch64 instructions and did not build there.\n- `SM_LITERALS_BEGIN` / `SM_LITERALS_END` stayed defined after the include; they are `SHADER_MATH_LITERALS_*` now.\n\n**Speed (AArch64)**\n- An integer vector from float scalars (`int4(a, b, c, d)`): 65 instructions with nine branches to 10 without, through FCVTZS / FCVTZU, which already give the documented results.\n- `inverse`: 3x3 from 58 instructions to 43, 4x4 from 119 to 77.\n\n**Checks added**\n- `tests/conformance/run.py --single` gives each case only its own language's header; CI runs it next to the existing check.\n- `tests/test_hlsl_only.cpp`, `tests/test_glsl_only.cpp`, `tests/test_edge_cases.cpp`, and cases in the fast-math, syntax and matrix-accessor tests.\n- Two conformance cases for `.length()` on a swizzle, with glslang's verdicts.\n- `tests/values/rules.py`: \"the matrix is close to singular\" looked at the first input, not at the matrix that is inverted. `inverse(dm)` of a matrix whose inverse has entries around 1000 was compared, and differed with gcc and FMA on the CI runner.\n\n## Checks\n\n- Unit tests: Apple Clang (NEON and scalar, all ten ctest entries, and with ASan/UBSan), g++ 14 on x86 (SSE2, AVX2+FMA, scalar, scalar with FMA)\n- Conformance: default and `--single`, no unexpected mismatch\n- Stored GPU values: all of DXIL 2262, HLSL SPIR-V 2199, GLSL SPIR-V 1653 cases match; random cases 2170 / 2162 match on the Mac in three configurations and on x86\n- `f2i` / `f2u` against the comparisons they replace: all 2^32 floats, 200M doubles\n- `inverse` on 300k random 3x3 and 4x4 matrices: bit-identical between NEON and scalar, between SSE2 and scalar, and between AArch64 and x86 with FMA (`-ffp-contract=off` on x86, where gcc otherwise fuses on its own)\n- Front-end cost of the headers: unchanged\n- Not run locally: MSVC, clang on Linux, C++23 / C++26; this PR's CI is their first run\n\n## Not changed\n\n- A signaling NaN in `min` / `max`: compilers do not keep it apart from a quiet one, so the result depends on the optimizer.\n- The sums of three or more products in `determinant` still fuse where the compiler does it.",
+          "timestamp": "2026-12-31T05:56:00+09:00",
+          "tree_id": "daa2734be90be23bfac62418b79b2d8f952e80f5",
+          "url": "https://github.com/capsule-holdings/shader-math/commit/66c303cf3a064c0c476b8c226f63606ab63f5c8d"
+        },
+        "date": 1798665018655,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hlsl mul(float4x4, float4x4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 1.257,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [SSE2+SSE4.1+FMA+AVX]",
+            "value": 1.366,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.963,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.797,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 5.086,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [SSE2+SSE4.1+FMA+AVX]",
+            "value": 12.431,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.403,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 1.481,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [SSE2+SSE4.1+FMA+AVX]",
+            "value": 7.848,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.202,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.202,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.35,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 5.047,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 3.75,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 3.939,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 11.153,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 9.687,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 5.643,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [SSE2+SSE4.1+FMA+AVX]",
+            "value": 2.512,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4x4) [scalar]",
+            "value": 9.26,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [scalar]",
+            "value": 1.63,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [scalar]",
+            "value": 1.114,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [scalar]",
+            "value": 3.559,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [scalar]",
+            "value": 6.103,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [scalar]",
+            "value": 19.902,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [scalar]",
+            "value": 0.832,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [scalar]",
+            "value": 0.73,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [scalar]",
+            "value": 8.537,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [scalar]",
+            "value": 0.454,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [scalar]",
+            "value": 0.153,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [scalar]",
+            "value": 0.348,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [scalar]",
+            "value": 7.041,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [scalar]",
+            "value": 7.535,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [scalar]",
+            "value": 7.332,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [scalar]",
+            "value": 12.461,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [scalar]",
+            "value": 28.962,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [scalar]",
+            "value": 5.699,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [scalar]",
+            "value": 3.478,
             "unit": "ns/elem"
           }
         ]
