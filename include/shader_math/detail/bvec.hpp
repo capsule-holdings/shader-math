@@ -134,58 +134,72 @@ struct scalar_value<bswz<N, I, Lg>> {
     using type = bool;
 };
 
-// Two or more components of a bool vector (b.xy), overlaying the mask register
+// Two or more components of a bool vector (b.xy), overlaying the mask register.
+// Read-only where a component repeats, as swz
+#define SM_BSWZN_READS                                                                                          \
+    SHADER_MATH_INLINE operator bvec<K, Lg>() const { return bvec<K, Lg>(ops::lane_b(d, Is)...); }              \
+    /* the other swizzle of a ?:, as for swz */                                                                 \
+    template <int M2, int... Js>                                                                                \
+        requires(sizeof...(Js) == sizeof...(Is) && swz_converts(M, lane_list<Is...>{}, M2, lane_list<Js...>{})) \
+    SHADER_MATH_INLINE operator bswzn<M2, Lg, Js...>() const {                                                  \
+        bswzn<M2, Lg, Js...> r{};                                                                               \
+        ((r.d = mask_with_lane(r.d, Js, ops::lane_b(d, Is))), ...);                                             \
+        return r;                                                                                               \
+    }                                                                                                           \
+    SHADER_MATH_INLINE bool operator[](int i) const {                                                           \
+        constexpr int idx[K] = {Is...};                                                                         \
+        return ops::lane_b(d, idx[i]);                                                                          \
+    }                                                                                                           \
+    template <class S>                                                                                          \
+        requires VecToScalar<S>                                                                                 \
+    SHADER_MATH_INLINE explicit operator S() const {                                                            \
+        return (*this)[0] ? S(1) : S(0);                                                                        \
+    }
+
 template <int M, class Lg, int... Is>
 struct SHADER_MATH_MAY_ALIAS bswzn {
     static constexpr int K = static_cast<int>(sizeof...(Is));
-    static constexpr bool writable = swz_unique<Is...>();
+    static constexpr bool writable = false;
     mreg d;
 
     bswzn() = default;
     bswzn(const bswzn&) = default;
+    bswzn& operator=(const bswzn&) = delete;
+    SM_BSWZN_READS
+};
 
-    SHADER_MATH_INLINE operator bvec<K, Lg>() const { return bvec<K, Lg>(ops::lane_b(d, Is)...); }
-    // the other swizzle of a ?:, as for swz
-    template <int M2, int... Js>
-        requires(sizeof...(Js) == sizeof...(Is) && swz_converts(M, lane_list<Is...>{}, M2, lane_list<Js...>{}))
-    SHADER_MATH_INLINE operator bswzn<M2, Lg, Js...>() const {
-        bswzn<M2, Lg, Js...> r{};
-        ((r.d = mask_with_lane(r.d, Js, ops::lane_b(d, Is))), ...);
-        return r;
-    }
-    SHADER_MATH_INLINE bool operator[](int i) const {
-        constexpr int idx[K] = {Is...};
-        return ops::lane_b(d, idx[i]);
-    }
-    template <class S>
-        requires VecToScalar<S>
-    SHADER_MATH_INLINE explicit operator S() const {
-        return (*this)[0] ? S(1) : S(0);
-    }
-    SHADER_MATH_INLINE bswzn& operator=(const bvec<K, Lg>& v)
-        requires writable
-    {
+template <int M, class Lg, int... Is>
+    requires(swz_unique<Is...>())
+struct SHADER_MATH_MAY_ALIAS bswzn<M, Lg, Is...> {
+    static constexpr int K = static_cast<int>(sizeof...(Is));
+    static constexpr bool writable = true;
+    mreg d;
+
+    bswzn() = default;
+    bswzn(const bswzn&) = default;
+    SM_BSWZN_READS
+
+    SHADER_MATH_INLINE bswzn& operator=(const bvec<K, Lg>& v) {
         int k = 0;
         ((d = mask_with_lane(d, Is, v[k++])), ...);
         return *this;
     }
-    SHADER_MATH_INLINE bswzn& operator=(const bswzn& o)
-        requires writable
-    {
+    SHADER_MATH_INLINE bswzn& operator=(const bswzn& o) {
         return *this = to_bvec(o);
     }
     // HLSL: b.xy = b.z, b.xy = m[1][2] (a plain bool converts to the vector)
     template <class B>
-        requires(writable && !is_glsl_v<Lg> && !std::is_arithmetic_v<B> && BoolArg<B, Lg>)
+        requires(!is_glsl_v<Lg> && !std::is_arithmetic_v<B> && BoolArg<B, Lg>)
     SHADER_MATH_INLINE bswzn& operator=(const B& v) {
         return *this = bvec<K, Lg>(to_bool(v));
     }
     template <int M2, int... Js>
-        requires(writable && sizeof...(Js) == sizeof...(Is))
+        requires(sizeof...(Js) == sizeof...(Is))
     SHADER_MATH_INLINE bswzn& operator=(const bswzn<M2, Lg, Js...>& o) {
         return *this = to_bvec(o);
     }
 };
+#undef SM_BSWZN_READS
 
 // The mask register and the component accessors share one union, with the
 // members of the float vectors of the same width and language (in
