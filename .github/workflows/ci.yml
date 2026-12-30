@@ -7,9 +7,9 @@
 # one GLSL cross-check job (glslang -> SPIR-V -> lavapipe, see docs/glsl_interop.md),
 # one DXC cross-check job (DXC -> SPIR-V -> lavapipe, see docs/slang_compat.md),
 # one DXIL cross-check job (DXC -> DXIL -> D3D12 WARP on Windows x64),
-# macOS arm64 (Apple Clang), the README's minimum compiler versions, and one
-# Debug ASan/UBSan job, a coverage job, and the SDL_GPU demo rendered headless
-# on lavapipe.
+# macOS arm64 (Apple Clang), the README's minimum compiler versions, C++23 and
+# C++26 builds, one Debug ASan/UBSan job, a coverage job, and the SDL_GPU demo
+# rendered headless on lavapipe.
 # Warnings are errors in this repo's own targets.
 # NOTE: the fp16 job compiles FEAT_FP16 instructions unconditionally; the ARM
 # runners must support them (check fphp/asimdhp in /proc/cpuinfo) or the
@@ -164,8 +164,26 @@ jobs:
             cxx: clang++
             build_type: Debug
             packages: libclang-rt-dev
+            # implicit-conversion is not part of "undefined": a conversion
+            # that changes the value has to be spelled out in the headers
             cmake_extra: >-
-              -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+              -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined,implicit-conversion -fno-sanitize-recover=all -fno-omit-frame-pointer"
+          # the language versions after C++20, which users of the headers may
+          # build with (gcc 13, the runner's default, has no C++26)
+          - name: linux-x64-gcc14-cxx26
+            runner: blacksmith-2vcpu-ubuntu-2404
+            cxx: g++-14
+            packages: g++-14
+            cmake_extra: -DCMAKE_CXX_STANDARD=26
+          - name: linux-x64-clang-cxx23
+            runner: blacksmith-2vcpu-ubuntu-2404
+            cxx: clang++
+            cmake_extra: -DCMAKE_CXX_STANDARD=23
+          # /std:c++latest
+          - name: windows-x64-msvc-cxx23
+            runner: blacksmith-2vcpu-windows-2025
+            cxx: cl
+            cmake_extra: -DCMAKE_CXX_STANDARD=23
           - name: linux-x64-gcc10-min
             runner: blacksmith-2vcpu-ubuntu-2204
             cxx: g++-10
