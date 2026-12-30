@@ -9,6 +9,13 @@
 #  error "shader-math: include <shader_math/simd.hpp> instead of detail/int_lane.hpp"
 #endif
 
+// AArch64's conversion instructions already give the results below (NaN to 0,
+// saturation), but the compiler keeps the comparisons in front of them
+#if defined(SHADER_MATH_ISA_NEON) && defined(__aarch64__)
+#  include <arm_neon.h>
+#  define SHADER_MATH_F2I_FCVT 1
+#endif
+
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -53,20 +60,39 @@ struct int_lane {
     // float -> int truncates toward zero; NaN gives 0 and out-of-range values
     // saturate (D3D's ftoi / ftou, AArch64's FCVTZS / FCVTZU)
     static SHADER_MATH_INLINE std::int32_t f2i(float f) {
+#if defined(SHADER_MATH_F2I_FCVT)
+        return vcvts_s32_f32(f);
+#else
         if (!(f == f)) return 0;
         if (f >= 2147483648.0f) return INT32_MAX;
         if (f <= -2147483648.0f) return INT32_MIN;
         return static_cast<std::int32_t>(f);
+#endif
     }
     static SHADER_MATH_INLINE std::uint32_t f2u(float f) {
+#if defined(SHADER_MATH_F2I_FCVT)
+        return vcvts_u32_f32(f);
+#else
         if (!(f > 0.0f)) return 0u;
         if (f >= 4294967296.0f) return UINT32_MAX;
         return static_cast<std::uint32_t>(f);
+#endif
     }
 
     // ... at any integer width (from float or double)
     template <class T>
     static SHADER_MATH_INLINE T f2int(double d) {
+#if defined(SHADER_MATH_F2I_FCVT)
+        if constexpr (std::is_same_v<T, std::int64_t>) {
+            return vcvtd_s64_f64(d);
+        } else if constexpr (std::is_same_v<T, std::uint64_t>) {
+            return vcvtd_u64_f64(d);
+        } else if constexpr (std::is_same_v<T, std::int32_t>) {
+            return vqmovnd_s64(vcvtd_s64_f64(d));
+        } else if constexpr (std::is_same_v<T, std::uint32_t>) {
+            return vqmovnd_u64(vcvtd_u64_f64(d));
+        }
+#endif
         if constexpr (std::is_same_v<T, std::int64_t>) {
             if (!(d == d)) return 0;
             if (d >= 9223372036854775808.0) return INT64_MAX;

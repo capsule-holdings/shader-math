@@ -242,7 +242,13 @@ inline constexpr bool is_shader_float_v<shader_float<Lg>> = true;
         return elem_cast<S>(d[idx[0]]);                                                     \
     }                                                                                       \
     /* v.zyx[i] */                                                                          \
-    SHADER_MATH_INLINE T operator[](int i) const { return d[idx[i]]; }
+    SHADER_MATH_INLINE T operator[](int i) const { return d[idx[i]]; }                      \
+    /* GLSL v.xy.length(): the number of components */                                      \
+    static constexpr int length()                                                           \
+        requires(is_glsl_v<Lg> && sizeof...(Is) >= 2)                                       \
+    {                                                                                       \
+        return static_cast<int>(sizeof...(Is));                                             \
+    }
 
 // a component repeats: read-only. The constructor is here to reject c ? v.xx : iv,
 // as for v.xy
@@ -419,7 +425,7 @@ struct SHADER_MATH_MAY_ALIAS swz<T, N, Lg, I>
     template <class T, int N, class Lg, int I, class S>                                  \
         requires(is_glsl_v<Lg> && CompAssign<S, T, Lg>)                                  \
     SHADER_MATH_INLINE swz<T, N, Lg, I>& operator sym##=(swz<T, N, Lg, I>& a, const S& s) { \
-        a.d[I] sym## = elem_cast<T>(s);                                                  \
+        a.d[I] = lane_apply(a.d[I], elem_cast<T>(s), SHADER_MATH_LANE_OP(sym));          \
         return a;                                                                        \
     }                                                                                    \
     template <class T, int N, class Lg, int... Is, class V>                              \
@@ -447,7 +453,7 @@ SM_SWZ_COMPOUND(/)
     SHADER_MATH_INLINE auto operator sym##sym(swz<T, N, Lg, Is...>& a, int) {            \
         if constexpr (sizeof...(Is) == 1) {                                              \
             const T old = a.d[a.idx[0]];                                                 \
-            a.d[a.idx[0]] = old sym T(1.0f);                                             \
+            a.d[a.idx[0]] = lane_apply(old, T(1.0f), SHADER_MATH_LANE_OP(sym));          \
             return old;                                                                  \
         } else {                                                                         \
             const fvec<static_cast<int>(sizeof...(Is)), T, Lg> old(a);                   \

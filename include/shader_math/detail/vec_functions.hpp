@@ -47,8 +47,13 @@ template <class A, class B>
 SHADER_MATH_INLINE auto cross(const A& a0, const B& b0) {
     const vec_t<A> a = to_vec(a0);
     const vec_t<A> b = to_vec(b0);
-    return vec_t<A>(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
-                    a[0] * b[1] - a[1] * b[0]);
+    // Every product in a statement of its own: written as one expression,
+    // a compiler that fuses within an expression rounds one product of each
+    // pair and not the other, and cross(v, v) is no longer zero.
+    const auto yz = a[1] * b[2], zy = a[2] * b[1];
+    const auto zx = a[2] * b[0], xz = a[0] * b[2];
+    const auto xy = a[0] * b[1], yx = a[1] * b[0];
+    return vec_t<A>(yz - zy, zx - xz, xy - yx);
 }
 template <class A, class B>
     requires(FnMixedVec<A, B> && vec_size_v<A> == 3 && GlslDoubleOrFloatVec<mixed_t<A, B>>)

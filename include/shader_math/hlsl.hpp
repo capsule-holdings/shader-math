@@ -147,7 +147,7 @@ using min10float4 = half4;
 
 // 1.5h. clang only accepts the suffixes of the standard library (h, not H)
 inline namespace literals {
-SM_LITERALS_BEGIN
+SHADER_MATH_LITERALS_BEGIN
 template <char... Cs>
     requires(detail::literal<Cs...>::is_float)
 SHADER_MATH_INLINE half operator""h() {
@@ -161,7 +161,7 @@ SHADER_MATH_INLINE half operator""H() {
     return operator""h<Cs...>();
 }
 #endif
-SM_LITERALS_END
+SHADER_MATH_LITERALS_END
 }  // namespace literals
 #endif
 
@@ -845,9 +845,12 @@ template <class A>
 using hshift_t = std::conditional_t<std::is_same_v<helem_t<A>, bool>, int, helem_t<A>>;
 // Two scalars, one of them a component (v.x): C++ converts the component and
 // uses its own operator. Where that gives another type than HLSL (int for 16
-// bits, a signed result for int and uint16_t) or none at all (half), the
-// operators below take over. A plain double next to float stays with C++,
-// which computes in double.
+// bits, a signed result for int and uint16_t), none at all (half), or leaves
+// results undefined that the vectors define (integers: overflow, x / 0, a
+// shift count beyond the width), the operators below take over. A plain
+// double next to float stays with C++, which computes in double.
+template <class A>
+inline constexpr bool hint_v = std::is_same_v<helem_t<A>, bool> || is_int_elem_v<helem_t<A>>;
 template <class E, class T>
 inline constexpr bool hsame_builtin_v =
     std::is_same_v<E, hlsl_num_t<std::remove_cvref_t<T>>>;
@@ -861,11 +864,11 @@ constexpr bool hcomponent_op() {
         if constexpr (is_half_elem_v<X> || is_half_elem_v<Y>)
             return !Shift;
         else if constexpr (Shift)
-            return !std::is_same_v<decltype(X() << 1), hshift_t<A>>;
+            return hint_v<A> && hint_v<B>;
         else if constexpr (std::is_same_v<A, double> || std::is_same_v<B, double>)
             return false;
         else
-            return !hsame_builtin_v<hop_elem_t<A, B>, decltype(X() + Y())>;
+            return is_int_elem_v<hop_elem_t<A, B>> || !hsame_builtin_v<hop_elem_t<A, B>, decltype(X() + Y())>;
     }
 }
 template <class A, class B, bool Shift = false>
@@ -873,8 +876,6 @@ concept HlslOp = hop_shape<A, B>() != 0 &&
                  (!(HlslScalar<A> && HlslScalar<B>) || hcomponent_op<A, B, Shift>());
 template <class A, class B>
 concept HlslArith = HlslOp<A, B> && !hshared_op<A, B>();
-template <class A>
-inline constexpr bool hint_v = std::is_same_v<helem_t<A>, bool> || is_int_elem_v<helem_t<A>>;
 template <class A, class B>
 concept HlslRem = (HlslOp<A, B> || (HlslScalar<A> && HlslScalar<B> && !(hplain_v<A> && hplain_v<B>) &&
                                     !is_int_elem_v<hop_elem_t<A, B>>)) &&
@@ -885,12 +886,11 @@ concept HlslBits = HlslArith<A, B> && hint_v<A> && hint_v<B>;
 template <class A, class B>
 concept HlslShift = HlslOp<A, B, true> && hint_v<A> && hint_v<B>;
 
-// the operand of a unary operator: also a component of 16 bits
+// the operand of a unary operator: also a half or integer component
 template <class A>
 concept HlslUnary =
     ((HlslVec<A> || HlslMat<A>) && !VecLike<A>) ||
-    (HlslScalar<A> && !hplain_v<A> && (is_half_elem_v<helem_t<A>> ||
-                                       (is_int_elem_v<helem_t<A>> && sizeof(helem_t<A>) == 2)));
+    (HlslScalar<A> && !hplain_v<A> && (is_half_elem_v<helem_t<A>> || is_int_elem_v<helem_t<A>>));
 
 // Assignment to an lvalue argument: the value cut to its shape and converted
 template <class A>
@@ -908,8 +908,8 @@ template <class A, class B>
 concept HlslCompound =
     (HlslLvalue<A> ||
      (hplain_v<A> && !std::is_const_v<A> && HlslArg<A> &&
-      (!HlslScalar<B> || (!hplain_v<B> && (is_half_elem_v<A> || (std::is_same_v<A, double> &&
-                                                                 is_half_elem_v<helem_t<B>>)))))) &&
+      (!HlslScalar<B> ||
+       (!hplain_v<B> && (is_half_elem_v<A> || is_half_elem_v<helem_t<B>> || is_int_elem_v<A>))))) &&
     HlslArg<B> && hassignable(hshape_v<A>, hshape_v<B>);
 // The type a += b computes in. A double on the left is a variable, not a literal
 template <class A, class B>
@@ -1512,7 +1512,7 @@ SHADER_MATH_INLINE detail::hvec<4, T> lit(const S0& n_dot_l, const S1& n_dot_h, 
     const float l = detail::hat<float>(n_dot_l, 0);
     const float h = detail::hat<float>(n_dot_h, 0);
     const float diffuse = l < 0.0f ? 0.0f : l;
-    const float specular = (l < 0.0f || h < 0.0f) ? 0.0f : std::pow(h, detail::hat<float>(m, 0));
+    const float specular = (l < 0.0f || h < 0.0f) ? 0.0f : detail::core::pow_lane(h, detail::hat<float>(m, 0));
     return detail::hvec<4, T>(detail::hvec<4, detail::lazy_t<float, S0>>(1.0f, diffuse, specular, 1.0f));
 }
 

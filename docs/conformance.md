@@ -29,6 +29,9 @@ python3 tests/conformance/run.py --cxx clang++ --verbose -- -I<boost>/include
 # the opt-in shader syntax (syntax.hpp) instead of the plain library
 python3 tests/conformance/run.py --cxx g++ --syntax -- -fno-operator-names -DSHADER_MATH_NO_OPERATOR_NAMES
 
+# each case with only its own language's header (hlsl.hpp or glsl.hpp) instead of shader_math.hpp
+python3 tests/conformance/run.py --cxx g++ --single
+
 # Check for regressions against the CI baseline (fails on any unexpected mismatch)
 python3 tests/conformance/run.py --cxx g++ --check tests/conformance/known_mismatches.txt
 

@@ -75,6 +75,7 @@ struct ops {
     static SHADER_MATH_INLINE float sum4(freg v) { return vaddv_f32(vget_low_f32(vpaddq_f32(v, v))); }
     static SHADER_MATH_INLINE freg swap_pairs(freg a) { return vrev64q_f32(a); }
     static SHADER_MATH_INLINE freg swap_halves(freg a) { return vextq_f32(a, a, 2); }
+    static SHADER_MATH_INLINE freg yzx(freg a) { return vcopyq_laneq_f32(vextq_f32(a, a, 1), 2, a, 0); }
 
     static SHADER_MATH_INLINE freg add(freg a, freg b) { return vaddq_f32(a, b); }
     static SHADER_MATH_INLINE freg sub(freg a, freg b) { return vsubq_f32(a, b); }
@@ -88,9 +89,16 @@ struct ops {
     static SHADER_MATH_INLINE freg fnmadd_once(freg a, freg b, freg c) { return vfmsq_f32(c, a, b); }
 
     static SHADER_MATH_INLINE freg abs(freg a) { return vabsq_f32(a); }
-    // min / max ignore a NaN operand (IEEE minNum / maxNum), as D3D defines them
-    static SHADER_MATH_INLINE freg min(freg a, freg b) { return vminnmq_f32(a, b); }
-    static SHADER_MATH_INLINE freg max(freg a, freg b) { return vmaxnmq_f32(a, b); }
+    // min / max ignore a NaN operand, as D3D defines them: b where a is NaN,
+    // a where b is, otherwise a if it compares below (above) b. Not FMINNM /
+    // FMAXNM, which order the two zeros where the other backends return the
+    // second operand.
+    static SHADER_MATH_INLINE freg min(freg a, freg b) {
+        return vbslq_f32(vornq_u32(vcltq_f32(a, b), vceqq_f32(b, b)), a, b);
+    }
+    static SHADER_MATH_INLINE freg max(freg a, freg b) {
+        return vbslq_f32(vornq_u32(vcgtq_f32(a, b), vceqq_f32(b, b)), a, b);
+    }
     static SHADER_MATH_INLINE freg sqrt(freg a) { return vsqrtq_f32(a); }
 
     static SHADER_MATH_INLINE freg rnd_floor(freg v) { return vrndmq_f32(v); }

@@ -269,8 +269,11 @@ class Rule:
                 return ORDER
         if calls("normalize", e) and max(map(abs, inp[0])) < 1e-18:
             return "the squared length underflows"
-        if calls("inverse", e) and self.degenerate(inp[0]):
-            return "the matrix is close to singular"
+        for m in re.finditer(r"\binverse\s*(?=\()", e):
+            # the matrix that is inverted, where it is an input by its name
+            arg = split_args(e, m.end())[:1]
+            if self.degenerate(inp[self.names[arg[0]][0]] if arg and arg[0] in self.names else inp[0]):
+                return "the matrix is close to singular"
         if calls("refract", e):
             k, size = self.refract(e, inp)
             if abs(k) < 0.05 * size:

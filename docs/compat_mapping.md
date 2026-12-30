@@ -83,7 +83,7 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | Matrix index `m[i]` | ○ (row) | ○ (column) | ○ / ○ | |
 | `m._m00` / `m._11` | ○ | − | ○ / − | |
 | Multiple matrix components `m._m00_m11` | ○ | − | △ / − | Opt-in via `SHADER_MATH_MATRIX_SWIZZLE` (2 components) / `SHADER_MATH_MATRIX_SWIZZLE3` (3 components) |
-| `.length()` | − | ○ (component count; column count for matrices) | − / ○ | |
+| `.length()` | − | ○ (component count; column count for matrices) | − / ○ | Also on a swizzle of two or more components (`v.xy.length()`) |
 | Reading bool vector components `b.x` / `b[i]` | ○ | ○ | ○ / ○ | |
 | Writing bool vector components `b.x = true`, `b.x = c.y`, `b[i] = true` | ○ | ○ | ○ / ○ | Assign a bool or another component. HLSL also takes numbers (`b.x = 1`) |
 | Bool vector swizzles `b.xy`, `b.zy = c.xy` | ○ | ○ | ○ / ○ | Read, write, and `.stpq` in GLSL. Two different ones work as the branches of `?:` |
@@ -120,7 +120,7 @@ matrices is HLSL only (GLSL functions take only genType).
 | `round` | `round` / `roundEven` | ○ / ○ | .5 rounds to even (same as DXC; GLSL `round` has an implementation-defined direction, so it is made the same as `roundEven`). An unqualified scalar `round(s)` is ambiguous with libc++ / MSVC (△; write `hlsl::round(s)`) |
 | `frac` | `fract` | ○ / ○ | |
 | `fmod` (trunc-based, sign of x) | `mod` (floor-based, sign of y) | ○ / ○ | The meanings differ. `fmod(-7, 3) = -1`, `mod(-7, 3) = 2` |
-| `min` `max` `clamp` | Same names | ○ / ○ | NaN follows IEEE minNum / maxNum (the D3D rule). Same on all backends |
+| `min` `max` `clamp` | Same names | ○ / ○ | A NaN operand is ignored (the D3D rule). Of two operands that compare equal, the two zeros, the second is returned. Same on all backends |
 | `saturate` | − | ○ / − | In GLSL, use `clamp(x, 0.0, 1.0)` |
 | `lerp` (`a + t*(b - a)`) | `mix` (`x*(1 - a) + y*a`) | ○ / ○ | They differ only in rounding |
 | − | `mix(x, y, bvec)` | − / ○ | y for true components. x and y are vectors of any type, bvecs included; a scalar is an error, as in GLSL |
@@ -144,8 +144,8 @@ matrices is HLSL only (GLSL functions take only genType).
 | `isfinite` `isnormal` | − | ○ / − | HLSL classifies a `double` after converting it to float, as DXC does (`isfinite(1e200)` is false) |
 | `sincos(x, out s, out c)` | − | ○ / − | |
 | `dot` `cross` `length` `distance` `normalize` `reflect` `refract` `faceforward` | Same names | ○ / ○ | Scalar versions are also allowed. `refract` returns zero on total internal reflection |
-| `transpose` `determinant` | Same names | ○ / ○ | |
-| − (there is no `inverse`) | `inverse` | − / ○ | For HLSL matrices, use the extension `shader_math::ext::inverse(m)` (available only when called qualified) |
+| `transpose` `determinant` | Same names | ○ / ○ | Both products of a 2x2 minor are rounded, so the determinant of a matrix with two equal rows is 0 (where the compiler does not fuse across statements; see "Values") |
+| − (there is no `inverse`) | `inverse` | − / ○ | For HLSL matrices, use the extension `shader_math::ext::inverse(m)` (available only when called qualified). The float 3x3 and 4x4 inverses are the same operations on every backend |
 | − | `matrixCompMult` `outerProduct` | − / ○ | In HLSL, the component-wise product is `*` |
 | `all` `any` (numeric and bool vectors, matrices, scalars) | `all` `any` (bvec only) | ○ / ○ | For numeric values, nonzero is true (NaN is also true). HLSL also accepts a scalar bool (`all(c)`) |
 | − | `lessThan` `lessThanEqual` `greaterThan` `greaterThanEqual` `equal` `notEqual` | − / ○ | |

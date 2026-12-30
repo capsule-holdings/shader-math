@@ -141,7 +141,7 @@ using f64mat4x4 = dmat4x4;
 // `using namespace shader_math::glsl::int16_literals;`: next to <chrono> 1s would
 // be ambiguous or become an int16_t
 namespace int16_literals {
-SM_LITERALS_BEGIN
+SHADER_MATH_LITERALS_BEGIN
 template <char... Cs>
     requires(detail::literal<Cs...>::is_uint16)
 constexpr int16_t operator""s() {
@@ -152,14 +152,14 @@ template <char... Cs>
 constexpr uint16_t operator""us() {
     return static_cast<uint16_t>(detail::literal<Cs...>::read_int());
 }
-SM_LITERALS_END
+SHADER_MATH_LITERALS_END
 }  // namespace int16_literals
 
 // clang only accepts the suffixes of the standard library, so these work with
 // gcc and MSVC alone: 1S, 2US, 1.5hf, and 1.5lf for a double
 #if !defined(__clang__)
 inline namespace literals {
-SM_LITERALS_BEGIN
+SHADER_MATH_LITERALS_BEGIN
 template <char... Cs>
     requires(detail::literal<Cs...>::is_uint16)
 constexpr int16_t operator""S() {
@@ -196,7 +196,7 @@ SHADER_MATH_INLINE detail::half_t operator""HF() {
     return static_cast<detail::half_t>(v);
 }
 #endif
-SM_LITERALS_END
+SHADER_MATH_LITERALS_END
 }  // namespace literals
 #endif
 
@@ -753,8 +753,10 @@ SHADER_MATH_INLINE auto uaddCarry(const A& x, const B& y, detail::vec_t<A>& carr
 template <class A, class B>
     requires(detail::VecOf<A, lang_tag> && std::is_same_v<detail::vec_elem_t<A>, uint> && detail::SameVec<A, B>)
 SHADER_MATH_INLINE auto usubBorrow(const A& x, const B& y, detail::vec_t<A>& borrow) {
+    // the difference first: borrow may be x or y
+    const detail::vec_t<A> d = detail::to_vec(x) - detail::to_vec(y);
     borrow = detail::vec_t<A>(lessThan(x, y));
-    return detail::to_vec(x) - detail::to_vec(y);
+    return d;
 }
 template <class A, class B>
     requires(detail::VecOf<A, lang_tag> && std::is_same_v<detail::vec_elem_t<A>, uint> && detail::SameVec<A, B>)
@@ -1022,14 +1024,14 @@ SHADER_MATH_INT_SCALAR_FNS
 // a half scalar next to a literal or an int: these have no double overload to
 // make it ambiguous, and compute in float
 #define SM_GLSL_HALF_LITERAL(name)                                                \
-    template <class B>                                                            \
-        requires detail::HalfWithLiteral<detail::half_t, B>                       \
-    SHADER_MATH_INLINE float name(const detail::half_t& a, const B& b) {          \
+    template <class A, class B>                                                   \
+        requires(std::is_same_v<A, detail::half_t> && detail::HalfWithLiteral<detail::half_t, B>) \
+    SHADER_MATH_INLINE float name(const A& a, const B& b) {                       \
         return ::shader_math::glsl::name(static_cast<detail::lazy_t<float, B>>(a), static_cast<float>(b)); \
     }                                                                             \
-    template <class A>                                                            \
-        requires detail::HalfWithLiteral<A, detail::half_t>                       \
-    SHADER_MATH_INLINE float name(const A& a, const detail::half_t& b) {          \
+    template <class A, class B>                                                   \
+        requires(std::is_same_v<B, detail::half_t> && detail::HalfWithLiteral<A, detail::half_t>) \
+    SHADER_MATH_INLINE float name(const A& a, const B& b) {                       \
         return ::shader_math::glsl::name(static_cast<detail::lazy_t<float, A>>(a), static_cast<float>(b)); \
     }
 SM_GLSL_HALF_LITERAL(pow)
@@ -1064,13 +1066,17 @@ SM_GLSL_LITERAL(exp2)
 SM_GLSL_LITERAL(log)
 SM_GLSL_LITERAL(log2)
 #undef SM_GLSL_LITERAL
+// ... nor for two plain numbers of which none is a float: literals and ints
+// (atan(1, 1), pow(2.0, n)), which GLSL converts to float
 template <class A, class B>
-    requires(std::is_same_v<A, double> && std::is_same_v<B, double>)
+    requires((std::is_same_v<A, double> || detail::is_int_scalar_v<A>) &&
+             (std::is_same_v<B, double> || detail::is_int_scalar_v<B>))
 SHADER_MATH_INLINE float pow(const A& a, const B& b) {
     return ::shader_math::glsl::pow(static_cast<detail::lazy_t<float, A>>(a), static_cast<float>(b));
 }
 template <class A, class B>
-    requires(std::is_same_v<A, double> && std::is_same_v<B, double>)
+    requires((std::is_same_v<A, double> || detail::is_int_scalar_v<A>) &&
+             (std::is_same_v<B, double> || detail::is_int_scalar_v<B>))
 SHADER_MATH_INLINE float atan(const A& y, const B& x) {
     return ::shader_math::glsl::atan(static_cast<detail::lazy_t<float, A>>(y), static_cast<float>(x));
 }
@@ -1148,9 +1154,20 @@ namespace glsl {
     }
 SM_GLSL_SHORT_OP(+, GlslShortOp, E)
 SM_GLSL_SHORT_OP(-, GlslShortOp, E)
-SM_GLSL_SHORT_OP(*, GlslShortOp, E)
-SM_GLSL_SHORT_OP(/, GlslShortOp, E)
-SM_GLSL_SHORT_OP(%, GlslShortIntOp, E)
+// * / %: integers through the vector operators. (C++ would promote the two
+// 16-bit operands to int, where 65535 * 65535 overflows and x / 0 traps.)
+#define SM_GLSL_SHORT_ARITH(sym, cond)                                                   \
+    template <class A, class B>                                                          \
+        requires detail::cond<A, B>                                                      \
+    SHADER_MATH_INLINE auto operator sym(const A& a, const B& b) {                       \
+        using E = detail::gshort_t<A, B>;                                                \
+        return detail::lane_apply<E>(static_cast<E>(detail::gconv<E>(a)),                \
+                                     static_cast<E>(detail::gconv<E>(b)), SHADER_MATH_LANE_OP(sym)); \
+    }
+SM_GLSL_SHORT_ARITH(*, GlslShortOp)
+SM_GLSL_SHORT_ARITH(/, GlslShortOp)
+SM_GLSL_SHORT_ARITH(%, GlslShortIntOp)
+#undef SM_GLSL_SHORT_ARITH
 SM_GLSL_SHORT_OP(&, GlslShortIntOp, E)
 SM_GLSL_SHORT_OP(|, GlslShortIntOp, E)
 SM_GLSL_SHORT_OP(^, GlslShortIntOp, E)

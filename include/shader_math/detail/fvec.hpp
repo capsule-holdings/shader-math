@@ -320,13 +320,13 @@ struct fvec<1, T, Lg> {
     SHADER_MATH_INLINE fvec& operator++()
         requires(!std::is_same_v<T, bool>)
     {
-        comp_[0] = static_cast<T>(comp_[0] + T(1));
+        comp_[0] = lane_apply(comp_[0], T(1), SHADER_MATH_LANE_OP(+));
         return *this;
     }
     SHADER_MATH_INLINE fvec& operator--()
         requires(!std::is_same_v<T, bool>)
     {
-        comp_[0] = static_cast<T>(comp_[0] - T(1));
+        comp_[0] = lane_apply(comp_[0], T(1), SHADER_MATH_LANE_OP(-));
         return *this;
     }
     SHADER_MATH_INLINE fvec operator++(int)

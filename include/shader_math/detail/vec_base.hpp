@@ -499,5 +499,17 @@ SHADER_MATH_INLINE void gather_components(T* out, int n, const As&... as) {
     (put_components<T>(out, k, n, as), ...);
 }
 
+// f(a, b) on one component (v.x += s, v.x++, m._11--). Integers compute in
+// the vector operators, which wrap and define the division (no overflow that
+// C++ leaves undefined, no trap); the others compute directly.
+template <class T, class F>
+SHADER_MATH_INLINE T lane_apply(const T& a, const T& b, F f) {
+    if constexpr (is_int_elem_v<T>)
+        return f(fvec<2, T, lane_tag>(a), fvec<2, T, lane_tag>(b))[0];
+    else
+        return static_cast<T>(f(a, b));
+}
+#define SHADER_MATH_LANE_OP(sym) [](const auto& x_, const auto& y_) { return x_ sym y_; }
+
 }  // namespace detail
 }  // namespace shader_math

@@ -115,27 +115,27 @@ struct SHADER_MATH_MAY_ALIAS mswz {
     SHADER_MATH_INLINE mswz& operator++()
         requires valid
     {
-        d[RI * 4 + CI] += T(1.0f);
+        d[RI * 4 + CI] = lane_apply(d[RI * 4 + CI], T(1.0f), SHADER_MATH_LANE_OP(+));
         return *this;
     }
     SHADER_MATH_INLINE mswz& operator--()
         requires valid
     {
-        d[RI * 4 + CI] -= T(1.0f);
+        d[RI * 4 + CI] = lane_apply(d[RI * 4 + CI], T(1.0f), SHADER_MATH_LANE_OP(-));
         return *this;
     }
     SHADER_MATH_INLINE T operator++(int)
         requires valid
     {
         const T old = d[RI * 4 + CI];
-        d[RI * 4 + CI] = old + T(1.0f);
+        d[RI * 4 + CI] = lane_apply(old, T(1.0f), SHADER_MATH_LANE_OP(+));
         return old;
     }
     SHADER_MATH_INLINE T operator--(int)
         requires valid
     {
         const T old = d[RI * 4 + CI];
-        d[RI * 4 + CI] = old - T(1.0f);
+        d[RI * 4 + CI] = lane_apply(old, T(1.0f), SHADER_MATH_LANE_OP(-));
         return old;
     }
 };
@@ -257,8 +257,10 @@ struct SHADER_MATH_MAY_ALIAS mmswz {
     SHADER_MATH_INLINE mmswz& operator=(const hvec<K, T>& v)
         requires(writable)
     {
+        // read first: v may be a row of the matrix these elements are part of
+        const hvec<K, T> src(v);
         int k = 0;
-        ((d[F] = v[k++]), ...);
+        ((d[F] = src[k++]), ...);
         return *this;
     }
     SHADER_MATH_INLINE mmswz& operator=(const mmswz& o)
@@ -428,32 +430,54 @@ SM_MX_STORE(4, 4)
 // ---- determinant / inverse cores on packed dense row-major arrays ----------
 // Templated on the element type; every operation rounds in T (true fp16 on
 // FEAT_FP16 halves, promoted-per-op elsewhere).
+//
+// a*b - c*d with both products rounded. Each in a statement of its own:
+// written as one expression, a compiler that fuses within an expression
+// rounds one product and not the other, and the difference of two equal
+// products is no longer zero.
+template <class T>
+SHADER_MATH_INLINE T minor2(const T& a, const T& b, const T& c, const T& d) {
+    const T ab = a * b;
+    const T cd = c * d;
+    return ab - cd;
+}
+
 template <class T>
 SHADER_MATH_INLINE T det2(const T* m) {
-    return m[0] * m[3] - m[1] * m[2];
+    return minor2(m[0], m[3], m[1], m[2]);
 }
 
 template <class T>
 SHADER_MATH_INLINE T det3(const T* m) {
-    return m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) +
-           m[2] * (m[3] * m[7] - m[4] * m[6]);
+    const T c0 = minor2(m[4], m[8], m[5], m[7]);
+    const T c1 = minor2(m[5], m[6], m[3], m[8]);
+    const T c2 = minor2(m[3], m[7], m[4], m[6]);
+    return m[0] * c0 + m[1] * c1 + m[2] * c2;
 }
+
+// the twelve minors of two rows that the 4x4 determinant and inverse share
+template <class T>
+struct minors4 {
+    T s0, s1, s2, s3, s4, s5, c0, c1, c2, c3, c4, c5;
+    SHADER_MATH_INLINE explicit minors4(const T* m)
+        : s0(minor2(m[0], m[5], m[1], m[4])),
+          s1(minor2(m[0], m[6], m[2], m[4])),
+          s2(minor2(m[0], m[7], m[3], m[4])),
+          s3(minor2(m[1], m[6], m[2], m[5])),
+          s4(minor2(m[1], m[7], m[3], m[5])),
+          s5(minor2(m[2], m[7], m[3], m[6])),
+          c0(minor2(m[8], m[13], m[9], m[12])),
+          c1(minor2(m[8], m[14], m[10], m[12])),
+          c2(minor2(m[8], m[15], m[11], m[12])),
+          c3(minor2(m[9], m[14], m[10], m[13])),
+          c4(minor2(m[9], m[15], m[11], m[13])),
+          c5(minor2(m[10], m[15], m[11], m[14])) {}
+    SHADER_MATH_INLINE T det() const { return s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0; }
+};
 
 template <class T>
 SHADER_MATH_INLINE T det4(const T* m) {
-    const T s0 = m[0] * m[5] - m[1] * m[4];
-    const T s1 = m[0] * m[6] - m[2] * m[4];
-    const T s2 = m[0] * m[7] - m[3] * m[4];
-    const T s3 = m[1] * m[6] - m[2] * m[5];
-    const T s4 = m[1] * m[7] - m[3] * m[5];
-    const T s5 = m[2] * m[7] - m[3] * m[6];
-    const T c5 = m[10] * m[15] - m[11] * m[14];
-    const T c4 = m[9] * m[15] - m[11] * m[13];
-    const T c3 = m[9] * m[14] - m[10] * m[13];
-    const T c2 = m[8] * m[15] - m[11] * m[12];
-    const T c1 = m[8] * m[14] - m[10] * m[12];
-    const T c0 = m[8] * m[13] - m[9] * m[12];
-    return s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0;
+    return minors4<T>(m).det();
 }
 
 template <class T>
@@ -467,33 +491,27 @@ SHADER_MATH_INLINE void inv2(const T* m, T* o) {
 
 template <class T>
 SHADER_MATH_INLINE void inv3(const T* m, T* o) {
-    const T id = T(1.0f) / det3(m);
-    o[0] = (m[4] * m[8] - m[5] * m[7]) * id;
-    o[1] = (m[2] * m[7] - m[1] * m[8]) * id;
-    o[2] = (m[1] * m[5] - m[2] * m[4]) * id;
-    o[3] = (m[5] * m[6] - m[3] * m[8]) * id;
-    o[4] = (m[0] * m[8] - m[2] * m[6]) * id;
-    o[5] = (m[2] * m[3] - m[0] * m[5]) * id;
-    o[6] = (m[3] * m[7] - m[4] * m[6]) * id;
-    o[7] = (m[1] * m[6] - m[0] * m[7]) * id;
-    o[8] = (m[0] * m[4] - m[1] * m[3]) * id;
+    const T c0 = minor2(m[4], m[8], m[5], m[7]);
+    const T c1 = minor2(m[5], m[6], m[3], m[8]);
+    const T c2 = minor2(m[3], m[7], m[4], m[6]);
+    const T id = T(1.0f) / (m[0] * c0 + m[1] * c1 + m[2] * c2);
+    o[0] = c0 * id;
+    o[1] = minor2(m[2], m[7], m[1], m[8]) * id;
+    o[2] = minor2(m[1], m[5], m[2], m[4]) * id;
+    o[3] = c1 * id;
+    o[4] = minor2(m[0], m[8], m[2], m[6]) * id;
+    o[5] = minor2(m[2], m[3], m[0], m[5]) * id;
+    o[6] = c2 * id;
+    o[7] = minor2(m[1], m[6], m[0], m[7]) * id;
+    o[8] = minor2(m[0], m[4], m[1], m[3]) * id;
 }
 
 template <class T>
 SHADER_MATH_INLINE void inv4(const T* m, T* o) {
-    const T s0 = m[0] * m[5] - m[1] * m[4];
-    const T s1 = m[0] * m[6] - m[2] * m[4];
-    const T s2 = m[0] * m[7] - m[3] * m[4];
-    const T s3 = m[1] * m[6] - m[2] * m[5];
-    const T s4 = m[1] * m[7] - m[3] * m[5];
-    const T s5 = m[2] * m[7] - m[3] * m[6];
-    const T c5 = m[10] * m[15] - m[11] * m[14];
-    const T c4 = m[9] * m[15] - m[11] * m[13];
-    const T c3 = m[9] * m[14] - m[10] * m[13];
-    const T c2 = m[8] * m[15] - m[11] * m[12];
-    const T c1 = m[8] * m[14] - m[10] * m[12];
-    const T c0 = m[8] * m[13] - m[9] * m[12];
-    const T id = T(1.0f) / (s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0);
+    const minors4<T> k(m);
+    const T s0 = k.s0, s1 = k.s1, s2 = k.s2, s3 = k.s3, s4 = k.s4, s5 = k.s5;
+    const T c0 = k.c0, c1 = k.c1, c2 = k.c2, c3 = k.c3, c4 = k.c4, c5 = k.c5;
+    const T id = T(1.0f) / k.det();
 
     o[0] = (m[5] * c5 - m[6] * c4 + m[7] * c3) * id;
     o[1] = (-m[1] * c5 + m[2] * c4 - m[3] * c3) * id;
@@ -621,9 +639,9 @@ SHADER_MATH_INLINE T det_regs(const fvec<N, T, Lg>* regs) {
 
 // float 4x4 inverse in registers: Cramer's rule over a transposed, pair-
 // rotated copy (the Intel AP-928 arrangement), so every lane move is one of
-// the single-instruction shuffles. Used on SSE2 only: on AArch64 (gcc, CI
-// runners) it measured no faster than the dense path, and the scalar
-// backend's dense path is what compilers vectorize across loop iterations.
+// the single-instruction shuffles. Every backend uses it, the scalar one
+// too: the operations and their order are the same on all of them, and so
+// are the results.
 template <class Lg>
 SHADER_MATH_INLINE void inv4_regs(const fvec<4, float, Lg>* in, fvec<4, float, Lg>* out) {
     using O = vops<float>;
@@ -690,17 +708,38 @@ SHADER_MATH_INLINE void inv4_regs(const fvec<4, float, Lg>* in, fvec<4, float, L
     out[3] = fvec<4, float, Lg>(O::mul(minor3, id));
 }
 
+// float 3x3 inverse in registers, with the registers as rows a, b, c: the
+// cofactors are b x c, c x a and a x b, the determinant is a . (b x c), and
+// the inverse is their transpose over it. The same on every backend.
+template <class Lg>
+SHADER_MATH_INLINE void inv3_regs(const fvec<3, float, Lg>* in, fvec<3, float, Lg>* out) {
+    using O = vops<float>;
+    using R = vreg<float>;
+    const R a = in[0].q_, b = in[1].q_, c = in[2].q_;
+    const R ya = O::yzx(a), yb = O::yzx(b), yc = O::yzx(c);
+    // x y z of p x q = yzx(p * yzx(q) - yzx(p) * q), both products rounded
+    const R k0 = O::yzx(O::sub(O::mul(b, yc), O::mul(yb, c)));
+    const R k1 = O::yzx(O::sub(O::mul(c, ya), O::mul(yc, a)));
+    const R k2 = O::yzx(O::sub(O::mul(a, yb), O::mul(ya, b)));
+    const R d = O::mul(a, k0);
+    const R det = O::add(O::add(O::template bcast<0>(d), O::template bcast<1>(d)), O::template bcast<2>(d));
+    const R id = O::div(O::splat(1.0f), det);
+    const R e01 = O::even(k0, k1), o01 = O::odd(k0, k1);  // x0 z0 x1 z1, y0 . y1 .
+    const R e2 = O::even(k2, k2), o2 = O::odd(k2, k2);
+    out[0] = fvec<3, float, Lg>(O::mul(O::even(e01, e2), id));
+    out[1] = fvec<3, float, Lg>(O::mul(O::even(o01, o2), id));
+    out[2] = fvec<3, float, Lg>(O::mul(O::odd(e01, e2), id));
+}
+
 template <int N, class T, class Lg>
 SHADER_MATH_INLINE void inv_regs(const fvec<N, T, Lg>* in, fvec<N, T, Lg>* out) {
     if constexpr (N == 1) {
         out[0][0] = T(1.0f) / in[0][0];
-    } else
-#if defined(SHADER_MATH_ISA_SSE2)
-    if constexpr (N == 4 && std::is_same_v<T, float>) {
+    } else if constexpr (N == 4 && std::is_same_v<T, float>) {
         inv4_regs(in, out);
-    } else
-#endif
-    {
+    } else if constexpr (N == 3 && std::is_same_v<T, float>) {
+        inv3_regs(in, out);
+    } else {
         T p[N * N];
         T q[N * N];
         pack_dense<N, N>(in, p);
@@ -809,14 +848,14 @@ struct matrix
     template <class S>
         requires detail::CvtScalar<S, T>
     SHADER_MATH_INLINE matrix(const S& s) SM_HMAT_INIT {
-        for (int r = 0; r < R; ++r) row_[r] = detail::hvec<C, T>(static_cast<T>(s));
+        for (int r = 0; r < R; ++r) row_[r] = detail::hvec<C, T>(detail::elem_cast<T>(s));
     }
 
     // R*C scalars, row-major fill (HLSL constructor order).
     template <class... S>
         requires(sizeof...(S) == R * C && R * C > 1 && (detail::CvtScalar<S, T> && ...))
     SHADER_MATH_INLINE matrix(S... s) SM_HMAT_INIT {
-        const T a[R * C] = {static_cast<T>(s)...};
+        const T a[R * C] = {detail::elem_cast<T>(s)...};
         detail::unpack_dense<R, C>(a, row_);
     }
 
@@ -924,9 +963,13 @@ struct matrix
     }
 
     // Explicit conversion from the corresponding GLSL matrix (same math object).
-    SHADER_MATH_INLINE explicit matrix(
-        const glsl::matrix<(C >= 2 ? C : 2), (R >= 2 ? R : 2), T>& g)
-        requires(R >= 2 && C >= 2);
+    // A template, so that building a matrix from something else (a scalar,
+    // say) does not ask whether that converts to the GLSL matrix: the question
+    // would instantiate a GLSL type, which a program that includes only
+    // hlsl.hpp cannot do.
+    template <class G>
+        requires(R >= 2 && C >= 2 && std::same_as<G, glsl::matrix<(C >= 2 ? C : 2), (R >= 2 ? R : 2), T>>)
+    SHADER_MATH_INLINE explicit matrix(const G& g);
 
     // The old name of ext::identity<float4x4>(); goes in 0.9
     [[deprecated("use shader_math::ext::identity<float4x4>()")]] static SHADER_MATH_INLINE matrix identity() {
@@ -1127,7 +1170,11 @@ struct matrix {
     }
 
     // Explicit conversion from the corresponding HLSL matrix (same math object).
-    SHADER_MATH_INLINE explicit matrix(const hlsl::matrix<T, Rn, Cn>& h);
+    // A template for the same reason as the HLSL matrix's constructor from
+    // this type: glsl.hpp alone cannot instantiate an HLSL type.
+    template <class H>
+        requires std::same_as<H, hlsl::matrix<T, Rn, Cn>>
+    SHADER_MATH_INLINE explicit matrix(const H& h);
 
     // The first element: float(m)
     template <class S>
@@ -1194,9 +1241,9 @@ struct mat_traits<glsl::matrix<Cn, Rn, T>> {
 // object) is exactly a register-array transpose.
 namespace hlsl {
 template <class T, int R, int C>
-SHADER_MATH_INLINE matrix<T, R, C>::matrix(
-    const glsl::matrix<(C >= 2 ? C : 2), (R >= 2 ? R : 2), T>& g)
-    requires(R >= 2 && C >= 2)
+template <class G>
+    requires(R >= 2 && C >= 2 && std::same_as<G, glsl::matrix<(C >= 2 ? C : 2), (R >= 2 ? R : 2), T>>)
+SHADER_MATH_INLINE matrix<T, R, C>::matrix(const G& g)
 SM_HMAT_INIT {
     if constexpr (R >= 2 && C >= 2) {
         detail::transpose_regs<C, R>(g.col_, row_);
@@ -1211,7 +1258,9 @@ SM_HMAT_INIT {
 
 namespace glsl {
 template <int Cn, int Rn, class T>
-SHADER_MATH_INLINE matrix<Cn, Rn, T>::matrix(const hlsl::matrix<T, Rn, Cn>& h) {
+template <class H>
+    requires std::same_as<H, hlsl::matrix<T, Rn, Cn>>
+SHADER_MATH_INLINE matrix<Cn, Rn, T>::matrix(const H& h) {
     detail::transpose_regs<Rn, Cn>(h.row_, col_);
 }
 }  // namespace glsl

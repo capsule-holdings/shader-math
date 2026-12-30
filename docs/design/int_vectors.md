@@ -180,6 +180,11 @@ scalar division loop. The alternative is "whatever the backend does", documented
 as a toolchain difference; that is faster on SSE2 but makes results differ
 between x86 and ARM.
 
+One component computes like the vector it is part of: `v.x / w.x`, `v.x << n`,
+`v.x++`, `v.x /= s`, `i += v.x` and a matrix element (`m._11++`) go through
+the same operations, not through the C++ operators on the converted `int`. The
+constructors of integer matrices convert a float like the vectors' do.
+
 ## Impact on the existing API
 
 - No existing type or signature changes. `bvec`, the float and half vectors,

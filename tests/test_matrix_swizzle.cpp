@@ -66,6 +66,14 @@ int main() {
     m._m01_m10 = m._m10_m01;  // swap through a gather
     CHECK_EQF(float(m._m01), 5.0f);
     CHECK_EQF(float(m._m10), 2.0f);
+    {
+        // assigned from a row of the same matrix
+        float2x2 q(1.0f, 2.0f, 3.0f, 4.0f);
+        q._m01_m00 = q[0];
+        CHECK(all(q[0] == float2(2.0f, 1.0f)) && all(q[1] == float2(3.0f, 4.0f)));
+        q._m11_m10 = q[1];
+        CHECK(all(q[0] == float2(2.0f, 1.0f)) && all(q[1] == float2(4.0f, 3.0f)));
+    }
     m._41_42 += float2(100.0f);
     CHECK_EQF(float(m._m31), 114.0f);
     m._m20_m21 = float4(7.0f, 8.0f, 9.0f, 0.0f).zy;  // from a vector swizzle

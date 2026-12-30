@@ -200,7 +200,11 @@ struct SHADER_MATH_MAY_ALIAS shader_float {
         requires(!std::is_class_v<S> && !std::is_const_v<S> &&                                      \
                  !std::is_same_v<S, bool> && (!is_glsl_v<Lg> || std::is_floating_point_v<S>))       \
     SHADER_MATH_INLINE S& operator sym##=(S& a, const shader_float<Lg>& b) {                        \
-        return a = static_cast<S>(shader_float<Lg>(static_cast<float>(a) sym b.value_));            \
+        /* a double on the left stays a double */                                                   \
+        if constexpr (std::is_same_v<S, double>)                                                    \
+            return a = a sym static_cast<double>(b.value_);                                         \
+        else                                                                                        \
+            return a = static_cast<S>(shader_float<Lg>(static_cast<float>(a) sym b.value_));        \
     }
 SM_SHADER_OP(+)
 SM_SHADER_OP(-)

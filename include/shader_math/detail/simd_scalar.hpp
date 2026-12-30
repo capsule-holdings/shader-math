@@ -59,6 +59,7 @@ struct ops {
     static SHADER_MATH_INLINE freg swap_halves(freg a) {
         return {{a.f[2], a.f[3], a.f[0], a.f[1]}};
     }
+    static SHADER_MATH_INLINE freg yzx(freg a) { return {{a.f[1], a.f[2], a.f[0], a.f[3]}}; }
 
     static SHADER_MATH_INLINE freg add(freg a, freg b) {
         return {{a.f[0] + b.f[0], a.f[1] + b.f[1], a.f[2] + b.f[2], a.f[3] + b.f[3]}};
@@ -82,14 +83,26 @@ struct ops {
 #  pragma warning(pop)
 #endif
     static SHADER_MATH_INLINE freg neg(freg a) { return {{-a.f[0], -a.f[1], -a.f[2], -a.f[3]}}; }
+    // a*b + c: rounded once where the target has the instruction, like the
+    // SIMD backend there
     static SHADER_MATH_INLINE freg fmadd(freg a, freg b, freg c) {
+#if defined(SHADER_MATH_FUSES)
+        return {{std::fma(a.f[0], b.f[0], c.f[0]), std::fma(a.f[1], b.f[1], c.f[1]),
+                 std::fma(a.f[2], b.f[2], c.f[2]), std::fma(a.f[3], b.f[3], c.f[3])}};
+#else
         return {{a.f[0] * b.f[0] + c.f[0], a.f[1] * b.f[1] + c.f[1], a.f[2] * b.f[2] + c.f[2],
                  a.f[3] * b.f[3] + c.f[3]}};
+#endif
     }
     // c - a*b
     static SHADER_MATH_INLINE freg fnmadd(freg a, freg b, freg c) {
+#if defined(SHADER_MATH_FUSES)
+        return {{std::fma(-a.f[0], b.f[0], c.f[0]), std::fma(-a.f[1], b.f[1], c.f[1]),
+                 std::fma(-a.f[2], b.f[2], c.f[2]), std::fma(-a.f[3], b.f[3], c.f[3])}};
+#else
         return {{c.f[0] - a.f[0] * b.f[0], c.f[1] - a.f[1] * b.f[1], c.f[2] - a.f[2] * b.f[2],
                  c.f[3] - a.f[3] * b.f[3]}};
+#endif
     }
 
 #define SHADER_MATH_SCALAR_MAP1(name, expr)                                          \

@@ -43,6 +43,14 @@ void test_hlsl() {
     CHECK(!fin.x && !fin.y && !fin.z && fin.w);
     CHECK(!any(nor));
 
+    // two zeros: finite arguments and a finite result, at every width
+    volatile float zs[3] = {0.0f, -1.0f, 1.0f};
+    const float3 y3(zs[0], zs[0], zs[2]), x3(zs[0], zs[1], zs[0]);
+    const float3 t3 = shader_math::hlsl::atan2(y3, x3);
+    const float2 t2 = shader_math::hlsl::atan2(y3.xy, x3.xy);
+    CHECK(near_to(t3.x, 1.5707964f) && near_to(t3.y, 3.1415927f) && near_to(t3.z, 1.5707964f));
+    CHECK(near_to(t2.x, 1.5707964f) && near_to(t2.y, 3.1415927f));
+
     float4 whole;
     const float4 part = shader_math::hlsl::modf(v, whole);
     CHECK(near_to(part.x, 0.25f) && near_to(part.y, -0.5f) && whole.x == 1.0f && whole.y == -2.0f);

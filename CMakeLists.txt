@@ -165,7 +165,10 @@ if(SHADER_MATH_BUILD_TESTS)
         tests/test_transcendental.cpp
         tests/test_proxy_alias.cpp
         tests/test_std.cpp
-        tests/test_stpq.cpp)
+        tests/test_stpq.cpp
+        tests/test_edge_cases.cpp
+        tests/test_hlsl_only.cpp
+        tests/test_glsl_only.cpp)
 
     add_executable(shader_math_tests ${SHADER_MATH_TEST_SOURCES})
     target_link_libraries(shader_math_tests PRIVATE shader_math)

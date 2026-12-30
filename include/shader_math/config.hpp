@@ -44,12 +44,14 @@
 
 // ISA selection (compile-time, one per translation unit set):
 //   SHADER_MATH_FORCE_SCALAR  - user override, scalar 4-wide reference path
-//   NEON                      - AArch64 / ARM with NEON
+//   NEON                      - AArch64 (the backend uses its instructions;
+//                               32-bit ARM takes the scalar path)
 //   SSE2                      - x86/x64 with SSE2 (baseline on x64)
 //   scalar                    - anything else (RISC-V etc.)
 #if defined(SHADER_MATH_FORCE_SCALAR)
 #  define SHADER_MATH_ISA_SCALAR 1
-#elif BOOST_HW_SIMD_ARM >= BOOST_HW_SIMD_ARM_NEON_VERSION || defined(__ARM_NEON) || defined(__ARM_NEON__)
+#elif (BOOST_HW_SIMD_ARM >= BOOST_HW_SIMD_ARM_NEON_VERSION || defined(__ARM_NEON) || defined(__ARM_NEON__)) && \
+    (defined(__aarch64__) || defined(_M_ARM64) || defined(_M_ARM64EC))
 #  define SHADER_MATH_ISA_NEON 1
 #elif BOOST_HW_SIMD_X86 >= BOOST_HW_SIMD_X86_SSE2_VERSION || defined(__SSE2__) || defined(_M_X64) || \
     (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
@@ -64,6 +66,14 @@
 //                         __FMA__, but /arch:AVX2 (__AVX2__) implies FMA3.
 #if defined(__FMA__) || (defined(_MSC_VER) && defined(__AVX2__))
 #  define SHADER_MATH_HAS_FMA 1
+#endif
+
+//   SHADER_MATH_FUSES - the target multiplies and adds in one instruction,
+//                       whichever backend is selected. The scalar backend then
+//                       rounds a*b + c once as well, so that it gives the SIMD
+//                       backend's results whatever -ffp-contract says.
+#if defined(SHADER_MATH_HAS_FMA) || defined(__aarch64__) || defined(_M_ARM64) || defined(_M_ARM64EC)
+#  define SHADER_MATH_FUSES 1
 #endif
 
 //   SHADER_MATH_HAS_SSE41 - SSE4.1 packed rounding (roundps) for floor / ceil /
