@@ -10,6 +10,12 @@
 #include "detail/literals.hpp"
 #include "matrix.hpp"
 
+#define SM_STORE_LANG glsl::lang_tag
+#define SM_STORE_SETS2 SM_SGEN2(x, y) SM_SGEN2(r, g) SM_SGEN2(s, t)
+#define SM_STORE_SETS3 SM_SGEN3(x, y, z) SM_SGEN3(r, g, b) SM_SGEN3(s, t, p)
+#define SM_STORE_SETS4 SM_SGEN4(x, y, z, w) SM_SGEN4(r, g, b, a) SM_SGEN4(s, t, p, q)
+#include "detail/vec_store.hpp"
+
 namespace shader_math {
 namespace glsl {
 
@@ -267,15 +273,17 @@ SHADER_MATH_LANG_FORWARD_FN(trunc)
     }
 SM_GLSL_FLOAT_PROMOTE(radians, radians)
 SM_GLSL_FLOAT_PROMOTE(degrees, degrees)
+// (lazy_t: with a plain float the compiler would instantiate radians(float), and
+// a vec2 with it, while it reads this file)
 template <class A>
     requires(std::is_integral_v<A> && detail::is_int32_elem_v<A>)
 SHADER_MATH_INLINE float radians(const A& a) {
-    return ::shader_math::glsl::radians(static_cast<float>(a));
+    return ::shader_math::glsl::radians(static_cast<detail::lazy_t<float, A>>(a));
 }
 template <class A>
     requires(std::is_integral_v<A> && detail::is_int32_elem_v<A>)
 SHADER_MATH_INLINE float degrees(const A& a) {
-    return ::shader_math::glsl::degrees(static_cast<float>(a));
+    return ::shader_math::glsl::degrees(static_cast<detail::lazy_t<float, A>>(a));
 }
 SM_GLSL_FLOAT_PROMOTE(sin, sin)
 SM_GLSL_FLOAT_PROMOTE(cos, cos)
@@ -1017,12 +1025,12 @@ SHADER_MATH_INT_SCALAR_FNS
     template <class B>                                                            \
         requires detail::HalfWithLiteral<detail::half_t, B>                       \
     SHADER_MATH_INLINE float name(const detail::half_t& a, const B& b) {          \
-        return ::shader_math::glsl::name(static_cast<float>(a), static_cast<float>(b)); \
+        return ::shader_math::glsl::name(static_cast<detail::lazy_t<float, B>>(a), static_cast<float>(b)); \
     }                                                                             \
     template <class A>                                                            \
         requires detail::HalfWithLiteral<A, detail::half_t>                       \
     SHADER_MATH_INLINE float name(const A& a, const detail::half_t& b) {          \
-        return ::shader_math::glsl::name(static_cast<float>(a), static_cast<float>(b)); \
+        return ::shader_math::glsl::name(static_cast<detail::lazy_t<float, A>>(a), static_cast<float>(b)); \
     }
 SM_GLSL_HALF_LITERAL(pow)
 SM_GLSL_HALF_LITERAL(atan)
@@ -1035,7 +1043,7 @@ SM_GLSL_HALF_LITERAL(atan)
     template <class A>                                           \
         requires std::is_same_v<A, double>                       \
     SHADER_MATH_INLINE float name(const A& a) {                  \
-        return ::shader_math::glsl::name(static_cast<float>(a)); \
+        return ::shader_math::glsl::name(static_cast<detail::lazy_t<float, A>>(a)); \
     }
 SM_GLSL_LITERAL(radians)
 SM_GLSL_LITERAL(degrees)
@@ -1059,12 +1067,12 @@ SM_GLSL_LITERAL(log2)
 template <class A, class B>
     requires(std::is_same_v<A, double> && std::is_same_v<B, double>)
 SHADER_MATH_INLINE float pow(const A& a, const B& b) {
-    return ::shader_math::glsl::pow(static_cast<float>(a), static_cast<float>(b));
+    return ::shader_math::glsl::pow(static_cast<detail::lazy_t<float, A>>(a), static_cast<float>(b));
 }
 template <class A, class B>
     requires(std::is_same_v<A, double> && std::is_same_v<B, double>)
 SHADER_MATH_INLINE float atan(const A& y, const B& x) {
-    return ::shader_math::glsl::atan(static_cast<float>(y), static_cast<float>(x));
+    return ::shader_math::glsl::atan(static_cast<detail::lazy_t<float, A>>(y), static_cast<float>(x));
 }
 SHADER_MATH_SCALAR_FN2_IF(mod, (detail::FnScalars<lang_tag, A, B>))
 SHADER_MATH_SCALAR_FN3_IF(fma, (detail::FnScalars<lang_tag, A, B, C>))

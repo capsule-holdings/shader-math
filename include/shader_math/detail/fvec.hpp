@@ -16,34 +16,23 @@ namespace detail {
 // the copy operations of every swizzle member (front-end time).
 template <int N, class T, class Lg>
 struct fvec_store;
-#define SM_FVEC_STORE(W, LANG, MEMBERS)                                     \
-    template <class T>                                                      \
-    struct fvec_store<W, T, LANG> {                                         \
-        static constexpr int N = W;                                         \
-        using Lg = LANG;                                                    \
-        union {                                                             \
-            vreg<T> q_;                                                     \
-            T comp_[4];                                                     \
-            MEMBERS                                                         \
-        };                                                                  \
-        SHADER_MATH_INLINE explicit fvec_store(vreg<T> r) : q_(r) {}        \
-        SHADER_MATH_INLINE fvec_store(const fvec_store& o) : q_(o.q_) {}    \
-        SHADER_MATH_INLINE fvec_store& operator=(const fvec_store& o) {     \
-            q_ = o.q_;                                                      \
-            return *this;                                                   \
-        }                                                                   \
+// The internal vectors have no swizzles; the storage of the two languages is
+// in detail/vec_store.hpp.
+template <int W, class T>
+struct fvec_store<W, T, lane_tag> {
+    static constexpr int N = W;
+    using Lg = lane_tag;
+    union {
+        vreg<T> q_;
+        T comp_[4];
     };
-SM_FVEC_STORE(2, hlsl::lang_tag, SM_SGEN2(x, y) SM_SGEN2(r, g))
-SM_FVEC_STORE(3, hlsl::lang_tag, SM_SGEN3(x, y, z) SM_SGEN3(r, g, b))
-SM_FVEC_STORE(4, hlsl::lang_tag, SM_SGEN4(x, y, z, w) SM_SGEN4(r, g, b, a))
-SM_FVEC_STORE(2, lane_tag, )
-SM_FVEC_STORE(3, lane_tag, )
-SM_FVEC_STORE(4, lane_tag, )
-SM_FVEC_STORE(2, glsl::lang_tag, SM_SGEN2(x, y) SM_SGEN2(r, g) SM_SGEN2(s, t))
-SM_FVEC_STORE(3, glsl::lang_tag, SM_SGEN3(x, y, z) SM_SGEN3(r, g, b) SM_SGEN3(s, t, p))
-SM_FVEC_STORE(4, glsl::lang_tag,
-              SM_SGEN4(x, y, z, w) SM_SGEN4(r, g, b, a) SM_SGEN4(s, t, p, q))
-#undef SM_FVEC_STORE
+    SHADER_MATH_INLINE explicit fvec_store(vreg<T> r) : q_(r) {}
+    SHADER_MATH_INLINE fvec_store(const fvec_store& o) : q_(o.q_) {}
+    SHADER_MATH_INLINE fvec_store& operator=(const fvec_store& o) {
+        q_ = o.q_;
+        return *this;
+    }
+};
 
 template <int N, class T, class Lg>
 struct fvec : fvec_store<N, T, Lg> {
@@ -279,11 +268,6 @@ private:
         }
     }
 };
-
-#undef SM_SW1
-#undef SM_SW2
-#undef SM_SW3
-#undef SM_SW4
 
 // ---- one-component vectors (HLSL float1, int1, ...) ------------------------
 // A scalar spelled as a vector: it converts to and from its element type

@@ -188,66 +188,21 @@ struct SHADER_MATH_MAY_ALIAS bswzn {
 };
 
 // The mask register and the component accessors share one union, with the
-// members of the float vectors of the same width and language. Lg is a template
-// parameter so that the headers do not instantiate the members of every width.
+// members of the float vectors of the same width and language (in
+// detail/vec_store.hpp). The internal masks have no members.
 template <int W, class Lang>
 struct bvec_store;
-#define SM_SW1(name, i0) ::shader_math::detail::bswz<N, i0, Lg> name;
-#define SM_SW2(name, i0, i1) ::shader_math::detail::bswzn<N, Lg, i0, i1> name;
-#define SM_SW3(name, i0, i1, i2) ::shader_math::detail::bswzn<N, Lg, i0, i1, i2> name;
-#define SM_SW4(name, i0, i1, i2, i3) ::shader_math::detail::bswzn<N, Lg, i0, i1, i2, i3> name;
-#define SM_BVEC_STORE(W, LANG, MEMBERS)                                 \
-    template <class Lg>                                                 \
-        requires std::is_same_v<Lg, LANG>                               \
-    struct bvec_store<W, Lg> {                                          \
-        static constexpr int N = W;                                     \
-        union {                                                         \
-            mreg m_;                                                    \
-            MEMBERS                                                     \
-        };                                                              \
-        SHADER_MATH_INLINE explicit bvec_store(mreg m) : m_(m) {}       \
-        SHADER_MATH_INLINE bvec_store(const bvec_store& o) : m_(o.m_) {} \
-        SHADER_MATH_INLINE bvec_store& operator=(const bvec_store& o) { \
-            m_ = o.m_;                                                  \
-            return *this;                                               \
-        }                                                               \
-    };
-SM_BVEC_STORE(2, hlsl::lang_tag, SM_SGEN2(x, y) SM_SGEN2(r, g))
-SM_BVEC_STORE(3, hlsl::lang_tag, SM_SGEN3(x, y, z) SM_SGEN3(r, g, b))
-SM_BVEC_STORE(4, hlsl::lang_tag, SM_SGEN4(x, y, z, w) SM_SGEN4(r, g, b, a))
-SM_BVEC_STORE(2, lane_tag, )
-SM_BVEC_STORE(3, lane_tag, )
-SM_BVEC_STORE(4, lane_tag, )
-SM_BVEC_STORE(2, glsl::lang_tag, SM_SGEN2(x, y) SM_SGEN2(r, g) SM_SGEN2(s, t))
-SM_BVEC_STORE(3, glsl::lang_tag, SM_SGEN3(x, y, z) SM_SGEN3(r, g, b) SM_SGEN3(s, t, p))
-SM_BVEC_STORE(4, glsl::lang_tag,
-              SM_SGEN4(x, y, z, w) SM_SGEN4(r, g, b, a) SM_SGEN4(s, t, p, q))
-#undef SM_BVEC_STORE
-#undef SM_SW1
-#undef SM_SW2
-#undef SM_SW3
-#undef SM_SW4
-#undef SM_S2_R2
-#undef SM_S2_R3
-#undef SM_S2_P3
-#undef SM_S2_R4
-#undef SM_S2_P4
-#undef SM_S2_C4
-#undef SM_SGEN2
-#undef SM_S3_R2
-#undef SM_S3_R3
-#undef SM_S3_P3
-#undef SM_S3_R4
-#undef SM_S3_P4
-#undef SM_S3_C4
-#undef SM_SGEN3
-#undef SM_S4_R2
-#undef SM_S4_R3
-#undef SM_S4_P3
-#undef SM_S4_R4
-#undef SM_S4_P4
-#undef SM_S4_C4
-#undef SM_SGEN4
+template <int W>
+struct bvec_store<W, lane_tag> {
+    static constexpr int N = W;
+    mreg m_;
+    SHADER_MATH_INLINE explicit bvec_store(mreg m) : m_(m) {}
+    SHADER_MATH_INLINE bvec_store(const bvec_store& o) : m_(o.m_) {}
+    SHADER_MATH_INLINE bvec_store& operator=(const bvec_store& o) {
+        m_ = o.m_;
+        return *this;
+    }
+};
 
 template <int N, class Lg>
 struct bvec : bvec_store<N, Lg> {
