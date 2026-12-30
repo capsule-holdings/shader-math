@@ -263,7 +263,8 @@ void test_hlsl_components() {
 // and 4x4 float inverses are the same operations on every backend
 void test_det_inverse() {
     volatile float vin[2] = {0.1f, 0.7f};
-    [[maybe_unused]] const float x = vin[0], y = vin[1];
+    const float x = vin[0], y = vin[1];
+    (void)x, (void)y;  // used with clang only
     {
         using namespace shader_math::hlsl;
 #if defined(__clang__)
