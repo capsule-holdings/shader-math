@@ -537,30 +537,33 @@ SHADER_MATH_INLINE vreg<T> mad_accum(vreg<T> coeff, const fvec<L, T, Lg>* regs) 
 }
 
 // lane i = dot(regs[i], v) for i in [0, N): a matrix times a vector where the
-// registers are the matrix's rows. Four components are added in pairs,
-// (x + y) + (z + w), which takes the fewest shuffles; the last bit can differ
-// from dot's ((x + y) + z) + w. Lanes past K are never added.
+// registers are the matrix's rows, with dot's order of the sums. Lanes past K
+// are never added.
 template <int K, int N, class T, class Lg>
 SHADER_MATH_INLINE vreg<T> dot_regs(const fvec<K, T, Lg>* regs, const fvec<K, T, Lg>& v) {
     static_assert(K >= 2 && N >= 2);
-    if constexpr (std::is_same_v<T, float>) {
-        const auto product = [&](int i) { return i < N ? ops::mul(regs[i].q_, v.q_) : ops::zero(); };
-        const freg a = product(0), b = product(1), c = product(2), d = product(3);
-        const freg ab_even = ops::even(a, b), cd_even = ops::even(c, d);
-        const freg ab_odd = ops::odd(a, b), cd_odd = ops::odd(c, d);
+    using O = vops<T>;
+    if constexpr (requires(vreg<T> r) { O::even(r, r); }) {
+        const auto product = [&](int i) { return i < N ? O::mul(regs[i].q_, v.q_) : O::zero(); };
+        const vreg<T> a = product(0), b = product(1), c = product(2), d = product(3);
+        const vreg<T> ab_even = O::even(a, b), cd_even = O::even(c, d);
+        const vreg<T> ab_odd = O::odd(a, b), cd_odd = O::odd(c, d);
         if constexpr (K == 3) {
-            const freg xy = ops::add(ops::even(ab_even, cd_even), ops::even(ab_odd, cd_odd));
-            return ops::add(xy, ops::odd(ab_even, cd_even));
+            const vreg<T> xy = O::add(O::even(ab_even, cd_even), O::even(ab_odd, cd_odd));
+            return O::add(xy, O::odd(ab_even, cd_even));
         } else {
-            const freg ab = ops::add(ab_even, ab_odd), cd = ops::add(cd_even, cd_odd);
-            const freg xy = ops::even(ab, cd);
+            const vreg<T> ab = O::add(ab_even, ab_odd), cd = O::add(cd_even, cd_odd);
+            const vreg<T> xy = O::even(ab, cd);
             if constexpr (K == 2) return xy;
-            else return ops::add(xy, ops::odd(ab, cd));
+            else return O::add(xy, O::odd(ab, cd));
         }
     } else {
-        T t[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
-        for (int i = 0; i < N; ++i) t[i] = core::dot(regs[i], v);
-        return vops<T>::load4(t);
+        T t[4] = {T(0), T(0), T(0), T(0)};
+        for (int i = 0; i < N; ++i) {
+            if constexpr (is_int_elem_v<T>) t[i] = core::idot(regs[i], v);
+            else t[i] = core::dot(regs[i], v);
+        }
+        return O::load4(t);
     }
 }
 

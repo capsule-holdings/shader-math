@@ -22,12 +22,18 @@ SHADER_MATH_INLINE vec_elem_t<A> dot(const A& a0, const B& b0) {
     using T = vec_elem_t<A>;
     const vec_t<A> a = to_vec(a0);
     const vec_t<A> b = to_vec(b0);
-    T t[4];
-    vops<T>::store4(vops<T>::mul(a.q_, b.q_), t);
-    T s = t[0] + t[1];
-    if constexpr (n >= 3) s = s + t[2];
-    if constexpr (n == 4) s = s + t[3];
-    return s;
+    const vreg<T> products = vops<T>::mul(a.q_, b.q_);
+    // four components are added in pairs, as dot_regs (matrix.hpp) does
+    if constexpr (n == 4 && requires { vops<T>::sum4(products); }) {
+        return vops<T>::sum4(products);
+    } else {
+        T t[4];
+        vops<T>::store4(products, t);
+        const T xy = t[0] + t[1];
+        if constexpr (n == 2) return xy;
+        else if constexpr (n == 3) return xy + t[2];
+        else return xy + (t[2] + t[3]);
+    }
 }
 template <class A, class B>
     requires(FnMixedVec<A, B> && FloatVec<mixed_t<A, B>>)

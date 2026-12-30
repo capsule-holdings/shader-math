@@ -151,7 +151,7 @@ float and half backends.
 | min / max | compare + blend | `pminsd` / `pminud` … | `vminq` / `vmaxq` | loop |
 | abs | `(x ^ s) - s`, `s = x >> 31` | (SSSE3 `pabsd`) | `vabsq_s32` | loop |
 | shift (per-lane count) | 4 scalar shifts | — | `vshlq` (negative = right) | loop |
-| div / mod | per-lane scalar | — | per-lane scalar | loop |
+| div / mod | per-lane scalar | — | `vdivq_f64` twice (per-lane scalar for a constant divisor) | loop |
 | int -> float | `cvtdq2ps` | — | `vcvtq_f32_s32` | loop |
 | uint -> float | split into 16-bit halves, two converts, one add (rounds once) | — | `vcvtq_f32_u32` | loop |
 | float -> int | `cvttps2dq` + fix-ups (see below) | — | `vcvtq_s32_f32` | loop with clamps |
