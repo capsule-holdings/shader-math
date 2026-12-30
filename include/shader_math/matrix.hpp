@@ -442,6 +442,18 @@ SHADER_MATH_INLINE T minor2(const T& a, const T& b, const T& c, const T& d) {
     return ab - cd;
 }
 
+// a*b + c in a sum of products: rounded once where the target has the
+// instruction (float and double; SHADER_MATH_FUSES), so that the result does
+// not depend on what the compiler fuses on its own
+template <class T>
+SHADER_MATH_INLINE T madd(const T& a, const T& b, const T& c) {
+#if defined(SHADER_MATH_FUSES)
+    if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>) return std::fma(a, b, c);
+#endif
+    const T ab = a * b;
+    return ab + c;
+}
+
 template <class T>
 SHADER_MATH_INLINE T det2(const T* m) {
     return minor2(m[0], m[3], m[1], m[2]);
@@ -452,7 +464,8 @@ SHADER_MATH_INLINE T det3(const T* m) {
     const T c0 = minor2(m[4], m[8], m[5], m[7]);
     const T c1 = minor2(m[5], m[6], m[3], m[8]);
     const T c2 = minor2(m[3], m[7], m[4], m[6]);
-    return m[0] * c0 + m[1] * c1 + m[2] * c2;
+    const T first = m[0] * c0;
+    return madd(m[2], c2, madd(m[1], c1, first));
 }
 
 // the twelve minors of two rows that the 4x4 determinant and inverse share
@@ -472,7 +485,10 @@ struct minors4 {
           c3(minor2(m[9], m[14], m[10], m[13])),
           c4(minor2(m[9], m[15], m[11], m[13])),
           c5(minor2(m[10], m[15], m[11], m[14])) {}
-    SHADER_MATH_INLINE T det() const { return s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0; }
+    SHADER_MATH_INLINE T det() const {
+        const T first = s0 * c5;
+        return madd(s5, c0, madd(-s4, c1, madd(s3, c2, madd(s2, c3, madd(-s1, c4, first)))));
+    }
 };
 
 template <class T>
@@ -494,7 +510,8 @@ SHADER_MATH_INLINE void inv3(const T* m, T* o) {
     const T c0 = minor2(m[4], m[8], m[5], m[7]);
     const T c1 = minor2(m[5], m[6], m[3], m[8]);
     const T c2 = minor2(m[3], m[7], m[4], m[6]);
-    const T id = T(1.0f) / (m[0] * c0 + m[1] * c1 + m[2] * c2);
+    const T first = m[0] * c0;
+    const T id = T(1.0f) / madd(m[2], c2, madd(m[1], c1, first));
     o[0] = c0 * id;
     o[1] = minor2(m[2], m[7], m[1], m[8]) * id;
     o[2] = minor2(m[1], m[5], m[2], m[4]) * id;
@@ -506,6 +523,13 @@ SHADER_MATH_INLINE void inv3(const T* m, T* o) {
     o[8] = minor2(m[0], m[4], m[1], m[3]) * id;
 }
 
+// a*x + b*y + c*z, added in this order
+template <class T>
+SHADER_MATH_INLINE T sum3(const T& a, const T& x, const T& b, const T& y, const T& c, const T& z) {
+    const T first = a * x;
+    return madd(c, z, madd(b, y, first));
+}
+
 template <class T>
 SHADER_MATH_INLINE void inv4(const T* m, T* o) {
     const minors4<T> k(m);
@@ -513,22 +537,22 @@ SHADER_MATH_INLINE void inv4(const T* m, T* o) {
     const T c0 = k.c0, c1 = k.c1, c2 = k.c2, c3 = k.c3, c4 = k.c4, c5 = k.c5;
     const T id = T(1.0f) / k.det();
 
-    o[0] = (m[5] * c5 - m[6] * c4 + m[7] * c3) * id;
-    o[1] = (-m[1] * c5 + m[2] * c4 - m[3] * c3) * id;
-    o[2] = (m[13] * s5 - m[14] * s4 + m[15] * s3) * id;
-    o[3] = (-m[9] * s5 + m[10] * s4 - m[11] * s3) * id;
-    o[4] = (-m[4] * c5 + m[6] * c2 - m[7] * c1) * id;
-    o[5] = (m[0] * c5 - m[2] * c2 + m[3] * c1) * id;
-    o[6] = (-m[12] * s5 + m[14] * s2 - m[15] * s1) * id;
-    o[7] = (m[8] * s5 - m[10] * s2 + m[11] * s1) * id;
-    o[8] = (m[4] * c4 - m[5] * c2 + m[7] * c0) * id;
-    o[9] = (-m[0] * c4 + m[1] * c2 - m[3] * c0) * id;
-    o[10] = (m[12] * s4 - m[13] * s2 + m[15] * s0) * id;
-    o[11] = (-m[8] * s4 + m[9] * s2 - m[11] * s0) * id;
-    o[12] = (-m[4] * c3 + m[5] * c1 - m[6] * c0) * id;
-    o[13] = (m[0] * c3 - m[1] * c1 + m[2] * c0) * id;
-    o[14] = (-m[12] * s3 + m[13] * s1 - m[14] * s0) * id;
-    o[15] = (m[8] * s3 - m[9] * s1 + m[10] * s0) * id;
+    o[0] = sum3(m[5], c5, -m[6], c4, m[7], c3) * id;
+    o[1] = sum3(-m[1], c5, m[2], c4, -m[3], c3) * id;
+    o[2] = sum3(m[13], s5, -m[14], s4, m[15], s3) * id;
+    o[3] = sum3(-m[9], s5, m[10], s4, -m[11], s3) * id;
+    o[4] = sum3(-m[4], c5, m[6], c2, -m[7], c1) * id;
+    o[5] = sum3(m[0], c5, -m[2], c2, m[3], c1) * id;
+    o[6] = sum3(-m[12], s5, m[14], s2, -m[15], s1) * id;
+    o[7] = sum3(m[8], s5, -m[10], s2, m[11], s1) * id;
+    o[8] = sum3(m[4], c4, -m[5], c2, m[7], c0) * id;
+    o[9] = sum3(-m[0], c4, m[1], c2, -m[3], c0) * id;
+    o[10] = sum3(m[12], s4, -m[13], s2, m[15], s0) * id;
+    o[11] = sum3(-m[8], s4, m[9], s2, -m[11], s0) * id;
+    o[12] = sum3(-m[4], c3, m[5], c1, -m[6], c0) * id;
+    o[13] = sum3(m[0], c3, -m[1], c1, m[2], c0) * id;
+    o[14] = sum3(-m[12], s3, m[13], s1, -m[14], s0) * id;
+    o[15] = sum3(m[8], s3, -m[9], s1, m[10], s0) * id;
 }
 
 // ---- register-array cores shared by both language surfaces -----------------
@@ -1148,11 +1172,17 @@ struct matrix {
         requires(!(C2 == Cn && R2 == Rn))
     SHADER_MATH_INLINE explicit matrix(const matrix<C2, R2, U>& o) {
         constexpr int d = Cn < Rn ? Cn : Rn;
-        for (int i = 0; i < d; ++i) col_[i][i] = T(1.0f);
         constexpr int cc = Cn < C2 ? Cn : C2;
         constexpr int rr = Rn < R2 ? Rn : R2;
-        for (int c = 0; c < cc; ++c)
-            for (int r = 0; r < rr; ++r) col_[c][r] = detail::elem_cast<T>(o.col_[c][r]);
+        if constexpr (std::is_same_v<T, U> && R2 >= Rn) {
+            // columns that are not longer: whole registers
+            for (int c = 0; c < cc; ++c) col_[c] = detail::gvec<Rn, T>(o.col_[c].q_);
+            for (int i = cc; i < d; ++i) col_[i][i] = T(1.0f);
+        } else {
+            for (int i = 0; i < d; ++i) col_[i][i] = T(1.0f);
+            for (int c = 0; c < cc; ++c)
+                for (int r = 0; r < rr; ++r) col_[c][r] = detail::elem_cast<T>(o.col_[c][r]);
+        }
     }
 
     // Element-type conversion: implicit when GLSL widens (half -> float -> double),

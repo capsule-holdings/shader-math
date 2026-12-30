@@ -12,7 +12,8 @@
 //   in                           nothing
 //   inout float3 p, out float s  float3& p, float& s
 //   precise row_major column_major uniform groupshared globallycoherent
-//   nointerpolation noperspective centroid unorm snorm export   nothing
+//   nointerpolation noperspective centroid linear sample
+//   unorm snorm export           nothing
 //   [unroll] [loop] [branch] [flatten] [fastopt] [forcecase]
 //   [allow_uav_condition] [numthreads(8, 8, 1)]
 //                                an empty attribute (not [unroll(4)])
@@ -73,6 +74,8 @@
 #pragma push_macro("nointerpolation")
 #pragma push_macro("noperspective")
 #pragma push_macro("centroid")
+#pragma push_macro("linear")
+#pragma push_macro("sample")
 #pragma push_macro("globallycoherent")
 #pragma push_macro("groupshared")
 #pragma push_macro("unsigned")
@@ -111,6 +114,8 @@
 #undef nointerpolation
 #undef noperspective
 #undef centroid
+#undef linear
+#undef sample
 #undef globallycoherent
 #undef groupshared
 #undef unsigned
@@ -176,6 +181,8 @@ namespace sm_hlsl_unsigned = ::shader_math::detail::syntax_names::sm_hlsl_unsign
 #define nointerpolation
 #define noperspective
 #define centroid
+#define linear
+#define sample
 #define globallycoherent
 #define groupshared
 #define unsigned sm_hlsl_unsigned::

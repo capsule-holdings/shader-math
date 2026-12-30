@@ -28,7 +28,7 @@ void glsl_side() {
 }
 ```
 
-Do not bring both namespaces into the same scope with `using` (`mul` / `transpose` and others collide).
+Do not bring both namespaces into the same scope with `using`: `lang_tag` collides, and the library is tested with one language per scope.
 Operators and each language's functions (`frac`, `mix`, etc.) are found for that language's types even without `using` (ADL).
 For this, each namespace has `hlsl::lang_tag` / `glsl::lang_tag`, which represent the language of the types, and they become visible through `using namespace`
 (using them in the same scope as your own `lang_tag` makes the name ambiguous).
@@ -39,7 +39,7 @@ For this, each namespace has `hlsl::lang_tag` / `glsl::lang_tag`, which represen
   Conversion between them is explicit (`glsl::vec3(f)` / `hlsl::float3(v)`), and mixing them in an operation is a compile error
 - Half vectors: `hlsl::half2/3/4` and `glsl::f16vec2/3/4` (also distinct types). The scalars are `hlsl::half` / `glsl::float16_t`
 - Double vectors and matrices: `hlsl::double1/2/3/4`, `hlsl::double1x1`–`double4x4`, `glsl::dvec2/3/4` (`f64vec2/3/4`), `glsl::dmat2`–`dmat4x4` (`f64mat2`–`f64mat4x4`), and `glsl::float64_t` (distinct per language, explicit conversion across languages).
-  HLSL converts between `double`, `float` and integers implicitly either way, rejects `%` / `%=` on doubles, keeps native double precision for arithmetic, comparisons, `abs` `sign` `min` `max` `clamp` `saturate` `rcp` `mad` `dot` `select` `mul` `transpose` `ext::inverse`, `fma` (double-only, exact single rounding), and `asdouble(lo, hi)` / 3-arg `asuint(d, lo, hi)`, and lowers other math/transcendental intrinsics and `determinant` through `float` (matching DXC).
+  HLSL converts between `double`, `float` and integers implicitly either way, rejects `%` / `%=` on doubles, keeps native double precision for arithmetic, comparisons, `abs` `sign` `min` `max` `clamp` `saturate` `rcp` `mad` `dot` `select` `mul` `transpose` `ext::inverse`, `fma` (double-only, exact single rounding), and `asdouble(lo, hi)` / 3-arg `asuint(d, lo, hi)`, and lowers other math/transcendental intrinsics and `determinant` through `float` (matching DXC): `sqrt(double3)` is a `float3`.
   GLSL widens implicitly from `float` and all integer widths (16 / 32 / 64 bits) to `double` (`dmat3 = mat3`, mixed `dvec`/`vec` and `dmat`/`mat` operations), keeps narrowing explicit, rejects transcendentals (`sin`, `exp`, `pow`, …) on `double` vectors (a plain C++ `double`, as in `glsl::pow(1.0 - v.x, 5.0)`, counts as a literal and computes in float), keeps native double precision for `floor` `ceil` `trunc` `round` `roundEven` `fract` `mod` `mix` `step` `smoothstep` `sqrt` `inversesqrt` `fma` `modf` `frexp` `ldexp` `determinant` `inverse` and geometry, and provides `packDouble2x32` / `unpackDouble2x32` and `doubleBitsToInt64` / `doubleBitsToUint64` / `int64BitsToDouble` / `uint64BitsToDouble`
 - Other names of the same types: HLSL `dword3`, `min16float3`, `min10float3` (half), `min16int3`, `min12int3`, `min16uint3` (16-bit
   integers, as DXC treats them with `-enable-16bit-types`), and GLSL `f32vec3`, `f32mat3`, `i32vec3`, `u32vec3`, each with its scalar and other sizes
@@ -47,8 +47,8 @@ For this, each namespace has `hlsl::lang_tag` / `glsl::lang_tag`, which represen
   `1.5H`, and GLSL `7S`, `7US`, `1.5hf`, `1.5lf` work too. `7s` and `7us` need `using namespace shader_math::glsl::int16_literals;`, because `<chrono>` has the same suffixes
 - One-component vectors (HLSL only): `float1`, `double1`, `half1`, `int1`, `uint1`, `bool1` and the 16- / 64-bit ones (`vector<T, 1>`). They
   are scalars spelled as vectors: they convert to and from their element type implicitly and take part in every operation as a
-  scalar (`float1 + float3` is a `float3`), with `.x` / `.r`, `.xx` to `.xxxx` and `[0]`. A scalar result stays a scalar
-  (`float1 + float1` is a `float`, which converts back)
+  scalar (`float1 + float3` is a `float3`), with `.x` / `.r`, `.xx` to `.xxxx` (not on `bool1`) and `[0]`. Two of them give
+  one again (`float1 + float1` and `float1 + 1.0f` are a `float1`, which converts to `float`)
 - Integer vectors: `hlsl::int2/3/4` / `uint2/3/4` and `glsl::ivec2/3/4` / `uvec2/3/4` (distinct types; the scalar aliases are
   `uint`, and `dword` in HLSL). Arithmetic wraps, and the cases the languages leave undefined give the same result on every backend:
   `x / 0` and `x % 0` give all bits set (`-1` for int), `INT_MIN / -1` wraps, shift counts are taken modulo 32, and float → int
@@ -70,10 +70,11 @@ For this, each namespace has `hlsl::lang_tag` / `glsl::lang_tag`, which represen
     write `v16 * (int3)k`. In HLSL the floating-point functions
     take int vectors as float (`sqrt(int3)` is a `float3`). HLSL also converts bool ↔ int implicitly; the other language stays explicit.
     Constructors convert (`int3(a)`, `int4(i.xy, 2.9f, k)`)
-  - Functions: `abs` `sign` (int only) `min` `max` `clamp`; HLSL `dot` `mul(v, v)` `all` `any` `select` `asint` `asuint`
+  - Functions: `abs` `sign` (GLSL: int only) `min` `max` `clamp`; HLSL `dot` `mul(v, v)` `all` `any` `select` `asint` `asuint`
     `asfloat`; GLSL `equal` / `lessThan` / … `mix(x, y, bvec)` `floatBitsToInt` `floatBitsToUint` `intBitsToFloat`
     `uintBitsToFloat` (the argument converts as GLSL converts implicitly: `intBitsToFloat(i16vec3)`). In GLSL the
-    floating-point functions (`sqrt`, `length`, …) do not take integer vectors
+    floating-point functions that also have a `double` form (`sqrt`, `floor`, `length`, `normalize`, `dot`, …) do not take integer
+    vectors; the ones without (`sin`, `exp`, `pow`, …) convert them to float, as GLSL does
   - Bit functions: HLSL `countbits` `firstbithigh` `firstbitlow` (uint results) and `reversebits` (the same integer type; a
     float or half argument converts to int); GLSL `bitCount` `findMSB` `findLSB` `bitfieldReverse` `bitfieldExtract`
     `bitfieldInsert` `uaddCarry` `usubBorrow` `umulExtended` `imulExtended`. On signed integers, `firstbithigh` / `findMSB`
@@ -104,7 +105,7 @@ For this, each namespace has `hlsl::lang_tag` / `glsl::lang_tag`, which represen
   - `sizeof(half3) == 8` (four packed binary16 values). As with `sizeof(float3) == 16`, this is **language compatibility, not GPU ABI compatibility**
   - **Mixed half / float arithmetic computes in float** (`half3 * float3` and `half3 * 2.0f` are `float3`). HLSL converts back implicitly (`half3 r = h * a;`); GLSL only widens (`vec3 r = h;`). An unsuffixed literal follows the language: HLSL `h * 2.0` stays `half3` (a `double` variable cannot be told from such a literal), GLSL `h * 2.0` is a `vec3`
   - Minimum compilers: gcc/clang need a `_Float16` that works in C++ (gcc 12+ / clang 15+ on x86, gcc 13+ on AArch64). MSVC, and clang-cl on x86, are supported with a software type that stores the bits. On unsupported compilers the half types are not defined (the float surface is unaffected)
-  - On ARM targets, `arm_neon.h` defines a global `float16_t`, so an unqualified `float16_t` under `using namespace glsl` is ambiguous. Qualify it as `glsl::float16_t` or use `hlsl::half`
+  - On ARM targets, `arm_neon.h` defines a global `float16_t`, so an unqualified `float16_t` under `using namespace glsl` is ambiguous. Qualify it as `glsl::float16_t` or use `hlsl::half`. HLSL's `float16_t` is ambiguous in the same way under `using namespace hlsl`: write `half`; `float16_t3` and the other vector and matrix names are not affected
 - Matrices: HLSL has all 16 shapes with R, C ∈ {1,2,3,4} (`float1x1`–`float4x4`, `double1x1`–`double4x4`, `half1x1`–`half4x4`, `int1x1`–`uint4x4`, `bool1x1`–`bool4x4`, `matrix<T, R, C>`); GLSL has all 9 shapes with C, R ∈ {2,3,4}. `hlsl::floatRxC` (stored by rows, row-major ctor) and `glsl::matCxR` (stored by columns, column-major ctor) are **distinct types**; conversion between them is explicit (for shapes with R, C ≥ 2)
 - The correspondence swaps for non-square shapes: `float3x4` (3 rows, 4 columns) ≡ `mat4x3` (4 columns, 3 rows)
 - Comparison results: `hlsl::bool1/2/3/4` and `glsl::bvec2/3/4` (distinct types), and `hlsl::boolRxC` (`matrix<bool, R, C>`). No implicit conversion to a scalar bool (except 1-component `bool1` / `bool1x1`). As an HLSL operand a bool counts as 0 or 1 (`a * b`, `b + b` is an int vector, `max(b, 0.5)`); GLSL has no arithmetic on them.
@@ -227,7 +228,14 @@ void bend(inout float3 p, float t) {
   not deduce `T`
 - A shader function overloaded for `float` and `float3` is ambiguous when called with a literal or `v.x` in HLSL. Write `f(float(2.0))`, or
   define `SHADER_MATH_SYNTAX_PLAIN_FLOAT` before `begin`: `float` stays the C++ type then (literals work, and there is no `s.xxx`)
-- Outside, such a function takes `float` arguments as usual, and its result converts to `float`
+- Outside, such a function takes `float` arguments as usual, and its result converts to `float`. Not for an `out` or `inout float`
+  parameter, which needs a variable declared between the headers
+- A function of your own named `dot`, `length` or `distance` cannot be declared between the headers (the names are macros there
+  that give the calls their shader type); a member or a variable of that name can
+- HLSL's attribute names (`loop`, `branch`, `flatten`, `unroll`, `fastopt`, `forcecase`) cannot name a variable between the headers
+- A GLSL `out` variable at global scope (`out vec4 fragColor;`) does not compile: `out` makes a reference. `in` and `uniform` ones do
+- `out` and `inout` arguments are references, not copies written back at the end: a function that reads an `inout` argument after it
+  wrote an `out` one sees the new value where the caller passed the same variable for both. (`in` arguments are copies.)
 
 HLSL `and(a, b)` / `or(a, b)` do not need these headers but two compiler options for the whole program (gcc / clang):
 `-fno-operator-names -DSHADER_MATH_NO_OPERATOR_NAMES`. GLSL `not(b)` is a real function then, and `!b` with a vector
@@ -490,7 +498,7 @@ MSVC, clang-cl and Apple Clang are checked only at the CI runners' default versi
   multiply combinatorially, enabling it makes the front-end time of a translation unit that uses every vector type about 2x on gcc
   and about 3x on clang (measured with `bench/compile_time.py`). This is why it is disabled by default
 - GLSL's `not(b)` works because C++ reads it as `!(b)`; `!b` on a `bvec`, which GLSL rejects, therefore compiles too
-- `v.x` is a proxy type (when passing it directly to variadic arguments, write `float(v.x)`)
+- `v.x` is a proxy type (when passing it directly to variadic arguments, write `float(v.x)`: `printf("%f", v.x)` compiles with a warning and prints something else)
 - A component of a float, double, half or 64-bit integer vector converts implicitly only to its own type (half also to float and
   double). Write `int i = int(v.x)`, `half(v.x)` and `double(v.x)`. If it converted to `int`, C++ would make `c ? v.x : 1` an `int` and
   cut the value

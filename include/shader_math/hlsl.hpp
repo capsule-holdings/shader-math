@@ -897,9 +897,13 @@ template <class A>
 concept HlslLvalue = HlslArg<A> && !std::is_const_v<A> && !hplain_v<A> &&
                      requires(A& a, const htype_t<helem_t<A>, hshape_v<A>>& v) { a = v; };
 // an output argument of a function: plain scalars too
+// (not a temporary scalar, vector or matrix, whose value would be lost:
+// modf(x, float3(0)); a temporary proxy such as ext::ref(v.xyz) writes through)
 template <class A>
 concept HlslOut = HlslArg<A> && !std::is_const_v<std::remove_reference_t<A>> &&
-                  (hplain_v<A> || HlslLvalue<std::remove_reference_t<A>>);
+                  (hplain_v<A> || HlslLvalue<std::remove_reference_t<A>>) &&
+                  (std::is_lvalue_reference_v<A> ||
+                   (!hplain_v<A> && !std::is_same_v<std::remove_cvref_t<A>, htype_t<helem_t<A>, hshape_v<A>>>));
 template <class A, class V>
 SHADER_MATH_INLINE void hassign(A& a, const V& v) {
     a = hconv<helem_t<A>, hshape_v<A>>(v);
@@ -1452,7 +1456,8 @@ SHADER_MATH_INLINE auto dot(const As&... as)
         using E = detail::hfloat_t<As...>;                                               \
         constexpr int shape = detail::hfn_shape<As...>();                                \
         constexpr int n = detail::hcols_v<shape>;                                        \
-        if constexpr (n == 1 && scalar_result)                                           \
+        /* plain scalars give a scalar (normalize(s) is a float), float1 a float1 */     \
+        if constexpr (n == 1 && (scalar_result || (detail::hplain_v<As> && ...)))        \
             return detail::core::name(detail::hat<E>(as, 0)...);                         \
         else if constexpr (n == 1)                                                       \
             return vector<E, 1>(detail::core::name(detail::hat<E>(as, 0)...));           \
@@ -1475,7 +1480,9 @@ SHADER_MATH_INLINE auto refract(const A& i, const B& n, const S& eta) {
     using E = detail::hfloat_t<A, B, S>;
     constexpr int shape = detail::hfn_shape<A, B>();
     constexpr int width = detail::hcols_v<shape>;
-    if constexpr (width == 1)
+    if constexpr (width == 1 && detail::hplain_v<A> && detail::hplain_v<B>)
+        return detail::core::refract(detail::hat<E>(i, 0), detail::hat<E>(n, 0), detail::hat<E>(eta, 0));
+    else if constexpr (width == 1)
         return vector<E, 1>(detail::core::refract(detail::hat<E>(i, 0), detail::hat<E>(n, 0),
                                                   detail::hat<E>(eta, 0)));
     else
@@ -1571,7 +1578,9 @@ SHADER_MATH_INLINE auto select(const M& cond, const A& a, const B& b)
     SHADER_MATH_WARN_INT_CUT(SM_HLSL_CUT(B, b, hcommon_t<A, B>)) {
     constexpr int S = detail::hselect_shape<M, A, B>();
     constexpr bool bools = std::is_same_v<detail::helem_t<A>, bool> && std::is_same_v<detail::helem_t<B>, bool>;
-    using E = std::conditional_t<bools, int, detail::hcommon_t<A, B>>;
+    // two plain doubles are literals (select(c, 1.0, 0.0)), which HLSL reads as floats
+    constexpr bool literals = std::is_same_v<A, double> && std::is_same_v<B, double>;
+    using E = std::conditional_t<bools, int, std::conditional_t<literals, float, detail::hcommon_t<A, B>>>;
     if constexpr (S == detail::hshape_scalar) {
         const E r = detail::hat<bool>(cond, 0) ? detail::hat<E>(a, 0) : detail::hat<E>(b, 0);
         return detail::hcast<std::conditional_t<bools, bool, E>>(r);

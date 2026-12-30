@@ -19,9 +19,9 @@ In scope (phase 1 and 2, see "Phasing"):
 | unsigned | `uint2` `uint3` `uint4`, `vector<uint, N>`, `dword` | `uvec2` `uvec3` `uvec4` |
 | scalar aliases | `uint`, `dword` | `uint` |
 
-Out of scope for now: integer matrices (`int3x3`, HLSL only), 16-bit and 64-bit
-integers (`int16_t`, `uint64_t`), `double` vectors, and the GLSL packing
-functions (`packUnorm2x16` and friends). Each can follow on the same machinery.
+Added since on the same machinery: integer matrices (`int3x3`, HLSL only), 16-bit
+and 64-bit integers (`int16_t`, `uint64_t`), `double` vectors, and the GLSL packing
+functions (`packUnorm2x16` and friends). docs/compat_mapping.md has their rules.
 
 ## Representation
 
@@ -61,7 +61,7 @@ half (`float4(v2, h2)`), because both languages convert in constructors.
 | int <-> uint | implicit | int -> uint implicit, uint -> int constructor only | as the languages |
 | bool -> int | implicit (0 / 1) | constructor only | HLSL implicit, GLSL explicit |
 | int -> bool | implicit (`!= 0`) | constructor only | HLSL implicit, GLSL explicit |
-| half <-> int | as float | as float | as float |
+| half <-> int | as float | as float (GLSL: implicit from 16-bit integers only, `f16vec3 x = ivec3` is an error) | as float |
 
 The language columns were checked with DXC 1.9.2609 (`-HV 2021`) and glslang
 15.1.0. The implicit rows depend on the mixed-operand decision (question 1 below); with

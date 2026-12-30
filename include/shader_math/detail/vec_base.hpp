@@ -378,13 +378,18 @@ inline constexpr bool cuts_v<fvec<N, U, hlsl::lang_tag>, T, hlsl::lang_tag> = !s
 template <int N, class T>
 inline constexpr bool cuts_v<bvec<N, hlsl::lang_tag>, T, hlsl::lang_tag> = true;
 // Assignment to one component (v.x = s): what the constructors accept, but
-// GLSL has no implicit float or bool -> int conversion (ivec.x = 2.5 fails)
+// GLSL has no implicit float or bool -> int conversion (ivec.x = 2.5 fails),
+// and none from uint to int (ivec.x = 2u fails; uvec.x = 2 converts)
+template <class V, class T>
+inline constexpr bool unsigned_to_signed_v =
+    std::is_unsigned_v<V> && std::is_signed_v<T> && sizeof(T) >= 4 && sizeof(V) >= sizeof(T);
 template <class S, class T, class Lg>
 concept CompAssign =
     CvtScalar<S, T> &&
     (!is_glsl_v<Lg> || !is_int_elem_v<T> ||
      (std::is_integral_v<typename scalar_value<std::remove_cvref_t<S>>::type> &&
-      !std::is_same_v<typename scalar_value<std::remove_cvref_t<S>>::type, bool>));
+      !std::is_same_v<typename scalar_value<std::remove_cvref_t<S>>::type, bool> &&
+      !unsigned_to_signed_v<typename scalar_value<std::remove_cvref_t<S>>::type, T>));
 
 template <class V>
 using vec_elem_t = typename vec_traits<std::remove_cvref_t<V>>::elem;

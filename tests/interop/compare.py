@@ -88,6 +88,8 @@ def main():
     unknown = set(overrides) - {k.split("[", 1)[0] for k in slang}
     if unknown:
         raise SystemExit(f"--tol names unknown cases: {sorted(unknown)}")
+    if not slang:
+        raise SystemExit("no cases: the reference printed nothing")
     if slang.keys() != cpp.keys():
         raise SystemExit(
             f"case sets differ: only-slang={sorted(slang.keys() - cpp.keys())} "

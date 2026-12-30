@@ -249,8 +249,59 @@ struct int_ops {
                                   _mm_shuffle_epi32(odd, _MM_SHUFFLE(0, 0, 2, 0)));
 #endif
     }
-    // no integer division in SSE: one lane at a time
+    // SSE has no integer division, and doubles hold every quotient of 32-bit
+    // integers. A divisor the compiler knows is divided by one lane at a time,
+    // which it turns into a multiplication.
     static SHADER_MATH_INLINE ireg div(ireg a, ireg b) {
+        if (known(b)) return lanes_div(a, b);
+        const ireg by_zero = _mm_cmpeq_epi32(b, _mm_setzero_si128());
+        return _mm_or_si128(quotient(a, b, by_zero), by_zero);
+    }
+    static SHADER_MATH_INLINE ireg rem(ireg a, ireg b) {
+        if (known(b)) return lanes_rem(a, b);
+        const ireg by_zero = _mm_cmpeq_epi32(b, _mm_setzero_si128());
+        return _mm_or_si128(sub(a, mul(quotient(a, b, by_zero), b)), by_zero);
+    }
+    static SHADER_MATH_INLINE bool known(ireg b) {
+#if defined(__GNUC__) || defined(__clang__)
+        const T x = lane_c<0>(b), y = lane_c<1>(b), z = lane_c<2>(b), w = lane_c<3>(b);
+        return __builtin_constant_p(x) && __builtin_constant_p(y) && __builtin_constant_p(z) &&
+               __builtin_constant_p(w);
+#else
+        (void)b;
+        return false;
+#endif
+    }
+    // a / b toward zero, and a where b is zero. The next quotient is at least
+    // 2^-32 away in proportion, so scaling a up by 2^-45 changes no result; it
+    // keeps exact quotients exact where the compiler multiplies by the
+    // reciprocal instead (-ffast-math).
+    static SHADER_MATH_INLINE ireg quotient(ireg a, ireg b, ireg by_zero) {
+        const ireg d = _mm_sub_epi32(b, by_zero);
+        const __m128d scale = _mm_set1_pd(1.0 + 0x1p-45);
+        const __m128d two31 = _mm_set1_pd(2147483648.0);
+        // the two low lanes as doubles; unsigned ones through a shift by 2^31
+        const auto wide = [two31](__m128i v) {
+            if constexpr (Signed) {
+                return _mm_cvtepi32_pd(v);
+            } else {
+                return _mm_add_pd(_mm_cvtepi32_pd(_mm_xor_si128(v, _mm_set1_epi32(INT32_MIN))), two31);
+            }
+        };
+        const auto q = [&](__m128i x, __m128i y) {
+            const __m128d t = _mm_div_pd(_mm_mul_pd(wide(x), scale), wide(y));
+            // Quotients from 2^31 on (unsigned ones, and INT_MIN / -1, which wraps
+            // to INT_MIN) convert after a shift by 2^31, taken back in the sign
+            // bit: nothing out of int's range is converted, which a compiler
+            // that folds constants would be free to turn into anything.
+            const __m128d big = _mm_cmpge_pd(t, two31);
+            const __m128i r = _mm_cvttpd_epi32(_mm_sub_pd(t, _mm_and_pd(big, two31)));
+            const __m128i flip = _mm_shuffle_epi32(_mm_castpd_si128(big), _MM_SHUFFLE(3, 3, 2, 0));
+            return _mm_xor_si128(r, _mm_and_si128(flip, _mm_set_epi32(0, 0, INT32_MIN, INT32_MIN)));
+        };
+        return _mm_unpacklo_epi64(q(a, d), q(_mm_unpackhi_epi64(a, a), _mm_unpackhi_epi64(d, d)));
+    }
+    static SHADER_MATH_INLINE ireg lanes_div(ireg a, ireg b) {
         T x[4], y[4];
         store4(a, x);
         store4(b, y);
@@ -261,7 +312,7 @@ struct int_ops {
             return set(int_lane::udiv(x[0], y[0]), int_lane::udiv(x[1], y[1]),
                        int_lane::udiv(x[2], y[2]), int_lane::udiv(x[3], y[3]));
     }
-    static SHADER_MATH_INLINE ireg rem(ireg a, ireg b) {
+    static SHADER_MATH_INLINE ireg lanes_rem(ireg a, ireg b) {
         T x[4], y[4];
         store4(a, x);
         store4(b, y);
@@ -282,6 +333,10 @@ struct int_ops {
     // per-lane shift counts (SSE2 shifts every lane by one count): one lane
     // at a time
     static SHADER_MATH_INLINE ireg shl(ireg a, ireg n) {
+#if defined(SHADER_MATH_HAS_LANE_SHIFTS)
+        // the count modulo 32, as int_lane has it (the instruction gives 0 from 32 on)
+        return vex::sllv(a, _mm_and_si128(n, _mm_set1_epi32(31)));
+#else
         std::uint32_t x[4], c[4];
         _mm_storeu_si128(reinterpret_cast<__m128i*>(x), a);
         _mm_storeu_si128(reinterpret_cast<__m128i*>(c), n);
@@ -289,8 +344,16 @@ struct int_ops {
                               static_cast<int>(int_lane::shl(x[1], c[1])),
                               static_cast<int>(int_lane::shl(x[2], c[2])),
                               static_cast<int>(int_lane::shl(x[3], c[3])));
+#endif
     }
     static SHADER_MATH_INLINE ireg shr(ireg a, ireg n) {
+#if defined(SHADER_MATH_HAS_LANE_SHIFTS)
+        const __m128i c = _mm_and_si128(n, _mm_set1_epi32(31));
+        if constexpr (Signed)
+            return vex::srav(a, c);
+        else
+            return vex::srlv(a, c);
+#else
         T x[4];
         std::uint32_t c[4];
         store4(a, x);
@@ -301,6 +364,7 @@ struct int_ops {
         else
             return set(int_lane::shr_u(x[0], c[0]), int_lane::shr_u(x[1], c[1]),
                        int_lane::shr_u(x[2], c[2]), int_lane::shr_u(x[3], c[3]));
+#endif
     }
 
     // m ? a : b, per lane
@@ -387,9 +451,8 @@ struct int_ops {
             const __m128i t = _mm_cvttps_epi32(f);
             const __m128i big = _mm_castps_si128(_mm_cmpge_ps(f, _mm_set1_ps(2147483648.0f)));
             const __m128i nan = _mm_castps_si128(_mm_cmpunord_ps(f, f));
-            const __m128i r = _mm_or_si128(_mm_andnot_si128(big, t),
-                                           _mm_and_si128(big, _mm_set1_epi32(INT32_MAX)));
-            return _mm_andnot_si128(nan, r);
+            // t is INT_MIN in the big lanes: all bits flipped, it is INT_MAX
+            return _mm_andnot_si128(nan, _mm_xor_si128(t, big));
         } else {
             // maxps returns its second operand for a NaN: NaN and negative
             // lanes become 0. Lanes at or above 2^31 convert after

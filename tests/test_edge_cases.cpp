@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <utility>
 
 #include <shader_math/shader_math.hpp>
 
@@ -305,6 +306,22 @@ void test_det_inverse() {
         const mat4 i4 = inverse(m4);
         CHECK(i4[0] == vec4(366, -176, 58, -13) && i4[1] == vec4(-170, 82, -27, 6));
         CHECK(i4[2] == vec4(56, -27, 9, -2) && i4[3] == vec4(-25, 12, -4, 1));
+        // equal and unequal matrices, and one cut from a larger one
+        mat4 e4 = m4;
+        CHECK(e4 == m4 && !(e4 != m4));
+        e4[3][2] = 5.0f;
+        CHECK(e4 != m4 && !(e4 == m4));
+        e4 = m4;
+        e4[0][3] = 5.0f;
+        CHECK(e4 != m4);
+        const mat3 cut(m4);
+        CHECK(cut[0] == vec3(1, 2, 0) && cut[1] == vec3(2, 5, 3) && cut[2] == vec3(0, 3, 10));
+        const mat2x3 cut23(mat4x3(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12));
+        CHECK(cut23[0] == vec3(1, 2, 3) && cut23[1] == vec3(4, 5, 6));
+        const mat4 grown(cut);
+        CHECK(grown[0] == vec4(1, 2, 0, 0) && grown[2] == vec4(0, 3, 10, 0) && grown[3] == vec4(0, 0, 0, 1));
+        const mat4x2 wide(mat2(1, 2, 3, 4));
+        CHECK(wide[0] == vec2(1, 2) && wide[1] == vec2(3, 4) && wide[2] == vec2(0, 0) && wide[3] == vec2(0, 0));
         // the number of components of a swizzle
         const vec4 v(1.0f, 2.0f, 3.0f, 4.0f);
         static_assert(v.xy.length() == 2 && v.zyx.length() == 3 && v.xxyy.length() == 4);
@@ -312,8 +329,104 @@ void test_det_inverse() {
     }
 }
 
+template <class X, class Out>
+concept ModfInto = requires(const X& x, Out&& out) { shader_math::hlsl::modf(x, std::forward<Out>(out)); };
+
+// HLSL result types: scalars stay scalars, and two literals are floats
+void test_hlsl_types() {
+    using namespace shader_math::hlsl;
+    volatile float vs = -2.0f;
+    const float s = vs;
+    const float1 o(s);
+    const float3 v(1.0f, 2.0f, 3.0f);
+    const bool3 b(true, false, true);
+    static_assert(std::is_same_v<decltype(normalize(s)), float>);
+    static_assert(std::is_same_v<decltype(reflect(s, s)), float>);
+    static_assert(std::is_same_v<decltype(refract(s, s, s)), float>);
+    static_assert(std::is_same_v<decltype(faceforward(s, s, s)), float>);
+    static_assert(std::is_same_v<decltype(normalize(o)), float1>);
+    static_assert(std::is_same_v<decltype(reflect(o, s)), float1>);
+    static_assert(std::is_same_v<decltype(refract(o, o, s)), float1>);
+    static_assert(std::is_same_v<decltype(o + o), float1> && std::is_same_v<decltype(o + v), float3>);
+    CHECK(normalize(s) == -1.0f && reflect(s, 1.0f) == 2.0f && faceforward(s, 1.0f, 1.0f) == 2.0f);
+    CHECK(float(normalize(o)) == -1.0f);
+    static_assert(std::is_same_v<decltype(select(b, 1.0, 0.0)), float3>);
+    static_assert(std::is_same_v<decltype(select(true, 1.0, 0.0)), float>);
+    static_assert(std::is_same_v<decltype(select(b, v, 0.0)), float3>);
+    static_assert(std::is_same_v<decltype(select(b, double3(1.0, 2.0, 3.0), 1.0)), double3>);
+    CHECK(all(select(b, 1.0, 0.0) == float3(1.0f, 0.0f, 1.0f)));
+    // an output argument takes a variable, a component or a swizzle, not a temporary
+    static_assert(ModfInto<float3, float3&> && ModfInto<float, float&>);
+    static_assert(ModfInto<float3, decltype((std::declval<float3&>().zyx))> &&
+                  ModfInto<float, decltype((std::declval<float3&>().y))>);
+    static_assert(!ModfInto<float3, decltype((v.zyx))>);  // of a const vector
+    static_assert(!ModfInto<float3, float3> && !ModfInto<float, float>);
+}
+
+// Division and remainder at the ends, vector and scalar divisors that the
+// compiler does not know, and the conversions and selections of the wide types
+void test_wide_and_division() {
+    using namespace shader_math::hlsl;
+    const int big = std::numeric_limits<int>::max(), small = std::numeric_limits<int>::min();
+    volatile int vd[4] = {0, -1, 7, small};
+    const int4 d(vd[0], vd[1], vd[2], vd[3]);
+    const int4 a(7, small, -50, small);
+    const int4 q = a / d, r = a % d;
+    CHECK(q.x == -1 && q.y == small && q.z == -7 && q.w == 1);
+    CHECK(r.x == -1 && r.y == 0 && r.z == -1 && r.w == 0);
+    const int4 a2(big, big, small + 1, -1);
+    const int4 q2 = a2 / d, r2 = a2 % d;
+    CHECK(q2.y == -big && q2.z == (small + 1) / 7 && q2.w == 0);
+    CHECK(r2.y == 0 && r2.z == (small + 1) % 7 && r2.w == -1);
+    const uint4 ua(0xFFFFFFFFu, 0x80000000u, 7u, 0xFFFFFFFEu);
+    const uint4 ud = uint4(d);  // 0, 0xFFFFFFFF, 7, 0x80000000
+    const uint4 uq = ua / ud, ur = ua % ud;
+    CHECK(uq.x == 0xFFFFFFFFu && uq.y == 0u && uq.z == 1u && uq.w == 1u);
+    CHECK(ur.x == 0xFFFFFFFFu && ur.y == 0x80000000u && ur.z == 0u && ur.w == 0x7FFFFFFEu);
+    const uint4 uq2 = uint4(0xFFFFFFFFu, 0xFFFFFFFFu, 0x80000001u, 3u) / uint4(1u, 2u, 3u, static_cast<unsigned>(vd[2]));
+    CHECK(uq2.x == 0xFFFFFFFFu && uq2.y == 0x7FFFFFFFu && uq2.z == 0x2AAAAAABu && uq2.w == 0u);
+    const int3 q3 = int3(100, -100, small) / int3(vd[2], vd[2], vd[1]);  // the fourth lane holds anything
+    CHECK(q3.x == 14 && q3.y == -14 && q3.z == small);
+
+    // double to int, and to 64 bits: NaN is 0, and what does not fit takes the nearest end
+    volatile double in[4] = {3e9, -3e9, std::numeric_limits<double>::quiet_NaN(), -7.9};
+    const double4 dv(in[0], in[1], in[2], in[3]);
+    const int4 di = int4(dv);
+    CHECK(di.x == big && di.y == small && di.z == 0 && di.w == -7);
+    const int64_t4 dl = int64_t4(double4(1e19, -1e19, in[2], -7.9));
+    CHECK(std::int64_t(dl.x) == std::numeric_limits<std::int64_t>::max() &&
+          std::int64_t(dl.y) == std::numeric_limits<std::int64_t>::min() && std::int64_t(dl.z) == 0 &&
+          std::int64_t(dl.w) == -7);
+    // select and mad on doubles and 64-bit integers
+    const double4 x(1.5, -2.5, 3.5, 4.5), y(10.0, 20.0, 30.0, 40.0);
+    const double4 sd = select(x > double4(0.0, 0.0, 4.0, 0.0), x, y);
+    CHECK(all(sd == double4(1.5, 20.0, 30.0, 4.5)));
+    const double4 md = mad(x, x, y);
+    CHECK(all(md == double4(12.25, 26.25, 42.25, 60.25)));
+    const int64_t4 p(1, -2, 3, -4), k(10, 20, 30, 40);
+    const int64_t4 sl = select(p > int64_t4(0, 0, 0, 0), p, k);
+    CHECK(std::int64_t(sl.x) == 1 && std::int64_t(sl.y) == 20 && std::int64_t(sl.z) == 3 && std::int64_t(sl.w) == 40);
+    // shifts by a count per lane, taken modulo 32
+    volatile int sh[4] = {1, 33, -1, 31};
+    const int4 n(sh[0], sh[1], sh[2], sh[3]);
+    const int4 l = int4(5, 5, -8, 1) << n, rs = int4(5, 5, -8, 1) >> n;
+    CHECK(l.x == 10 && l.y == 10 && l.z == 0 && l.w == small);
+    CHECK(rs.x == 2 && rs.y == 2 && rs.z == -1 && rs.w == 0);
+    const uint4 us = uint4(0x80000000u, 5u, 8u, 0xFFFFFFFFu) >> uint4(n);
+    CHECK(us.x == 0x40000000u && us.y == 2u && us.z == 0u && us.w == 1u);
+}
+
 void test_glsl_scalars() {
     using namespace shader_math::glsl;
+    // integer literals with a 16-bit suffix: more digits than any integer holds are none
+    using namespace shader_math::glsl::int16_literals;
+    CHECK(40000us == std::uint16_t(40000) && 7s == std::int16_t(7));
+    static_assert(shader_math::detail::literal<'6', '5', '5', '3', '5'>::is_uint16);
+    static_assert(!shader_math::detail::literal<'6', '5', '5', '3', '6'>::is_uint16);
+    static_assert(!shader_math::detail::literal<'1', '8', '4', '4', '6', '7', '4', '4', '0', '7', '3', '7', '0', '9',
+                                                '5', '5', '1', '6', '1', '7'>::is_uint16);  // 2^64 + 1
+    static_assert(!shader_math::detail::literal<'0', 'x', '1', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0',
+                                                '0', '0', '0', '0', '0', '0', '1'>::is_uint16);
     // an out argument that is also an input
     uvec3 x(5u, 0u, 7u);
     const uvec3 y(3u, 1u, 7u);
@@ -349,6 +462,8 @@ void test_glsl_scalars() {
 }  // namespace
 
 void test_edge_cases() {
+    test_hlsl_types();
+    test_wide_and_division();
     test_det_inverse();
     test_hlsl_components();
     test_glsl_scalars();

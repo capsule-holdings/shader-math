@@ -79,6 +79,12 @@ struct dops {
     static SHADER_MATH_INLINE dreg fused(dreg a, dreg b, dreg c) {
 #if defined(SHADER_MATH_ISA_NEON)
         return fmadd(a, b, c);
+#elif defined(SHADER_MATH_ISA_SSE2) && defined(SHADER_MATH_HAS_FMA)
+        // the instruction itself: not every compiler inlines std::fma
+        dreg r;
+        for (int i = 0; i < 4; i += 2)
+            _mm_storeu_pd(r.v + i, vex::fmadd(_mm_loadu_pd(a.v + i), _mm_loadu_pd(b.v + i), _mm_loadu_pd(c.v + i)));
+        return r;
 #else
         return {{std::fma(a.v[0], b.v[0], c.v[0]), std::fma(a.v[1], b.v[1], c.v[1]),
                  std::fma(a.v[2], b.v[2], c.v[2]), std::fma(a.v[3], b.v[3], c.v[3])}};
@@ -172,8 +178,19 @@ struct dops {
 
     // m ? a : b, per lane
     static SHADER_MATH_INLINE dreg sel(mreg m, dreg a, dreg b) {
+#if defined(SHADER_MATH_ISA_SSE2)
+        // each lane of the mask (its sign, as lane_b reads it) twice, for a double
+        const __m128i s = _mm_srai_epi32(_mm_castps_si128(m), 31);
+        const __m128d w[2] = {_mm_castsi128_pd(_mm_unpacklo_epi32(s, s)), _mm_castsi128_pd(_mm_unpackhi_epi32(s, s))};
+        dreg r;
+        for (int i = 0; i < 2; ++i)
+            _mm_storeu_pd(r.v + 2 * i, _mm_or_pd(_mm_and_pd(w[i], _mm_loadu_pd(a.v + 2 * i)),
+                                                 _mm_andnot_pd(w[i], _mm_loadu_pd(b.v + 2 * i))));
+        return r;
+#else
         return {{ops::lane_b(m, 0) ? a.v[0] : b.v[0], ops::lane_b(m, 1) ? a.v[1] : b.v[1],
                  ops::lane_b(m, 2) ? a.v[2] : b.v[2], ops::lane_b(m, 3) ? a.v[3] : b.v[3]}};
+#endif
     }
 
     template <class F>
