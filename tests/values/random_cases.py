@@ -5,16 +5,16 @@ value_cases.py has every function with plain operands. The cases here mix the
 types, widths, swizzles, literals and constructors of the operands at random. A
 case is one function call, operator, compound assignment or constructor (id
 hr..., gr...), a nested expression (hn..., gn...), one of matrices (hm...,
-gm...) or a chain of statements that take values apart to bits and put them
-together (hc..., gc...). They run
-like those of run.py, on its sets of ordinary inputs; the edge sets are left
-to run.py.
+gm...), one of 16-bit integers next to int and uint (hi..., gi...) or a chain
+of statements that take values apart to bits and put them together (hc...,
+gc...). They run like those of run.py, on its sets of ordinary inputs; the
+edge sets are left to run.py.
 
   random_cases.py --lang hlsl|glsl --runner <vk_batch_runner> [--dxc DXC | --glslang GLSLANG]
                   --cxx CXX [--seeds 1,2] [-- extra C++ flags]
       compare the cases in random_cases.txt: each has to compile on both sides
       and to agree;
-  random_cases.py --lang ... --new SEED [--count N] [--shape single|nested|matrix|chain] [--append]
+  random_cases.py --lang ... --new SEED [--count N] [--shape single|nested|matrix|chain|integer] [--append]
       make N new cases, and list those that differ and those that only one side
       accepts. --append adds those that agree to random_cases.txt.
   random_cases.py --lang ... --ref FILE --cxx CXX, or --runner ... --save-ref FILE
@@ -379,6 +379,98 @@ class NestedMaker(Maker):
         return self.done(body)
 
 
+class IntegerMaker(Maker):
+    """Nested expressions of 16-bit integers next to int and uint. The result is 32 bits wide, so that the type of
+    every step shows. Three things keep to what C++ can compute as the languages do: a scalar step is converted to int
+    (C++ promotes 16-bit scalars), an HLSL int next to a vector is written as a vector (alone it takes the vector's
+    16-bit type), and a product or a left shift only goes on to bit operations and scalar products are of two variables (a signed
+    overflow is undefined)."""
+
+    def __init__(self, lang, seed):
+        super().__init__(lang, f"integer/{seed}")
+        self.hlsl = lang == "hlsl"
+
+    def cast(self, kind, n, text):
+        name = type_name(self.lang, kind, n)
+        return f"({name}){text}" if self.hlsl else f"{name}({text})"
+
+    def number(self, values, n):
+        """A literal; next to scalars alone an HLSL one is typed, as C++ has no other."""
+        text = self.rng.choice(values.split())
+        return f"(int){text}" if self.hlsl and n == 1 and text[-1] != "u" else text
+
+    def leaf(self, n):
+        kind = self.rng.choice("ssttiu" if n > 1 else "ssttiiiu")
+        if n == 1 and self.rng.random() < 0.15:
+            return self.number("1 2 3 7 2u 300 1000 300u 255 31 -300", 1)
+        return self.var(kind, n) if (kind in "iu" if n == 1 else self.rng.random() < 0.7) else self.swizzled(kind, n)
+
+    def expr(self, n, depth):
+        text = self.step(n, depth)
+        return self.cast("i", 1, text) if n == 1 and depth > 0 else text
+
+    def beside(self, n, depth):
+        """An operand next to one of n components."""
+        if n == 1 or self.rng.random() < 0.6:
+            return self.expr(n, depth)
+        if self.rng.random() < 0.3:
+            return self.number("1 2 3 7 2u 300 1000 255 31 -1", n)
+        return self.cast("i", n, self.expr(1, depth))
+
+    def step(self, n, depth):
+        rng, hlsl = self.rng, self.hlsl
+        if depth <= 0:
+            return self.leaf(n)
+        a, d = self.expr(n, depth - 1), depth - 1
+        how = rng.choices(["binary", "divide", "shift", "minmax", "clamp", "mad", "select", "not", "negate", "part", "cast"],
+                          [40, 8, 7, 15, 6, 5 * hlsl, 5, 3, 3, 6 * (n == 1), 6])[0]
+        if how == "binary":
+            pair = [a, self.beside(n, d)]
+            rng.shuffle(pair)
+            op = rng.choice("&|^" if re.search(r"\w[)\]]* (\*|<<) |mad", " ".join(pair)) else "+-***&|^")
+            if op == "*" and n == 1:
+                pair = [self.leaf(1), self.leaf(1)]
+            return f"({pair[0]} {op} {pair[1]})"
+        if how == "divide":
+            return f"({a} {rng.choice('/%')} {self.number('3 7 5u 300 -7 1000u', n)})"
+        if how == "shift":
+            return f"({a} {rng.choice(['<<', '>>', '>>'])} {rng.choice(['1', '3u', '4', '9'])})"
+        if how == "minmax":
+            return f"{rng.choice(['min', 'max'])}({a}, {self.beside(n, d)})"
+        if how == "clamp":
+            return f"clamp({a}, {self.number('-300 0 2', n)}, {self.number('300 1000 30000', n)})"
+        if how == "mad":
+            b, c = self.leaf(n), self.leaf(n)
+            return f"mad({self.leaf(n)}, {b}, {c})"
+        if how == "select":
+            op, b = rng.choice(["<", ">=", "=="]), self.beside(n, d)
+            if hlsl:
+                return f"select({a} {op} {b}, {self.expr(n, d)}, {self.expr(n, d)})"
+            return f"-({a})"
+        if how == "part":
+            m = rng.choice([2, 3, 4])
+            return f"({self.expr(m, d)})[{rng.randrange(m)}]"
+        if how == "cast":
+            return self.cast(rng.choice("stiu"), n, a)
+        return f"{'~' if how == 'not' else '-'}({a})"
+
+    def case(self):
+        rng = self.rng
+        self.used = {}
+        n = rng.choice([1, 1, 2, 3, 4])
+        if n > 1 and rng.random() < 0.2:  # assigned to 16 bits
+            kind, op = rng.choice("st"), rng.choice(["+=", "-=", "*=", "/=", "&=", "|=", "^=", "<<=", ">>="])
+            b = {"/=": "7", "<<=": "3", ">>=": "3"}.get(op) or self.leaf(n)
+            if not self.hlsl:  # nothing converts to a narrower type
+                b = self.cast(kind, n, b) if b[0] in "pq" else b
+            return self.done(f"{type_name(self.lang, kind, n)} r = {self.var(kind, n)}; r {op} {b};")
+        kind = rng.choice("iiu")
+        text = self.expr(n, rng.choice([2, 2, 3]))
+        if not self.hlsl:
+            text = self.cast(kind, n, text)  # a uint does not convert to int
+        return self.done(f"{type_name(self.lang, kind, n)} r = {text};")
+
+
 class ChainMaker(Maker):
     """Statements that take a value apart and put it together again, each on the results of the ones before. Only
     operations that do not round, so that the results are compared to the bit."""
@@ -574,8 +666,9 @@ def make_case(lang, cid, params, body):
 
 def new_cases(lang, seed, count, shape="single"):
     maker = Maker(lang, seed) if shape == "single" else ChainMaker(lang, seed) if shape == "chain" else \
+        IntegerMaker(lang, seed) if shape == "integer" else \
         NestedMaker(lang, seed, shape == "matrix")
-    out, seen, letter = [], set(), {"single": "r", "nested": "n", "matrix": "m", "chain": "c"}[shape]
+    out, seen, letter = [], set(), {"single": "r", "nested": "n", "matrix": "m", "chain": "c", "integer": "i"}[shape]
     while len(out) < count:
         case = maker.case()
         if case and lang == "glsl" and "%" in case[1] and re.search(r"\b[pq][isl]\d|-", case[1]):
@@ -766,7 +859,7 @@ def main():
     ap.add_argument("--seeds", default="", help="also compare on these random inputs, such as 1,2")
     ap.add_argument("--new", help="make new cases from this seed")
     ap.add_argument("--count", type=int, default=1000)
-    ap.add_argument("--shape", choices=["single", "nested", "matrix", "chain"], default="single", help="with --new: what the cases are")
+    ap.add_argument("--shape", choices=["single", "nested", "matrix", "chain", "integer"], default="single", help="with --new: what the cases are")
     ap.add_argument("--append", action="store_true", help="with --new: store the cases that agree")
     ap.add_argument("--save-ref", help="write the reference values to this file")
     ap.add_argument("--ref", help="read the reference values from this file")

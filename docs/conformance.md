@@ -109,8 +109,9 @@ comparison with the SPIR-V expects that difference.
 
 ### Random expressions
 
-`tests/values/random_cases.txt` holds about 1,800 random cases for each language: one function call, operator, compound
-assignment or constructor each, nested expressions, expressions of matrices, and chains of statements that take values
+`tests/values/random_cases.txt` holds about 2,150 random cases for each language: one function call, operator, compound
+assignment or constructor each, nested expressions, expressions of matrices, expressions of 16-bit integers next to `int`
+and `uint`, and chains of statements that take values
 apart to their bits and put them together again (`asuint(d, lo, hi)`, then `asdouble(lo, hi)`). Their operands mix types, widths,
 swizzles, literals and casts. `random_cases.py` compares
 them on the 20 sets of ordinary inputs, and on those of two further seeds; the interop CI jobs run it for HLSL through
