@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798618968129,
+  "lastUpdate": 1798619799021,
   "repoUrl": "https://github.com/capsule-holdings/shader-math",
   "entries": {
     "linux-x64-gcc": [
@@ -18623,6 +18623,220 @@ window.BENCHMARK_DATA = {
           {
             "name": "half4 a * b + c [scalar]",
             "value": 96.36,
+            "unit": "ns/elem"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "1418865+emuesuenu@users.noreply.github.com",
+            "name": "Hidenori Kondo",
+            "username": "emuesuenu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "627e0e57bb6a14c89fe73c656031fc001c718993",
+          "message": "Make vectors cheaper to compile: fewer members per swizzle type (#177)\n\nUsing a vector had become more expensive to compile since 0.7.0. A `float4` has about 340 swizzle types, and each of them declared every member that any swizzle might need.\n\n| Clang front-end instructions (billions) | 0.7.0 | main | this PR |\n| --- | ---: | ---: | ---: |\n| `hlsl.hpp`, a small lighting function | 2.15 | 2.57 | 2.31 |\n| `glsl.hpp`, a small lighting function | 2.16 | 2.66 | 2.38 |\n| `bench/compile_time.cpp` (nearly every float, bool and half type) | 3.87 | 5.72 | 4.67 |\n| the same with `SHADER_MATH_NESTED_SWIZZLE` | 12.59 | 14.61 | 13.54 |\n| `hlsl.hpp`, include only | 1.98 | 1.81 | 1.82 |\n| `glsl.hpp`, include only | 1.52 | 1.88 | 1.86 |\n\nWith g++ `bench/compile_time.cpp` takes 1.42 s instead of 1.63 s (user time, best of 3).\n\n## Changes\n\nAll in `detail/swizzle.hpp`:\n\n- `v.x` is a partial specialization of its own. The conversions and assignments of one component are no longer declared by the other 336 types, nor those of `v.xy` by `v.x`\n- `+=`, `-=`, `*=`, `/=` (GLSL), `++` and `--` on swizzles are free functions. HLSL's compound assignments already were\n\nNo types, values or accepted code are meant to change.\n\n## Checks\n\n- Unit tests: Apple Clang (SIMD and scalar) and g++ on x86 (SSE2, AVX2 with FMA), 0 failures\n- Conformance: the same results as `main` with Apple Clang (plain, with the nested and matrix swizzle macros, between the syntax headers) and g++\n- Stored values: every random case matches with Apple Clang (SIMD, scalar, software half) and g++ (AVX2), and every stored GPU value with g++\n\nNot checked locally: MSVC and clang-cl, which CI builds.",
+          "timestamp": "2026-12-30T17:08:25+09:00",
+          "tree_id": "8afef8a97360718004dfe4c2db0792c3c4eeefeb",
+          "url": "https://github.com/capsule-holdings/shader-math/commit/627e0e57bb6a14c89fe73c656031fc001c718993"
+        },
+        "date": 1798619797345,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hlsl mul(float4x4, float4x4) [SSE2]",
+            "value": 2.465,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [SSE2]",
+            "value": 2.483,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [SSE2]",
+            "value": 0.624,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [SSE2]",
+            "value": 1.804,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [SSE2]",
+            "value": 5.77,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [SSE2]",
+            "value": 10.931,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [SSE2]",
+            "value": 0.764,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [SSE2]",
+            "value": 1.443,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [SSE2]",
+            "value": 7.378,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [SSE2]",
+            "value": 2.905,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [SSE2]",
+            "value": 4.028,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [SSE2]",
+            "value": 0.336,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [SSE2]",
+            "value": 7.309,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [SSE2]",
+            "value": 5.623,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [SSE2]",
+            "value": 4.847,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [SSE2]",
+            "value": 14.47,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [SSE2]",
+            "value": 12.737,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [SSE2]",
+            "value": 5.09,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [SSE2]",
+            "value": 9.483,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4x4) [scalar]",
+            "value": 3.051,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [scalar]",
+            "value": 5.627,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [scalar]",
+            "value": 0.985,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [scalar]",
+            "value": 3.649,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [scalar]",
+            "value": 4.989,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [scalar]",
+            "value": 12.131,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [scalar]",
+            "value": 0.807,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [scalar]",
+            "value": 1.152,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [scalar]",
+            "value": 7.328,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [scalar]",
+            "value": 2.626,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [scalar]",
+            "value": 3.857,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [scalar]",
+            "value": 1.367,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [scalar]",
+            "value": 6.504,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [scalar]",
+            "value": 5.945,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [scalar]",
+            "value": 7.528,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [scalar]",
+            "value": 12.196,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [scalar]",
+            "value": 27.368,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [scalar]",
+            "value": 5.431,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [scalar]",
+            "value": 84.086,
             "unit": "ns/elem"
           }
         ]
