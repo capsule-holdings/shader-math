@@ -482,13 +482,13 @@ MSVC, clang-cl and Apple Clang are checked only at the CI runners' default versi
   (`m._m00_m11`, `m._41_42`), and `SHADER_MATH_MATRIX_SWIZZLE3` also enables 3-element ones (`m._m30_m31_m32`).
   Both are limited to the range of the matrix's shape, and those without repeated elements are writable. There are no 4-element ones (write `m[3]` for a row, and
   `float4(m._m00, m._m11, m._m22, m._m33)` otherwise). Because the member declarations multiply combinatorially,
-  in `bench/compile_time.py` (a translation unit that uses every vector and matrix type of both languages) 2-element costs about 1.3x, and 3-element costs
-  about 6.7x on gcc and about 4.5x on clang
+  in `bench/compile_time.py` (a translation unit that uses every vector and matrix type of both languages) 2-element costs about 1.2x, and 3-element costs
+  about 3x on both gcc and clang
 - **Nested swizzles** (`v.xy.yx`, `v.xyz.zx`) are **opt-in**: defining `SHADER_MATH_NESTED_SWIZZLE`
   enables reads only, on 2- and 3-component swizzles (also `.stpq` in GLSL). Nesting on a 4-component swizzle
   (`v.wzyx.xy`) and writing to a nested swizzle are not available (write `float4(v.wzyx).xy`). Because the member declarations
-  multiply combinatorially, enabling it makes the front-end time of a translation unit that uses every vector type about 3.2x
-  (measured with `bench/compile_time.py`: 3.2x on both gcc and clang). This is why it is disabled by default
+  multiply combinatorially, enabling it makes the front-end time of a translation unit that uses every vector type about 2x on gcc
+  and about 3x on clang (measured with `bench/compile_time.py`). This is why it is disabled by default
 - GLSL's `not(b)` works because C++ reads it as `!(b)`; `!b` on a `bvec`, which GLSL rejects, therefore compiles too
 - `v.x` is a proxy type (when passing it directly to variadic arguments, write `float(v.x)`)
 - A component of a float, double, half or 64-bit integer vector converts implicitly only to its own type (half also to float and

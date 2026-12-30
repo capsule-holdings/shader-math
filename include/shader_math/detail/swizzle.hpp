@@ -49,7 +49,7 @@ constexpr bool swz_converts(int from, lane_list<Is...> is, int to, lane_list<Js.
 // ---- swizzles of swizzles (v.xy.yx), opt-in -------------------------------
 // GLSL / HLSL read any swizzle of a swizzle. Here the nested members exist
 // only under SHADER_MATH_NESTED_SWIZZLE, and only on 2- and 3-component
-// swizzles: they multiply the member count of every vector type (about 2x the
+// swizzles: they multiply the member count of every vector type (2x to 3x the
 // front-end time of a TU that includes the library), and on 4-component ones
 // another order of magnitude. Write vec4(v.wzyx).xy there.
 #if defined(SHADER_MATH_NESTED_SWIZZLE)
