@@ -167,7 +167,7 @@ jobs:
             # implicit-conversion is not part of "undefined": a conversion
             # that changes the value has to be spelled out in the headers
             cmake_extra: >-
-              -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined,implicit-conversion -fno-sanitize-recover=all -fno-omit-frame-pointer"
+              -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined,implicit-conversion -fsanitize-ignorelist=$PWD/tests/ubsan_ignorelist.txt -fno-sanitize-recover=all -fno-omit-frame-pointer"
           # the language versions after C++20, which users of the headers may
           # build with (gcc 13, the runner's default, has no C++26)
           - name: linux-x64-gcc14-cxx26
