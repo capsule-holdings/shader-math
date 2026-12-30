@@ -215,9 +215,12 @@ inline constexpr bool is_shader_float_v = false;
 template <class Lg>
 inline constexpr bool is_shader_float_v<shader_float<Lg>> = true;
 
-// Swizzle proxy. Lives inside fvec's union; d overlays the register storage.
-// T = element type, N = parent vector width, Lg = language tag,
-// Is... = selected component indices.
+// Swizzle proxies. They live inside fvec's union; d overlays the register
+// storage. T = element type, N = parent vector width, Lg = language tag,
+// Is... = selected component indices. A vec4 has about 340 of these types, so
+// each member declared here adds to the compile time of every program: what a
+// free function can do is not a member, and v.x is a class of its own.
+// two components or more: v.xy
 template <class T, int N, class Lg, int... Is>
 struct SHADER_MATH_MAY_ALIAS swz
 #if defined(SHADER_MATH_NESTED_SWIZZLE)
@@ -233,8 +236,86 @@ struct SHADER_MATH_MAY_ALIAS swz
     T d[N == 1 ? 1 : 4];
 #endif
 
-    // Trivial copy (a proxy passed by value, e.g. float3(v.x, v.y, v.z)) is
-    // declared explicitly because the copy assignment below is user-defined.
+    // Trivial copy (a proxy passed by value) is declared explicitly because
+    // the copy assignment below is user-defined.
+    swz() = default;
+    swz(const swz&) = default;
+    template <class V>
+        requires cuts_v<V, T, Lg>
+    swz(const V&) {
+        static_assert(!cuts_v<V, T, Lg>, "shader-math: this vector cannot be assigned here");
+    }
+    // ---- reads --------------------------------------------------------
+    SHADER_MATH_INLINE operator fvec<M, T, Lg>() const { return fvec<M, T, Lg>(d[Is]...); }
+    // the other swizzle of a ?:
+    template <int N2, int... Js>
+        requires(sizeof...(Js) == sizeof...(Is) &&
+                 swz_converts(N, lane_list<Is...>{}, N2, lane_list<Js...>{}))
+    SHADER_MATH_INLINE operator swz<T, N2, Lg, Js...>() const {
+        swz<T, N2, Lg, Js...> r{};
+        ((r.d[Js] = d[Is]), ...);
+        return r;
+    }
+    // the first component (float(v.zyx)), as for vectors
+    template <class S>
+        requires VecToScalar<S>
+    SHADER_MATH_INLINE explicit operator S() const {
+        return elem_cast<S>(d[idx[0]]);
+    }
+    // v.zyx[i]
+    SHADER_MATH_INLINE T operator[](int i) const { return d[idx[i]]; }
+    SHADER_MATH_INLINE T& operator[](int i)
+        requires writable
+    {
+        return d[idx[i]];
+    }
+
+    // ---- writes (constraint-based: misuse is a compile error) ----------
+    SHADER_MATH_INLINE swz& operator=(const fvec<M, T, Lg>& v)
+        requires writable
+    {
+        T t[4];
+        vops<T>::store4(v.q_, t);
+        int k = 0;
+        ((d[Is] = t[k++]), ...);
+        return *this;
+    }
+    template <class V>
+        requires(writable && cuts_v<V, T, Lg>)
+    SHADER_MATH_INLINE swz& operator=(const V& v) {
+        const fvec<M, T, Lg> t = v;
+        return *this = t;
+    }
+    SHADER_MATH_INLINE swz& operator=(const swz& o)
+        requires writable
+    {
+        return *this = fvec<M, T, Lg>(o);  // gather first: handles aliasing (v.xy = v.yx)
+    }
+    template <int N2, int... Js>
+    SHADER_MATH_INLINE swz& operator=(const swz<T, N2, Lg, Js...>& o)
+        requires(static_cast<int>(sizeof...(Js)) == M && writable)
+    {
+        return *this = fvec<M, T, Lg>(o);
+    }
+};
+
+// one component: v.x
+template <class T, int N, class Lg, int I>
+struct SHADER_MATH_MAY_ALIAS swz<T, N, Lg, I>
+#if defined(SHADER_MATH_NESTED_SWIZZLE)
+    : swz_store<1, T, N, Lg, I>
+#endif
+{
+    static constexpr int M = 1;
+    static constexpr int idx[1] = {I};
+    static constexpr bool writable = true;
+#if defined(SHADER_MATH_NESTED_SWIZZLE)
+    using swz_store<1, T, N, Lg, I>::d;
+#else
+    T d[N == 1 ? 1 : 4];
+#endif
+
+    // Trivial copy, as above (float3(v.x, v.y, v.z))
     swz() = default;
     swz(const swz&) = default;
     template <class V>
@@ -244,165 +325,112 @@ struct SHADER_MATH_MAY_ALIAS swz
     }
     // ---- reads --------------------------------------------------------
     SHADER_MATH_INLINE operator T() const
-        requires(M == 1 && comp_converts_v<T>)
+        requires comp_converts_v<T>
     {
-        return d[idx[0]];
+        return d[I];
     }
     // f(v.x) for an inout / out parameter: void f(float& s)
     // (or shader_float&, which float is between the syntax headers)
     SHADER_MATH_INLINE operator T&() &
-        requires(M == 1 && writable && comp_converts_v<T>)
+        requires comp_converts_v<T>
     {
-        return d[idx[0]];
+        return d[I];
     }
     template <class S>
-        requires(M == 1 && writable && !comp_converts_v<T> &&
+        requires(!comp_converts_v<T> &&
                  (std::is_same_v<S, T> || (std::is_same_v<S, shader_float<Lg>> && std::is_same_v<T, float>)))
     SHADER_MATH_INLINE operator S&() & {
-        return reinterpret_cast<S&>(d[idx[0]]);
+        return reinterpret_cast<S&>(d[I]);
     }
     // the software half converts to float itself; a cast of the proxy would
     // need two user-defined conversions
     template <class F>
-        requires(M == 1 && is_soft_half_v<T> && std::is_floating_point_v<F>)
+        requires(is_soft_half_v<T> && std::is_floating_point_v<F>)
     SHADER_MATH_INLINE operator F() const {
-        return static_cast<F>(static_cast<float>(d[idx[0]]));
+        return static_cast<F>(static_cast<float>(d[I]));
     }
-    // Width is clamped in the *declaration* so that fvec<1, ...> is never named:
-    // MSVC instantiates member declaration types while building the enclosing
-    // class, which would trip fvec's width static_assert for M == 1 swizzles.
-    // The requires-clause still limits the operator to M >= 2.
-    SHADER_MATH_INLINE operator fvec<(M >= 2 ? M : 2), T, Lg>() const
-        requires(M >= 2)
-    {
-        return fvec<(M >= 2 ? M : 2), T, Lg>(d[Is]...);
-    }
-
-    // the other swizzle of a ?:, or the other component of half vectors, which
-    // clang finds ambiguous otherwise (half and float would both do)
-    template <int N2, int... Js>
-        requires((M >= 2 || is_half_elem_v<T>) && sizeof...(Js) == sizeof...(Is) &&
-                 swz_converts(N, lane_list<Is...>{}, N2, lane_list<Js...>{}))
-    SHADER_MATH_INLINE operator swz<T, N2, Lg, Js...>() const {
-        swz<T, N2, Lg, Js...> r{};
-        ((r.d[Js] = d[Is]), ...);
+    // the other component of a ?: with half vectors, which clang finds
+    // ambiguous otherwise (half and float would both do)
+    template <int N2, int J>
+        requires(is_half_elem_v<T> && swz_converts(N, lane_list<I>{}, N2, lane_list<J>{}))
+    SHADER_MATH_INLINE operator swz<T, N2, Lg, J>() const {
+        swz<T, N2, Lg, J> r{};
+        r.d[J] = d[I];
         return r;
     }
-
-    // the first component (float(v.zyx)), as for vectors; of a single floating
-    // component, the value itself implicitly and int(v.x) explicitly
+    // the value itself implicitly, and int(v.x) explicitly
     template <class S>
-        requires(M >= 2 ? VecToScalar<S> : CompToScalar<S, T>)
-    SHADER_MATH_INLINE explicit(M >= 2 || !CompWidens<S, T>) operator S() const {
-        return elem_cast<S>(d[idx[0]]);
+        requires CompToScalar<S, T>
+    SHADER_MATH_INLINE explicit(!CompWidens<S, T>) operator S() const {
+        return elem_cast<S>(d[I]);
     }
 
-    // v.zyx[i]
-    SHADER_MATH_INLINE T operator[](int i) const
-        requires(M >= 2)
-    {
-        return d[idx[i]];
-    }
-    SHADER_MATH_INLINE T& operator[](int i)
-        requires(M >= 2 && writable)
-    {
-        return d[idx[i]];
-    }
-
-    // ---- writes (constraint-based: misuse is a compile error) ----------
+    // ---- writes ---------------------------------------------------------
     template <class S>
-        requires(M == 1 && writable && CompAssign<S, T, Lg>)
+        requires CompAssign<S, T, Lg>
     SHADER_MATH_INLINE swz& operator=(const S& s) {
-        d[idx[0]] = elem_cast<T>(s);
+        d[I] = elem_cast<T>(s);
         return *this;
     }
     // HLSL: the first component of a vector or matrix
     template <class S>
-        requires(M == 1 && writable && !is_glsl_v<Lg> && (ctor_arg_size<T, Lg, true, S>() > 1))
+        requires(!is_glsl_v<Lg> && (ctor_arg_size<T, Lg, true, S>() > 1))
     SHADER_MATH_INLINE swz& operator=(const S& s) {
         int k = 0;
-        put_components<T>(&d[idx[0]], k, 1, s);
+        put_components<T>(&d[I], k, 1, s);
         return *this;
     }
-    SHADER_MATH_INLINE swz& operator=(const fvec<(M >= 2 ? M : 2), T, Lg>& v)
-        requires(M >= 2 && writable)
-    {
-        T t[4];
-        vops<T>::store4(v.q_, t);
-        int k = 0;
-        ((d[Is] = t[k++]), ...);
+    SHADER_MATH_INLINE swz& operator=(const swz& o) {
+        d[I] = o.d[I];
         return *this;
     }
-    template <class V>
-        requires(M >= 2 && writable && cuts_v<V, T, Lg>)
-    SHADER_MATH_INLINE swz& operator=(const V& v) {
-        const fvec<M, T, Lg> t = v;
-        return *this = t;
-    }
-    SHADER_MATH_INLINE swz& operator=(const swz& o)
-        requires(writable)
-    {
-        if constexpr (M == 1) {
-            d[idx[0]] = o.d[idx[0]];
-        } else {
-            *this = fvec<M, T, Lg>(o);  // gather first: handles aliasing (v.xy = v.yx)
-        }
-        return *this;
-    }
-    template <int N2, int... Js>
-    SHADER_MATH_INLINE swz& operator=(const swz<T, N2, Lg, Js...>& o)
-        requires(static_cast<int>(sizeof...(Js)) == M && M >= 2 && writable)
-    {
-        return *this = fvec<M, T, Lg>(o);
-    }
+};
 
-    // ---- compound assignment (HLSL: the operators of hlsl.hpp) ---------
-#define SM_SWZ_COMPOUND(sym)                                     \
-    template <class S>                                           \
-        requires(is_glsl_v<Lg> && M == 1 && writable && CompAssign<S, T, Lg>) \
-    SHADER_MATH_INLINE swz& operator sym##=(const S& s) {        \
-        d[idx[0]] sym## = elem_cast<T>(s);                       \
-        return *this;                                            \
-    }                                                            \
-    template <class V>                                           \
-    SHADER_MATH_INLINE swz& operator sym##=(const V& v)          \
-        requires(is_glsl_v<Lg> && M >= 2 && writable)            \
-    {                                                            \
-        *this = fvec<M, T, Lg>(*this) sym v;                     \
-        return *this;                                            \
+// ---- compound assignment (HLSL: the operators of hlsl.hpp), ++ and -- ----
+// Not members: a vec4 has about 340 swizzle types, and each would declare them.
+#define SM_SWZ_COMPOUND(sym)                                                             \
+    template <class T, int N, class Lg, int I, class S>                                  \
+        requires(is_glsl_v<Lg> && CompAssign<S, T, Lg>)                                  \
+    SHADER_MATH_INLINE swz<T, N, Lg, I>& operator sym##=(swz<T, N, Lg, I>& a, const S& s) { \
+        a.d[I] sym## = elem_cast<T>(s);                                                  \
+        return a;                                                                        \
+    }                                                                                    \
+    template <class T, int N, class Lg, int... Is, class V>                              \
+        requires(is_glsl_v<Lg> && sizeof...(Is) >= 2 && swz_unique<Is...>())             \
+    SHADER_MATH_INLINE swz<T, N, Lg, Is...>& operator sym##=(swz<T, N, Lg, Is...>& a, const V& v) { \
+        a = fvec<static_cast<int>(sizeof...(Is)), T, Lg>(a) sym v;                       \
+        return a;                                                                        \
     }
-
-    SM_SWZ_COMPOUND(+)
-    SM_SWZ_COMPOUND(-)
-    SM_SWZ_COMPOUND(*)
-    SM_SWZ_COMPOUND(/)
+SM_SWZ_COMPOUND(+)
+SM_SWZ_COMPOUND(-)
+SM_SWZ_COMPOUND(*)
+SM_SWZ_COMPOUND(/)
 #undef SM_SWZ_COMPOUND
 
-    // ++ / -- add or subtract 1 in the selected components (v.x++, v.xy++)
-#define SM_SWZ_STEP(sym)                                         \
-    SHADER_MATH_INLINE swz& operator sym##sym()                  \
-        requires writable                                        \
-    {                                                            \
-        *this sym## = T(1.0f);                                   \
-        return *this;                                            \
-    }                                                            \
-    SHADER_MATH_INLINE auto operator sym##sym(int)               \
-        requires writable                                        \
-    {                                                            \
-        if constexpr (M == 1) {                                  \
-            const T old = d[idx[0]];                             \
-            d[idx[0]] = old sym T(1.0f);                         \
-            return old;                                          \
-        } else {                                                 \
-            const fvec<M, T, Lg> old(*this);                     \
-            *this = old sym T(1.0f);                             \
-            return old;                                          \
-        }                                                        \
+// ++ / -- add or subtract 1 in the selected components (v.x++, v.xy++)
+#define SM_SWZ_STEP(sym)                                                                 \
+    template <class T, int N, class Lg, int... Is>                                       \
+        requires(swz_unique<Is...>())                                                    \
+    SHADER_MATH_INLINE swz<T, N, Lg, Is...>& operator sym##sym(swz<T, N, Lg, Is...>& a) { \
+        a sym## = T(1.0f);                                                               \
+        return a;                                                                        \
+    }                                                                                    \
+    template <class T, int N, class Lg, int... Is>                                       \
+        requires(swz_unique<Is...>())                                                    \
+    SHADER_MATH_INLINE auto operator sym##sym(swz<T, N, Lg, Is...>& a, int) {            \
+        if constexpr (sizeof...(Is) == 1) {                                              \
+            const T old = a.d[a.idx[0]];                                                 \
+            a.d[a.idx[0]] = old sym T(1.0f);                                             \
+            return old;                                                                  \
+        } else {                                                                         \
+            const fvec<static_cast<int>(sizeof...(Is)), T, Lg> old(a);                   \
+            a = old sym T(1.0f);                                                         \
+            return old;                                                                  \
+        }                                                                                \
     }
-    SM_SWZ_STEP(+)
-    SM_SWZ_STEP(-)
+SM_SWZ_STEP(+)
+SM_SWZ_STEP(-)
 #undef SM_SWZ_STEP
-};
 
 // ---- swizzle member generation ------------------------------------------
 // A vector of width K declares every swizzle of 1 to 4 components over its
