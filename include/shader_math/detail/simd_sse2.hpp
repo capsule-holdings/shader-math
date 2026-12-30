@@ -281,7 +281,7 @@ struct int_ops {
         const __m128d scale = _mm_set1_pd(1.0 + 0x1p-45);
         const __m128d two31 = _mm_set1_pd(2147483648.0);
         // the two low lanes as doubles; unsigned ones through a shift by 2^31
-        const auto wide = [two31](__m128i v) {
+        const auto wide = [&](__m128i v) {
             if constexpr (Signed) {
                 return _mm_cvtepi32_pd(v);
             } else {

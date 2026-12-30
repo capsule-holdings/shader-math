@@ -448,10 +448,17 @@ SHADER_MATH_INLINE T minor2(const T& a, const T& b, const T& c, const T& d) {
 template <class T>
 SHADER_MATH_INLINE T madd(const T& a, const T& b, const T& c) {
 #if defined(SHADER_MATH_FUSES)
-    if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>) return std::fma(a, b, c);
+    constexpr bool fuses = std::is_same_v<T, float> || std::is_same_v<T, double>;
+#else
+    constexpr bool fuses = false;
 #endif
-    const T ab = a * b;
-    return ab + c;
+    // (if / else: MSVC calls what follows a return of `if constexpr` unreachable)
+    if constexpr (fuses) {
+        return std::fma(a, b, c);
+    } else {
+        const T ab = a * b;
+        return ab + c;
+    }
 }
 
 template <class T>
