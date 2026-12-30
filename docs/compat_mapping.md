@@ -339,7 +339,7 @@ the last group represents the mismatches found by [generated combinations](#gene
 | GLSL total (816) | − | − | 98.2% |
 
 With the opt-in swizzle macros (`SHADER_MATH_NESTED_SWIZZLE`, `SHADER_MATH_MATRIX_SWIZZLE`) the totals are 98.7% (HLSL)
-and 98.3% (GLSL). They stay opt-in because nested swizzles alone raise the front-end time about 2.4x. What remains then
+and 98.3% (GLSL). They stay opt-in because nested swizzles alone raise the front-end time about 2x on gcc and 3x on clang. What remains then
 cannot be told apart or written in C++ (swizzles on scalars, `!b` and `not(b)`, functional casts that go through the same
 constructor as the C-style ones), or is left out on purpose (implicit vector → scalar and
 `bool(v)`).
