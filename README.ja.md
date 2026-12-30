@@ -66,7 +66,7 @@ void glsl_side() {
     そのリテラルとして扱う）。スカラーを取る関数（`min`、`max`、`clamp`、HLSL の `select` と `mul`）と HLSL の整数行列も
     同じ規則に従う（`clamp(ivec3, 0, 5u)` は `uvec3`、`int3x3 * 2u` は `uint3x3`）。
     スカラーだけの呼び出しでは、HLSL の `int` は `int` のまま（`max(k, s16)`、`v16.x * k`）。16 ビットの
-    ベクトルの隣で `int` の変数が切り詰められる所では clang が警告するので、`v16 * int3(k)` と書く。
+    ベクトルの隣で `int` の変数が切り詰められる所では clang が警告するので、`v16 * (int3)k` と書く。
     HLSL では浮動小数点の関数が int ベクトルを float として受け取る（`sqrt(int3)` は `float3`）。HLSL は bool ↔ int も
     暗黙変換する。もう一方の言語との変換は明示的なまま。コンストラクタは変換する（`int3(a)`、`int4(i.xy, 2.9f, k)`）
   - 関数: `abs` `sign`（int のみ）`min` `max` `clamp`、HLSL の `dot` `mul(v, v)` `all` `any` `select` `asint` `asuint`

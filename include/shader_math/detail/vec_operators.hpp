@@ -20,14 +20,14 @@ namespace detail {
     template <class A, class S>                                                        \
         requires VecScalar<S, A>                                                       \
     SHADER_MATH_INLINE auto operator sym(const A& a, const S& s)                       \
-        SHADER_MATH_WARN_INT_CUT((int_cut_v<S, A> && SHADER_MATH_IS_VARIABLE(s))) {    \
+        SHADER_MATH_WARN_INT_CUT((int_cut_v<S, A> && SHADER_MATH_MAY_CUT(s))) {        \
         using T = vec_elem_t<A>;                                                       \
         return vec_t<A>(vops<T>::fn(to_vec(a).q_, vops<T>::splat(static_cast<T>(s)))); \
     }                                                                                  \
     template <class B, class S>                                                        \
         requires VecScalar<S, B>                                                       \
     SHADER_MATH_INLINE auto operator sym(const S& s, const B& b)                       \
-        SHADER_MATH_WARN_INT_CUT((int_cut_v<S, B> && SHADER_MATH_IS_VARIABLE(s))) {    \
+        SHADER_MATH_WARN_INT_CUT((int_cut_v<S, B> && SHADER_MATH_MAY_CUT(s))) {        \
         using T = vec_elem_t<B>;                                                       \
         return vec_t<B>(vops<T>::fn(vops<T>::splat(static_cast<T>(s)), to_vec(b).q_)); \
     }
@@ -276,14 +276,14 @@ SM_MIXED_BINOP(/)
     template <class A, class S>                                                        \
         requires(IntVec<A> && VecScalar<S, A>)                                         \
     SHADER_MATH_INLINE auto operator sym(const A& a, const S& s)                       \
-        SHADER_MATH_WARN_INT_CUT((int_cut_v<S, A> && SHADER_MATH_IS_VARIABLE(s))) {    \
+        SHADER_MATH_WARN_INT_CUT((int_cut_v<S, A> && SHADER_MATH_MAY_CUT(s))) {        \
         using T = vec_elem_t<A>;                                                       \
         return vec_t<A>(vops<T>::fn(to_vec(a).q_, vops<T>::splat(static_cast<T>(s)))); \
     }                                                                                  \
     template <class B, class S>                                                        \
         requires(IntVec<B> && VecScalar<S, B>)                                         \
     SHADER_MATH_INLINE auto operator sym(const S& s, const B& b)                       \
-        SHADER_MATH_WARN_INT_CUT((int_cut_v<S, B> && SHADER_MATH_IS_VARIABLE(s))) {    \
+        SHADER_MATH_WARN_INT_CUT((int_cut_v<S, B> && SHADER_MATH_MAY_CUT(s))) {        \
         using T = vec_elem_t<B>;                                                       \
         return vec_t<B>(vops<T>::fn(vops<T>::splat(static_cast<T>(s)), to_vec(b).q_)); \
     }
