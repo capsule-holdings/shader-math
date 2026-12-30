@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798657843525,
+  "lastUpdate": 1798657846457,
   "repoUrl": "https://github.com/capsule-holdings/shader-math",
   "entries": {
     "linux-x64-gcc": [
@@ -39603,6 +39603,220 @@ window.BENCHMARK_DATA = {
           {
             "name": "half4 a * b + c [scalar]",
             "value": 3.472,
+            "unit": "ns/elem"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "1418865+emuesuenu@users.noreply.github.com",
+            "name": "Hidenori Kondo",
+            "username": "emuesuenu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "21c6dbbbde1dfaf3b00b36cb8e84f31f4cb93e88",
+          "message": "Build with C++23 and C++26 in CI, and check implicit conversions (#183)\n\n## Why\n\nCI built only as C++20, so a break in a newer language version would reach users first. The sanitizer job did not report implicit conversions that change a value.\n\n## What\n\n- Three jobs with a newer language version: g++ 14 with C++26 (gcc 13, the runner's default, has none), clang with C++23, and MSVC with C++23.\n- `implicit-conversion` in the ASan/UBSan job. `tests/ubsan_ignorelist.txt` leaves out the standard library's own headers: libstdc++'s `<format>` converts -1 to `size_t`.\n- `CMakeLists.txt` takes `-DCMAKE_CXX_STANDARD=23` or `26`. The default stays C++20.\n\nNo change to the headers.\n\n## Checks\n\n- Apple Clang: all tests with C++20, C++23 and C++26, and with the sanitizers\n- g++ 14 on x86: unit tests with C++23 and C++26, warnings as errors\n- The new sanitizer option stops on a deliberate `int` to `int16_t` truncation that the old options let through\n- MSVC and clang on Linux were not run locally; this PR's CI is their first run",
+          "timestamp": "2026-12-31T03:55:55+09:00",
+          "tree_id": "16c8943dd6fb9fe14f24a425381b7aa6402719df",
+          "url": "https://github.com/capsule-holdings/shader-math/commit/21c6dbbbde1dfaf3b00b36cb8e84f31f4cb93e88"
+        },
+        "date": 1798657845565,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hlsl mul(float4x4, float4x4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 2.057,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [SSE2+SSE4.1+FMA+AVX]",
+            "value": 2.169,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 1.251,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 1.122,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 6.275,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [SSE2+SSE4.1+FMA+AVX]",
+            "value": 14.707,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.809,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 1.778,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [SSE2+SSE4.1+FMA+AVX]",
+            "value": 9.221,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.29,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.291,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.625,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 5.85,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 4.38,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 5.088,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 12.13,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 12.014,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 11.912,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [SSE2+SSE4.1+FMA+AVX]",
+            "value": 4.504,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4x4) [scalar]",
+            "value": 21.978,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [scalar]",
+            "value": 8.464,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [scalar]",
+            "value": 1.474,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [scalar]",
+            "value": 4.419,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [scalar]",
+            "value": 6.552,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [scalar]",
+            "value": 15.86,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [scalar]",
+            "value": 1.302,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [scalar]",
+            "value": 0.917,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [scalar]",
+            "value": 9.89,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [scalar]",
+            "value": 0.842,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [scalar]",
+            "value": 0.197,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [scalar]",
+            "value": 0.6,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [scalar]",
+            "value": 14.421,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [scalar]",
+            "value": 12.661,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [scalar]",
+            "value": 13.864,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [scalar]",
+            "value": 25.76,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [scalar]",
+            "value": 58.896,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [scalar]",
+            "value": 11.485,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [scalar]",
+            "value": 6.654,
             "unit": "ns/elem"
           }
         ]
