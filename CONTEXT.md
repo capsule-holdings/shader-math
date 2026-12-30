@@ -57,6 +57,8 @@ Incompatibilities found in audits that cross-checked against the official specif
 - `vector.hpp` includes the vector part by part, in this order; every part builds on the ones before it: `detail/vec_base.hpp` (registers and
   element types), `detail/swizzle.hpp`, `detail/fvec.hpp`, `detail/vec_traits.hpp` (concepts), `detail/vec_operators.hpp`, `detail/vec_functions.hpp`,
   `detail/vec_transcendental.hpp`, `detail/vec_bits.hpp`, `detail/bvec.hpp` and `detail/scalar_args.hpp`
+- `detail/vec_store.hpp` has the storage of a language's vectors, with every swizzle member. `hlsl.hpp` and `glsl.hpp` each include it
+  with their own letters, so that a program that uses one language does not read the members of the other
 - `matrix.hpp` adds the matrices of both languages; `hlsl.hpp` and `glsl.hpp` add what only one of them has and the names in its namespace
 - `simd.hpp` selects the backend (`detail/simd_neon.hpp`, `simd_sse2.hpp` or `simd_scalar.hpp`); nothing above it uses intrinsics
 

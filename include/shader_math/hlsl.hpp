@@ -10,6 +10,12 @@
 #include "detail/literals.hpp"
 #include "matrix.hpp"
 
+#define SM_STORE_LANG hlsl::lang_tag
+#define SM_STORE_SETS2 SM_SGEN2(x, y) SM_SGEN2(r, g)
+#define SM_STORE_SETS3 SM_SGEN3(x, y, z) SM_SGEN3(r, g, b)
+#define SM_STORE_SETS4 SM_SGEN4(x, y, z, w) SM_SGEN4(r, g, b, a)
+#include "detail/vec_store.hpp"
+
 namespace shader_math {
 namespace hlsl {
 
