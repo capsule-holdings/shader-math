@@ -490,15 +490,15 @@ static void test_int_operators() {
     CHECK((int2(INT_MIN, 4) % int2(-1, 0)).x == 0);
     // every quotient next to an exact one, divisors read at run time
     for (int d : {1, -1, 2, -3, 7, 641, -65537, 2147483647, -2147483647 - 1}) {
-        for (int q : {0, 1, -1, 5, 3343, -46341, 2147483647}) {
+        for (int k : {0, 1, -1, 5, 3343, -46341, 2147483647}) {
             for (int e : {-1, 0, 1}) {
-                const uint un = uint(q) * uint(d) + uint(e);
+                const uint un = uint(k) * uint(d) + uint(e);
                 const int n = int(un);
                 volatile int vd = d;
-                const int4 a(n, INT_MIN, 7, n), b(vd, vd, 0, 3);
-                const uint4 ua(a), ub(b);
-                const int4 quot = a / b, rest = a % b;
-                const uint4 uquot = ua / ub, urest = ua % ub;
+                const int4 num(n, INT_MIN, 7, n), den(vd, vd, 0, 3);
+                const uint4 unum(num), uden(den);
+                const int4 quot = num / den, rest = num % den;
+                const uint4 uquot = unum / uden, urest = unum % uden;
                 if (d != -1) {
                     CHECK(quot.x == n / d && rest.x == n % d);
                     CHECK(quot.y == INT_MIN / d && rest.y == INT_MIN % d);
