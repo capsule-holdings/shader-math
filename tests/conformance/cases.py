@@ -704,6 +704,8 @@ for cid, body in [
     ("index_write", "vec3 r = a; r[1] = 2.0;"),
     ("length_method", "int r = a.length();"),
     ("mat_length_method", "int r = m.length();"),
+    ("swz_length_method", "int r = a.xy.length() + a.zyxx.length();"),
+    ("swz1_length_method_err", "int r = a.x.length();"),
     ("mat_col", "vec3 r = m[0];"),
     ("mat_elem", "float r = m[0][1];"),
     ("mat_col_swz", "vec2 r = m[0].xy;"),

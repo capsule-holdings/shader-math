@@ -402,6 +402,14 @@ jobs:
           python3 tests/conformance/run.py --cxx ${{ matrix.cxx }}
           --check tests/conformance/known_mismatches.txt
 
+      # The same with each case given only its own language's header
+      # (hlsl.hpp or glsl.hpp): neither may need the other's types
+      - name: Conformance regression check (one language's header)
+        if: matrix.conformance
+        run: >-
+          python3 tests/conformance/run.py --cxx ${{ matrix.cxx }} --single
+          --check tests/conformance/known_mismatches.txt
+
       - name: Coverage report (informational)
         if: matrix.coverage
         continue-on-error: true

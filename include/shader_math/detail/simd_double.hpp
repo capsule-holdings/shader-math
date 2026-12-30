@@ -68,7 +68,7 @@ struct dops {
         for (int i = 0; i < 4; i += 2)
             vst1q_f64(r.v + i, vfmaq_f64(vld1q_f64(c.v + i), vld1q_f64(a.v + i), vld1q_f64(b.v + i)));
         return r;
-#elif defined(SHADER_MATH_HAS_FMA)
+#elif defined(SHADER_MATH_FUSES)
         return fused(a, b, c);
 #else
         return add(mul(a, b), c);

@@ -25,6 +25,9 @@ void test_transcendental();
 void test_proxy_alias();
 void test_std();
 void test_stpq();
+void test_edge_cases();
+void test_hlsl_only();
+void test_glsl_only();
 
 int main() {
 #if defined(SHADER_MATH_ISA_NEON)
@@ -66,6 +69,9 @@ int main() {
     test_proxy_alias();
     test_std();
     test_stpq();
+    test_edge_cases();
+    test_hlsl_only();
+    test_glsl_only();
 
     std::printf("[shader-math] %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

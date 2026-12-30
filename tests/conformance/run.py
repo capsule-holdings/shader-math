@@ -8,7 +8,7 @@ agrees when shader-math accepts what the language accepts and rejects what
 it rejects. Values are not compared here (the interop harnesses do that).
 
   run.py [--cxx g++] [--include DIR] [--compare DIR] [--jobs N] [--verbose]
-         [--syntax]
+         [--syntax] [--single]
          [--check FILE [--strict] | --update-known FILE]
          [-- extra C++ flags, e.g. -I<boost>]
       compile the C++ side against include/ (or DIR) and report agreement;
@@ -16,6 +16,8 @@ it rejects. Values are not compared here (the interop harnesses do that).
       checkout's include/) and lists the cases that changed;
       --syntax measures the opt-in headers for shader syntax instead of the
       plain library;
+      --single gives each case only its own language's header (hlsl.hpp or
+      glsl.hpp) instead of shader_math.hpp;
       --check FILE exits non-zero on any mismatch not listed in FILE (and
       with --strict, also on resolved or unknown entries in FILE);
       --update-known FILE writes the current mismatches to FILE
@@ -57,17 +59,20 @@ def shader_source(lang, body):
             f"void f({cases.G_PARAMS}) {{ {body} }}\nvoid main() {{}}\n")
 
 
-def cpp_source(lang, body, include_header=True, syntax=False):
-    inc = "#include <shader_math/shader_math.hpp>\n" if include_header else ""
+def cpp_source(lang, body, include_header=True, syntax=False, single=False):
+    header = f"{lang}.hpp" if single else "shader_math.hpp"
+    inc = f"#include <shader_math/{header}>\n" if include_header else ""
+    # The short names hlsl:: and glsl:: come from shader_math.hpp
+    ns = "shader_math::" if single else ""
     begin = end = ""
     if syntax:
         inc += "#include <shader_math/syntax.hpp>\n"
         begin = f"#include <shader_math/{lang}_syntax_begin.hpp>\n"
         end = "#include <shader_math/syntax_end.hpp>\n"
     if lang == "hlsl":
-        return (f"{inc}using namespace hlsl;\n{begin}"
+        return (f"{inc}using namespace {ns}hlsl;\n{begin}"
                 f"void f({cases.H_PARAMS}) {{ {body} }}\n{end}")
-    return (f"{inc}using namespace glsl;\n{begin}"
+    return (f"{inc}using namespace {ns}glsl;\n{begin}"
             f"void f({cases.G_CPP_PARAMS}) {{ {cases.G_CPP_PRELUDE} {body} }}\n{end}")
 
 
@@ -133,11 +138,11 @@ def load_expected():
     return truth
 
 
-def prepare_pch(args, tmp, include, tag):
-    """Precompile shader_math.hpp once per header tree so cases skip reparsing it."""
-    hdr = os.path.join(tmp, f"sm_{tag}.hpp")
+def prepare_pch(args, tmp, include, tag, header="shader_math.hpp"):
+    """Precompile the header once per header tree so cases skip reparsing it."""
+    hdr = os.path.join(tmp, f"sm_{tag}_{header}")
     with open(hdr, "w") as f:
-        f.write("#include <shader_math/shader_math.hpp>\n")
+        f.write(f"#include <shader_math/{header}>\n")
     ver = subprocess.run([args.cxx, "--version"], capture_output=True, text=True)
     is_clang = "clang" in (ver.stdout + ver.stderr).lower()
     pch = hdr + (".pch" if is_clang else ".gch")
@@ -150,15 +155,18 @@ def prepare_pch(args, tmp, include, tag):
 
 
 def measure(args, tmp, include, tag):
-    pch_flags = prepare_pch(args, tmp, include, tag)
+    if args.single:
+        pch = {lang: prepare_pch(args, tmp, include, tag, f"{lang}.hpp") for lang in ("hlsl", "glsl")}
+    else:
+        pch = dict.fromkeys(("hlsl", "glsl"), prepare_pch(args, tmp, include, tag))
     items = []
     for cid, lang, _, body in corpus():
         path = os.path.join(tmp, f"{cid}.{tag}.cpp")
         with open(path, "w") as f:
-            f.write(cpp_source(lang, body, include_header=pch_flags is None,
-                               syntax=args.syntax))
+            f.write(cpp_source(lang, body, include_header=pch[lang] is None,
+                               syntax=args.syntax, single=args.single))
         items.append((cid, [args.cxx, "-std=c++20", "-fsyntax-only", "-I" + include,
-                            *(pch_flags or []), *args.extra, path]))
+                            *(pch[lang] or []), *args.extra, path]))
     return run_all(args.jobs, items)
 
 
@@ -371,6 +379,8 @@ def main():
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--syntax", action="store_true",
                     help="put the cases between the opt-in headers *_syntax_begin.hpp and syntax_end.hpp")
+    ap.add_argument("--single", action="store_true",
+                    help="each case includes only its language's header (hlsl.hpp or glsl.hpp)")
     ap.add_argument("--verbose", action="store_true", help="show the first error of mismatches")
     ap.add_argument("--check", metavar="FILE",
                     help="fail on mismatches not listed in FILE")

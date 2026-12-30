@@ -120,8 +120,9 @@ struct SHADER_MATH_MAY_ALIAS bswz {
     SHADER_MATH_INLINE bswz& operator=(const bswz& o) {
         return *this = static_cast<bool>(o);
     }
-    template <int J>
-    SHADER_MATH_INLINE bswz& operator=(const bswz<N, J, Lg>& o) {
+    // a component of any bool vector (b4.x = b2.y)
+    template <int N2, int J>
+    SHADER_MATH_INLINE bswz& operator=(const bswz<N2, J, Lg>& o) {
         return *this = static_cast<bool>(o);
     }
     SHADER_MATH_INLINE bswz& operator=(const bref<Lg>& o) {
@@ -180,8 +181,10 @@ struct SHADER_MATH_MAY_ALIAS bswzn<M, Lg, Is...> {
     SM_BSWZN_READS
 
     SHADER_MATH_INLINE bswzn& operator=(const bvec<K, Lg>& v) {
+        // read first: v may be the vector these components are part of
+        const bvec<K, Lg> src(v);
         int k = 0;
-        ((d = mask_with_lane(d, Is, v[k++])), ...);
+        ((d = mask_with_lane(d, Is, src[k++])), ...);
         return *this;
     }
     SHADER_MATH_INLINE bswzn& operator=(const bswzn& o) {

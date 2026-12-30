@@ -62,6 +62,7 @@ struct ops {
     static SHADER_MATH_INLINE freg swap_halves(freg a) {
         return _mm_shuffle_ps(a, a, _MM_SHUFFLE(1, 0, 3, 2));
     }
+    static SHADER_MATH_INLINE freg yzx(freg a) { return _mm_shuffle_ps(a, a, _MM_SHUFFLE(3, 0, 2, 1)); }
     // (x + y) + (z + w)
     static SHADER_MATH_INLINE float sum4(freg v) {
         const freg pairs = _mm_add_ps(v, _mm_shuffle_ps(v, v, _MM_SHUFFLE(2, 3, 0, 1)));

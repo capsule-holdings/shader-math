@@ -106,6 +106,12 @@ struct scalar_call_lang<S0, S...> {
 };
 template <class... S>
 using scalar_lang_t = typename scalar_call_lang<S...>::type;
+// The language of the lanes a scalar call computes in: that of a proxy
+// argument, and the internal vectors where every argument is a plain scalar
+// (a program that includes one language's header has no vectors of the other)
+template <class... S>
+using scalar_lane_t = std::conditional_t<
+    (std::is_void_v<typename scalar_lang<std::remove_cvref_t<S>>::type> && ...), lane_tag, scalar_lang_t<S...>>;
 // Integer components and integer scalars compute in their common type, as the
 // vectors do (min(iv.x, 2u) is a uint); T where an argument is no integer
 template <class T, class... S>
@@ -295,32 +301,32 @@ namespace core {
 #define SM_DETAIL_SCALAR_FN1(name)                                                           \
     template <class A>                                                                       \
         requires(ScalarCall<A> && requires(const A& a) {                                     \
-            name(lane_of<scalar_lang_t<A>, A>(a));                                           \
+            name(lane_of<scalar_lane_t<A>, A>(a));                                           \
         })                                                                                   \
     SHADER_MATH_INLINE auto name(const A& a) {                                               \
-        return name(lane1<scalar_call_t<A>, scalar_lang_t<A>>(a))[0];                        \
+        return name(lane1<scalar_call_t<A>, scalar_lane_t<A>>(a))[0];                        \
     }
 #define SM_DETAIL_SCALAR_FN2(name, cond)                                                           \
     template <class A, class B>                                                              \
         requires(ScalarCall<A, B> && cond && requires(const A& a, const B& b) {                      \
-            name(lane_of<scalar_lang_t<A, B>, A, B>(a),                                      \
-                 lane_of<scalar_lang_t<A, B>, A, B>(b));                                     \
+            name(lane_of<scalar_lane_t<A, B>, A, B>(a),                                      \
+                 lane_of<scalar_lane_t<A, B>, A, B>(b));                                     \
         })                                                                                   \
     SHADER_MATH_INLINE auto name(const A& a, const B& b) {                                   \
         using T_ = scalar_call_t<A, B>;                                                      \
-        using Lg_ = scalar_lang_t<A, B>;                                                     \
+        using Lg_ = scalar_lane_t<A, B>;                                                     \
         return name(lane1<T_, Lg_>(a), lane1<T_, Lg_>(b))[0];                                \
     }
 #define SM_DETAIL_SCALAR_FN3(name, cond)                                                           \
     template <class A, class B, class C>                                                     \
         requires(ScalarCall<A, B, C> && cond && requires(const A& a, const B& b, const C& c) {       \
-            name(lane_of<scalar_lang_t<A, B, C>, A, B, C>(a),                                \
-                 lane_of<scalar_lang_t<A, B, C>, A, B, C>(b),                                \
-                 lane_of<scalar_lang_t<A, B, C>, A, B, C>(c));                               \
+            name(lane_of<scalar_lane_t<A, B, C>, A, B, C>(a),                                \
+                 lane_of<scalar_lane_t<A, B, C>, A, B, C>(b),                                \
+                 lane_of<scalar_lane_t<A, B, C>, A, B, C>(c));                               \
         })                                                                                   \
     SHADER_MATH_INLINE auto name(const A& a, const B& b, const C& c) {                       \
         using T_ = scalar_call_t<A, B, C>;                                                   \
-        using Lg_ = scalar_lang_t<A, B, C>;                                                  \
+        using Lg_ = scalar_lane_t<A, B, C>;                                                  \
         return name(lane1<T_, Lg_>(a), lane1<T_, Lg_>(b), lane1<T_, Lg_>(c))[0];             \
     }
 
@@ -431,8 +437,8 @@ SHADER_MATH_INLINE auto faceforward(const A& n0, const B& i, const C& nref) {
 template <class A, class T>
     requires(GlslDoubleOrFloatScalarCall<A> && std::is_same_v<T, scalar_call_t<A>>)
 SHADER_MATH_INLINE T modf_scalar(const A& a, T& ip) {
-    gvec<2, T> whole;
-    const T fr = modf(lane1<T, glsl::lang_tag>(a), whole)[0];
+    lvec<2, T> whole;
+    const T fr = modf(lane1<T, lane_tag>(a), whole)[0];
     ip = whole[0];
     return fr;
 }

@@ -119,8 +119,11 @@ SHADER_MATH_INLINE auto pow(const A& a, const B& b) {
     if constexpr (N > 2) {
         const freg x = to_f32_regs<T>(av.q_), y = to_f32_regs<T>(bv.q_);
         const mreg finite = ops::cmp_le(ops::abs(y), ops::splat(std::numeric_limits<float>::max()));
-        if (ops::all_n(ops::m_and(lanes_positive(x), finite), N))
-            return vec_t<A>(from_f32_regs<T>(simd_math::pow_regs(x, y)));
+        if (ops::all_n(ops::m_and(lanes_positive(x), finite), N)) {
+            // x * x for the exponent 2, as pow_lane has it
+            const freg r = ops::sel(ops::cmp_eq(y, ops::splat(2.0f)), ops::mul(x, x), simd_math::pow_regs(x, y));
+            return vec_t<A>(from_f32_regs<T>(r));
+        }
     }
 #endif
     return map_lanes2(av, bv, [](float s, float t) { return pow_lane(s, t); });
@@ -226,7 +229,13 @@ SHADER_MATH_INLINE bool atan2_regs([[maybe_unused]] freg y, [[maybe_unused]] fre
                                    [[maybe_unused]] freg& r) {
     if constexpr (N > 2) {
         r = simd_math::atan2_regs(y, x);
+#if defined(SHADER_MATH_FINITE_MATH)
+        // the compiler takes r == r for true
+        return !ops::any_n(
+            lanes_abs_bits<float>(r, fbits_t<float>(inf_bits<float> + 1), std::numeric_limits<fbits_t<float>>::max()), N);
+#else
         return ops::all_n(ops::cmp_eq(r, r), N);
+#endif
     } else {
         return false;
     }

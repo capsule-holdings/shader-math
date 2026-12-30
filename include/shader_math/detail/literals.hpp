@@ -88,14 +88,14 @@ struct literal {
 // The language reserves suffixes without a leading underscore for the standard
 // library, and compilers warn where one is declared
 #if defined(_MSC_VER) && !defined(__clang__)
-#  define SM_LITERALS_BEGIN __pragma(warning(push)) __pragma(warning(disable : 4455))
-#  define SM_LITERALS_END __pragma(warning(pop))
+#  define SHADER_MATH_LITERALS_BEGIN __pragma(warning(push)) __pragma(warning(disable : 4455))
+#  define SHADER_MATH_LITERALS_END __pragma(warning(pop))
 #elif defined(__clang__)
-#  define SM_LITERALS_BEGIN    \
+#  define SHADER_MATH_LITERALS_BEGIN    \
     _Pragma("clang diagnostic push") _Pragma("clang diagnostic ignored \"-Wuser-defined-literals\"")
-#  define SM_LITERALS_END _Pragma("clang diagnostic pop")
+#  define SHADER_MATH_LITERALS_END _Pragma("clang diagnostic pop")
 #else
-#  define SM_LITERALS_BEGIN    \
+#  define SHADER_MATH_LITERALS_BEGIN    \
     _Pragma("GCC diagnostic push") _Pragma("GCC diagnostic ignored \"-Wliteral-suffix\"")
-#  define SM_LITERALS_END _Pragma("GCC diagnostic pop")
+#  define SHADER_MATH_LITERALS_END _Pragma("GCC diagnostic pop")
 #endif

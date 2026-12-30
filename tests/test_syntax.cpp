@@ -53,6 +53,15 @@ float control(float s, float t, int n, float3 v) {
     sincos(s, sn, cs);
     return r + sn * sn + cs * cs + v.y * s - s * v.z + 2 * s + n * s;
 }
+// a double on the left of a compound assignment stays a double
+double double_left(float s) {
+    double d = 16777217.0;
+    d += s;
+    d *= s + 1.0;
+    d -= s;
+    d /= s + 1.0;
+    return d;
+}
 float3 matrices(row_major float3x3 m, float3 v, float s) {
     float3x3 q = m * s;
     q[1][2] = s;
@@ -339,6 +348,7 @@ void test_syntax() {
         CHECK(all(c::desaturate(v, 1.0f) == float3(dot(v, float3(0.2126f, 0.7152f, 0.0722f)))));
         CHECK(all(c::gray(2.0f, v) == float3(5.0f, 7.0f, 9.0f)));
         CHECK(all(c::wrap(5.5f, 4.0f) == float2(2.0f, 2.0f)));
+        CHECK(c::double_left(0.0f) == 16777217.0);
         float3 p = v;
         decltype(c::first(float4(0.0f))) len;
         c::bump(p, len, 2.0f);

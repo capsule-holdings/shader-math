@@ -1091,6 +1091,8 @@ g_index_read	ok
 g_index_write	ok	
 g_length_method	ok	
 g_mat_length_method	ok	
+g_swz_length_method	ok	
+g_swz1_length_method_err	err	g_swz1_length_method_err.comp:4: 'length' : does not operate on this type: temp highp float
 g_mat_col	ok	
 g_mat_elem	ok	
 g_mat_col_swz	ok	
