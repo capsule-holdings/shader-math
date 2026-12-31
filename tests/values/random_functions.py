@@ -47,10 +47,17 @@ class Rejected(Exception):
 # ---- types -------------------------------------------------------------------
 Type = collections.namedtuple("Type", "elem kind rows cols")  # kind: s(calar), v(ector) or m(atrix)
 FLOATS = ("float", "half", "double")
-INTS = {"int": 32, "uint": 32, "int16_t": 16, "uint16_t": 16}
+INTS = {"int": 32, "uint": 32, "int16_t": 16, "uint16_t": 16, "int64_t": 64, "uint64_t": 64}
 # the largest value and the smallest fraction: products of two still fit
 EXACT = {"float": (65536, 64), "double": (65536, 64), "half": (256, 4)}
-G_VECTOR = {"float": "vec", "double": "dvec", "int": "ivec", "uint": "uvec", "bool": "bvec"}
+G_VECTOR = {"float": "vec", "half": "f16vec", "double": "dvec", "bool": "bvec", "int": "ivec", "uint": "uvec",
+            "int16_t": "i16vec", "uint16_t": "u16vec", "int64_t": "i64vec", "uint64_t": "u64vec"}
+G_MATRIX = {"float": "mat", "half": "f16mat", "double": "dmat"}
+# an operator with two of these computes in the later one
+H_RANK = ("bool", "int", "uint", "int64_t", "uint64_t", "half", "float", "double")
+# what GLSL converts implicitly to each type
+G_WIDENS = {"int": ("int16_t",), "uint": ("int", "uint16_t", "int16_t"), "uint16_t": ("int16_t",), "int64_t": ("int", "int16_t"),
+            "uint64_t": ("int", "uint", "int64_t"), "float": ("int", "uint", "half"), "double": ("int", "uint", "float", "half")}
 
 
 def scalar(elem):
@@ -94,7 +101,7 @@ def is_plain(elem, *args):
     A component (v.x) computes like its vector instead, if it has 32."""
     if elem not in INTS or any(size(a.type) > 1 for a in args):
         return False
-    return INTS[elem] < 32 or not any(re.search(r"\.[xyzwrgba]$", a.code) for a in args)
+    return INTS[elem] != 32 or not any(re.search(r"\.[xyzwrgba]$", a.code) for a in args)
 
 
 # ---- values ------------------------------------------------------------------
@@ -126,7 +133,7 @@ class Values:
     def fit_plain(self, elem, x):
         """x as a C++ integer variable, whose overflow is undefined."""
         y = self.fit(elem, x)
-        if elem in INTS and elem != "uint" and y != x:
+        if elem in INTS and elem not in ("uint", "uint64_t") and y != x:
             raise Rejected
         return y
 
@@ -235,9 +242,8 @@ class Maker:
         self.values = Values(special)
         self.variables = []  # those that a statement may change
         self.widths = (1, 2, 2, 3, 3, 4, 4) if self.hlsl else (2, 3, 4)  # of matrices
-        self.matrix_elems = ("float", "half", "double", "int", "uint", "bool") if self.hlsl else ("float", "double")
-        self.float_elems = FLOATS if self.hlsl else ("float", "double")
-        self.int_elems = tuple(INTS) if self.hlsl else ("int", "uint")
+        self.matrix_elems = ("float", "half", "double", "int", "uint", "bool") if self.hlsl else FLOATS
+        self.float_elems, self.int_elems = FLOATS, tuple(INTS)
 
     # -- choices
     def chance(self, p):
@@ -261,19 +267,19 @@ class Maker:
 
     # -- types and literals
     def name(self, t):
-        if self.hlsl:
-            return t.elem + {"s": "", "v": str(t.rows), "m": f"{t.rows}x{t.cols}"}[t.kind]
         if t.kind == "s":
-            return t.elem
+            return "float16_t" if t.elem == "half" and not self.hlsl else t.elem
+        if self.hlsl:
+            return t.elem + {"v": str(t.rows), "m": f"{t.rows}x{t.cols}"}[t.kind]
         if t.kind == "v":
             return G_VECTOR[t.elem] + str(t.rows)
         shape = str(t.rows) if t.rows == t.cols and self.chance(0.7) else f"{t.cols}x{t.rows}"
-        return {"float": "mat", "double": "dmat"}[t.elem] + shape
+        return G_MATRIX[t.elem] + shape
 
     def any_type(self):
         rng = self.rng
-        elem = rng.choice(["float"] * 5 + ["half", "half", "int16_t", "uint16_t"] * self.hlsl +
-                          ["double", "int", "int", "uint", "bool"])
+        elem = rng.choice(["float"] * 6 + ["half", "half", "double", "int", "int", "int", "uint", "uint", "bool", "bool",
+                                           "int16_t", "uint16_t", "int64_t", "uint64_t"])
         if elem in self.matrix_elems and self.chance(0.4):
             return matrix(elem, rng.choice(self.widths), rng.choice(self.widths))
         return scalar(elem) if self.chance(0.25) else vector(elem, rng.choice((2, 3, 4)))
@@ -289,7 +295,13 @@ class Maker:
                 return -0.0
             return rng.choice([0.0, 1.0, -1.0, 2.0, -2.0, 3.0, 0.5, -0.5, 4.0, -3.0, 1.5, 5.0])
         some = [0, 1, 2, 3, -1, -2, 4, 5]
-        if self.chance(0.5):
+        if INTS[elem] == 64 and self.chance(0.5):
+            some = [1 << 31, 1 << 32, (1 << 32) - 1, -(1 << 31) - 1, (1 << 40) + 5, rng.getrandbits(50)]
+            if elem[0] == "u" and argument:  # they come as double
+                some = some[:3] + some[4:]
+        elif elem == "uint64_t" and argument:
+            some = [0, 1, 2, 3, 4, 5]
+        elif self.chance(0.5):
             some = [0, 1, 2, 3, -1, -2, 5, 7, 31, 100, -7, 1 << 15, 1 << 31, rng.getrandbits(32)]
         return self.values.fit(elem, rng.choice(some))
 
@@ -299,8 +311,11 @@ class Maker:
         if elem == "float":
             return repr(float(x)) + ("f" if self.chance(0.5) else "")
         if elem in FLOATS:
-            return f"{elem}({float(x)!r})"
-        return str(x) if elem == "int" and x >= 0 else f"{elem}({x})"
+            return f"{self.name(scalar(elem))}({float(x)!r})"
+        if elem == "int64_t" and x == int_range(elem)[0]:
+            return f"(int64_t({x + 1}ll) - 1)"
+        suffix = ("ull" if elem[0] == "u" else "ll") if abs(x) >> 32 else ""
+        return str(x) if elem == "int" and x >= 0 else f"{elem}({x}{suffix})"
 
     def order(self, t):
         """The indices of the elements, as a constructor takes them."""
@@ -331,6 +346,8 @@ class Maker:
                 row.append(self.values.fit_plain(elem, x) if plain else
                            self.values.fit(elem, x, bound(*xs) if bound else None))
             out.append(row)
+        if n == 1 and INTS.get(elem) == 16 and not self.hlsl and code:  # C++ makes an int of it
+            code = f"{elem}({code})"
         return Expr(code, t._replace(elem=elem), out)
 
     def whole(self, code, t, f, *args):
@@ -410,7 +427,7 @@ class Maker:
         if n == 1:
             return self.choose([(4, of_vector), (6 * in_matrix, of_matrix)])
         return self.choose([(8, of_vector), (3 * in_matrix, line), (7, lambda: self.constructor(t, sub)),
-                            (2 * (self.hlsl and in_matrix and elem != "bool" and n < 4), element_list),
+                            (2 * (self.hlsl and in_matrix and n < 4), element_list),
                             (self.hlsl and in_matrix and n == 4, from_matrix)])
 
     def constructor(self, t, sub):
@@ -467,8 +484,15 @@ class Maker:
             shape = vector("bool", rng.choice((2, 3, 4)))
             if self.hlsl and self.chance(0.4):
                 shape = matrix("bool", rng.choice((2, 3, 4)), rng.choice((2, 3, 4)))
+            if self.hlsl and self.chance(0.4):  # of numbers, where NaN is not 0
+                shape = shape._replace(elem=rng.choice(["float", "half", "int", "uint"]))
             a, f = sub(shape), rng.choice([any, all])
-            return self.whole(f"{f.__name__}({a.code})", t, lambda v: [f(v)], a)
+            return self.whole(f"{f.__name__}({a.code})", t, lambda v: [f(x != 0 for x in v)], a)
+
+        def classify():
+            a = sub(t._replace(elem=rng.choice(["float", "half"])))
+            name, f = rng.choice([("isnan", math.isnan), ("isinf", math.isinf), ("isfinite", math.isfinite)][:3 if self.hlsl else 2])
+            return self.each(f"{name}({a.code})", "bool", f, a)
 
         def logical():
             a, b = sub(t), sub(t)
@@ -482,7 +506,7 @@ class Maker:
             return self.whole(f"({a.code} {'==' if same else '!='} {b.code})", t,
                               lambda v, w: [all(x == y for x, y in zip(v, w)) == same], a, b)
 
-        return self.choose([(50, lambda: self.comparison(n, depth - 1)), (12, invert), (25 * (n == 1), reduce),
+        return self.choose([(50, lambda: self.comparison(n, depth - 1)), (12, invert), (6, classify), (25 * (n == 1), reduce),
                             (25 * (self.hlsl and n > 1), logical), (10 * (not self.hlsl and n == 1), equal_wholes)])
 
     # -- numbers
@@ -510,15 +534,17 @@ class Maker:
 
     def mixed(self, t, sub):
         """+ - * with an operand of a type that converts to this one."""
-        rank = ["int", "uint", "float", "double"]
+        lower = G_WIDENS.get(t.elem, ())
         if self.hlsl:
-            rank = ["bool", "int", "uint", "half", "float", "double"]
-        if t.elem not in rank[1:]:
+            lower = H_RANK[:H_RANK.index(t.elem)] if t.elem in H_RANK else ()
+            if t.elem == "int64_t":  # with a uint it is a uint64_t, as in DXC
+                lower = ("bool", "int")
+        if not lower:
             raise Rejected
-        frm = self.rng.choice(rank[:rank.index(t.elem)])
+        frm = self.rng.choice(lower)
         if self.syntax and t.kind == "s" and frm == "float":  # the plain double counts as a literal there
             raise Rejected
-        a, b = sub(t._replace(elem=frm)), sub(t)
+        a, b = sub(t._replace(elem=frm) if t.kind != "v" or self.chance(0.7) else scalar(frm)), sub(t)
         op, f = self.rng.choice(ARITHMETIC)
         a.values = [[self.values.convert(t.elem, frm, x, True) for x in v] for v in a.values]
         return self.each(f"({a.code} {op} {b.code})", t.elem, f, a, b)
@@ -553,12 +579,12 @@ class Maker:
             return self.each(f"({a.code} {op} {b.code})", elem, self.division(op, a, b), a, b)
 
         def bit_function():
-            options = [("reversebits" if self.hlsl else "bitfieldReverse", lambda x: int(f"{x:032b}"[::-1], 2))]
+            options = [("reversebits" if self.hlsl else "bitfieldReverse", lambda x: int(f"{x:0{width}b}"[::-1], 2))]
             if self.hlsl:
                 options += [("countbits", lambda x: bin(x).count("1")), ("firstbitlow", lambda x: (x & -x).bit_length() - 1),
                             ("firstbithigh", lambda x: x.bit_length() - 1)]
             a, (name, f) = sub(t), rng.choice(options)
-            return self.each(f"{name}({a.code})", elem, f, a)
+            return self.each(f"{name}({a.code})" if width == 32 else f"{self.name(t)}({name}({a.code}))", elem, f, a)
 
         def bit_field():
             a, at, count = sub(t), rng.randrange(20), rng.randint(0, 12)
@@ -575,11 +601,23 @@ class Maker:
 
         def absolute():
             a, (name, f) = sub(t), rng.choice([("abs", abs), ("sign", sign)])
-            return self.each(f"{name}({a.code})", elem, f, a)
+            return self.each(f"{self.name(t)}({name}({a.code}))" if self.hlsl and width != 32 else f"{name}({a.code})", elem, f, a)
+
+        def dot():
+            u = vector(elem, rng.choice((2, 3, 4)))
+            a, b = sub(u), sub(u)
+            return self.whole(f"dot({a.code}, {b.code})", t, lambda v, w: self.values.product(elem, v, 1, size(u), w, 1), a, b)
+
+        def product():
+            m = rng.choice((2, 3, 4))
+            a, v = sub(matrix(elem, n, m)), sub(vector(elem, m))
+            return self.whole(f"mul({a.code}, {v.code})", t, lambda x, y: self.values.product(elem, x, n, m, y, 1), a, v)
 
         return self.choose([(35, lambda: self.binary(t, sub)), (7, lambda: self.mixed(t, sub)), (3, lambda: self.negate(t, sub)),
                             (6, lambda: self.least_or_most(t, sub)), (6, bits), (6, shift), (6, divide),
-                            (8 * (elem == "uint"), bit_function), (8 * (not self.hlsl), bit_field), (6 * (elem == "int"), absolute)])
+                            (8 * (elem == "uint" or self.hlsl and elem == "uint16_t" and n > 1), bit_function), (8 * (not self.hlsl and width == 32), bit_field),
+                            (6 * (elem[0] == "i"), absolute), (4 * (self.hlsl and n == 1 and width == 32), dot),
+                            (4 * (self.hlsl and n > 1 and width == 32), product)])
 
     def float_expr(self, t, sub):
         rng, values, elem, n = self.rng, self.values, t.elem, size(t)
@@ -671,6 +709,41 @@ class Maker:
                 return [values.no_zero(values.fit(elem, x - values.fit(elem, d * y), abs(x) + abs(d * y))) for x, y in zip(v, w)]
             return self.whole(f"reflect({a.code}, {b.code})", t, f, a, b)
 
+        def square_root():
+            a = sub(t)
+            return call("sqrt", lambda x: abs(values.no_zero(x)), Expr(f"({a.code} * {a.code})", t, self.each("", elem, lambda x: x * x, a) and a.values))
+
+        def length():
+            u = vector(elem, rng.choice((2, 3, 4)))
+            a = sub(u)
+
+            def f(v):
+                values.finite(v)
+                parts = EXACT[elem][1]
+                square = int(values.product(elem, v, 1, size(u), v, 1)[0] * parts * parts)
+                if math.isqrt(square) ** 2 != square:
+                    raise Rejected
+                return [values.fit(elem, math.isqrt(square) / parts)]
+            code = f"length({a.code})"
+            return self.whole(f"{self.name(t)}({code})" if narrows else code, t, f, a)
+
+        def modulo():
+            def f(x, y):
+                values.finite((x, y))
+                if y == 0 or abs(x / y) > (32 if elem == "half" else 1 << 16):
+                    raise Rejected
+                return values.no_zero(math.fmod(x, y) if self.hlsl else x - y * math.floor(x / y))
+            return call("fmod" if self.hlsl else "mod", f, sub(t), sub(t))
+
+        def faceforward():
+            a, b, c = sub(t), sub(t), sub(t)
+
+            def f(v, i, g):
+                values.finite(i + g)
+                return v if values.product(elem, i, 1, n, g, 1)[0] < 0 else [values.fit(elem, -x) for x in v]
+            code = f"faceforward({a.code}, {b.code}, {c.code})"
+            return self.whole(f"{self.name(t)}({code})" if narrows else code, t, f, a, b, c)
+
         def through_bits():
             to, back = rng.choice([("asuint", "asfloat"), ("asint", "asfloat")] if self.hlsl else
                                   [("floatBitsToUint", "uintBitsToFloat"), ("floatBitsToInt", "intBitsToFloat")])
@@ -700,6 +773,7 @@ class Maker:
             (5, lambda: self.least_or_most(t, sub)), (3, divide), (12 * one, dot), (8 * one, determinant), (20 * (not one), product),
             (6 * (n == 3), cross), (11, one_argument), (4, step), (5, clamp), (5, multiply_add), (3, mix), (2, smoothstep),
             (4 * (not one and not narrows), reflect), (3 * (elem == "float"), through_bits),
+            (3, square_root), (5 * one, length), (4, modulo), (2 * (not one), faceforward),
             (7 * (shader_float and not one), spread), (4 * (shader_float and one and self.hlsl), remainder),
             (4 * (shader_float and one), first)])
 
@@ -771,7 +845,7 @@ class Maker:
 
         def half_of():
             a = sub(t)
-            return self.each(f"({a.code} / 2.0)" if elem == "float" else f"({a.code} * {elem}(0.5))", elem, lambda x: x / 2, a)
+            return self.each(f"({a.code} / 2.0)" if elem == "float" else f"({a.code} * {self.name(scalar(elem))}(0.5))", elem, lambda x: x / 2, a)
 
         shapes = [(12, lines), (5 * (size(t) > 1), lambda: self.constructor(t, sub)), (3, transpose), (8, cut)]
         if elem == "bool":
@@ -834,7 +908,7 @@ class Maker:
             return at("." + "".join(f"_m{i}{j}" for i, j in some), vector(elem, len(some)), [i * c + j for i, j in some])
 
         return self.choose([(35, line), (25, one), (20, lambda: line(True)),
-                            (20 * (self.hlsl and elem != "bool" and r * c > 2), element_list)])
+                            (20 * (self.hlsl and r * c > 2), element_list)])
 
     def statement(self, mask, nested=False):
         rng, values = self.rng, self.values
@@ -861,6 +935,46 @@ class Maker:
             else:
                 result = self.each("", elem, f, to, a)
             self.store(v, index, result.values, mask)
+            return f"{to.code} {op}= {a.code};"
+
+        def convert_and_assign():
+            to, v, index = self.place()
+            (elem, kind, r, c), one = to.type, size(to.type) == 1
+            if one and elem == "double":  # a component does not convert to it
+                raise Rejected
+            some = [e for e in (*FLOATS, *INTS, "bool") if e != elem and (kind != "m" or e in self.matrix_elems)]
+            frm = rng.choice(some if self.hlsl else [e for e in G_WIDENS.get(elem, ()) if e in some] or [None])
+            if frm is None:
+                raise Rejected
+            u = Type(frm, kind, r, c)
+            if self.hlsl and not one and self.chance(0.4):  # the first elements
+                u = vector(frm, rng.randint(r, 4)) if kind == "v" else matrix(frm, rng.randint(r, 4), rng.randint(c, 4))
+            elif self.hlsl and not one and self.chance(0.2):
+                u = scalar(frm)
+            a = self.expr(u, rng.choice([1, 2]))
+            if one and (to.code == v.code or to.code[-1] == "]") and re.search(r"[.\]]", a.code):  # nor to any plain C++ value
+                raise Rejected
+            first = [i * u.cols + j for i in range(r) for j in range(c)] if size(u) > 1 else [0] * (r * c)
+            self.store(v, index, [[values.convert(elem, frm, x, size(u) == 1) for x in xs] for xs in pick(a.values, first)], mask)
+            return f"{to.code} = {a.code};"
+
+        def mixed_compound():
+            """HLSL computes in the wider type and converts back; GLSL widens the right side."""
+            to, v, index = self.place()
+            elem, kind, r, c = to.type
+            some = H_RANK if self.hlsl else (*G_WIDENS.get(elem, ()), elem)
+            if elem == "bool" or elem not in some or kind == "s" and "." not in to.code:
+                raise Rejected
+            frm = rng.choice([e for e in some if e != elem and (kind != "m" or e in self.matrix_elems)] or [None])
+            u = scalar(frm) if kind != "s" and self.chance(0.3) else to.type._replace(elem=frm)
+            if frm is None or {elem, frm} == {"uint", "int64_t"} or frm == "double" and size(u) == 1 or not self.hlsl and kind == "m":
+                raise Rejected
+            wide = max(elem, frm, key=some.index) if self.hlsl else elem
+            a, (op, f) = self.expr(u, rng.choice([0, 1, 1, 2])), rng.choice(ARITHMETIC)
+            wider = [Expr(x.code, x.type._replace(elem=wide), [[values.convert(wide, x.type.elem, e, True) for e in xs] for xs in x.values])
+                     for x in (to, a)]
+            result = self.each("", wide, f, *wider)
+            self.store(v, index, [[values.convert(elem, wide, x, kind == "s") for x in xs] for xs in result.values], mask)
             return f"{to.code} {op}= {a.code};"
 
         def increment():
@@ -909,7 +1023,7 @@ class Maker:
             self.store(v, range(r * c), now, mask)
             return f"for (int i = 0; i < {n}; ++i) {v.code}[i] {op}= {v.code}[{n - 1} - i];"
 
-        return self.choose([(42, assign), (26, compound), (5, increment), (9, branch), (8, loop), (3, loop_over_lines),
+        return self.choose([(42, assign), (26, compound), (10, convert_and_assign), (8, mixed_compound), (5, increment), (9, branch), (8, loop), (3, loop_over_lines),
                             (9, lambda: self.out_parameters(mask)), (10 * self.syntax, lambda: self.own_functions(mask))])
 
     def block(self, mask, count):
@@ -1078,6 +1192,20 @@ def result_elements(lang, results):
             yield name + index
 
 
+def words(f, i):
+    """The numbers to compare for a set of arguments: a 64-bit integer as its two halves."""
+    for _, t, values in f.results:
+        for x in values[i]:
+            yield from [x & 0xFFFFFFFF, (x >> 32) & 0xFFFFFFFF] if INTS.get(t.elem) == 64 else [x]
+
+
+def stores(lang, f):
+    for name, t, _ in f.results:
+        for e in result_elements(lang, [(name, t, None)]):
+            yield from ([f"double(uint(uint64_t({e}) & 0xFFFFFFFFu))", f"double(uint(uint64_t({e}) >> 32))"]
+                        if INTS.get(t.elem) == 64 else [f"double({e})"])
+
+
 def arguments_of(lang, f, word):
     """The arguments of a call; word(k) is the k-th number, a matrix by rows."""
     out, at = [], 0
@@ -1085,7 +1213,8 @@ def arguments_of(lang, f, word):
         order = range(size(t))
         if lang == "glsl" and t.kind == "m":
             order = [r * t.cols + c for c in range(t.cols) for r in range(t.rows)]
-        out.append(f"{name}({', '.join(f'{t.elem}({word(at + k)})' for k in order)})")
+        elem = "float16_t" if t.elem == "half" and lang == "glsl" else t.elem
+        out.append(f"{name}({', '.join(f'{elem}({word(at + k)})' for k in order)})")
         at += size(t)
     return ", ".join(out)
 
@@ -1098,16 +1227,17 @@ def cpp_source(args, part, index):
         out.append("#include <shader_math/syntax.hpp>")
     vec3 = "float3" if lang == "hlsl" else "vec3"
     out += ["namespace shader {", f"using namespace shader_math::{lang};", f"using shader_math::{lang}::round;",
+            *["using shader_math::glsl::float16_t;  // arm_neon.h has one"] * (lang == "glsl" and not args.no_half),
             f"[[maybe_unused]] static void twist({vec3}& p, float s) {{ p *= s; p.x += p.z; p.xy = p.yx; }}"]
     if args.syntax:
         out += [f"#include <shader_math/{lang}_syntax_begin.hpp>", HELPERS.replace("void", "static void").replace("VEC3", vec3)]
     for k, f in enumerate(part):
         inputs = [sum((v[i] for v in f.arguments), []) for i in range(SETS)]
-        refs = [sum((v[i] for _, _, v in f.results), []) for i in range(SETS)]
+        refs = [list(words(f, i)) for i in range(SETS)]
         n_in, n_out = len(inputs[0]), len(refs[0])
         params = ", ".join(f"{name} v{i}" for i, (name, _) in enumerate(f.params))
         out += [f"static void case_{k}({params}, double* o)", "{", *[f"    {ln}" for ln in f.body],
-                *[f"    *o++ = double({e});" for e in result_elements(lang, f.results)], "}",
+                *[f"    *o++ = {e};" for e in stores(lang, f)], "}",
                 f"static const double in_{k}[] = {{{', '.join(number(x) for v in inputs for x in v)}}};",
                 f"static const double ref_{k}[] = {{{', '.join(number(x) for v in refs for x in v)}}};",
                 f"static void (*volatile call_{k})({', '.join(name for name, _ in f.params)}, double*) = case_{k};",
@@ -1184,7 +1314,7 @@ def main():
     made = [Maker(args.lang, f"{seed} {k}", args.special, args.syntax).function(k) for k in range(args.count)]
     todo = made
     if args.no_half:
-        todo = [f for f in todo if "half" not in show(f)]
+        todo = [f for f in todo if not run.HALF_NAME.search(show(f))]
     if run.conformance.is_msvc(args.cxx):  # these are operators there
         todo = [f for f in todo if not re.search(r"\b(and|or|not)\(", show(f))]
     with tempfile.TemporaryDirectory() as tmp:
@@ -1204,7 +1334,7 @@ def main():
     for cid, (s, i, value, ref) in list(bad.items())[:args.show]:
         f = by_id[cid]
         given = "; ".join(f"v{k} = {', '.join(number(x) for x in v[s % SETS])}" for k, v in enumerate(f.arguments))
-        what = list(result_elements(args.lang, f.results))[i]
+        what = list(stores(args.lang, f))[i]
         print(f"FAIL {show(f)}\n    {what} is {value}, not {ref}, with {'literals ' * (s == SETS)}{given}")
     if crashed:
         return 1

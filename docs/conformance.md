@@ -161,8 +161,9 @@ components and conversions, not for the last bits.
 
 `random_functions.py` needs no reference compiler: Python computes the values. It makes whole functions with parameters of random types,
 assignments to swizzles, rows and elements, compound assignments, `++`, `if`, loops over components, `out` parameters and nested
-expressions, and compares every variable at the end. It uses the operations whose results are exact in a few bits (`+ - *`,
-`mul`, `dot`, `floor`, `min`, integers, conversions and the like); a function that would round, or whose result the
+expressions, and compares every variable at the end. The types are floats of 16, 32 and 64 bits, integers of the same widths and
+bools, also mixed in one operation or assignment where the language converts implicitly. It uses the operations whose results are exact in a few bits (`+ - *`,
+`mul`, `dot`, `floor`, `min`, `fmod`, `sqrt` of a square, integers, conversions and the like); a function that would round, or whose result the
 languages leave open, is thrown away while it is made.
 
 ```bash

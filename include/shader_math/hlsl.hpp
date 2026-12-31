@@ -1287,6 +1287,19 @@ SHADER_MATH_INLINE auto fma(const As&... as) {
 // name the types because the MSVC UCRT declares unconstrained isnan(_Ty) ...
 // templates, which only a more specialized parameter beats; the scalar form
 // takes its argument by value so that against those the constraint decides.
+// (m._m00_m11 with SHADER_MATH_MATRIX_SWIZZLE)
+#if defined(SHADER_MATH_MATRIX_SWIZZLE)
+#define SM_HLSL_CLASSIFY_LISTS(name)                                                     \
+    template <class T, int R, int... F>                                                  \
+    SHADER_MATH_INLINE auto name(const detail::mmswz<T, R, F...>& s) {                   \
+        if constexpr (detail::bvec_size_v<detail::mmswz<T, R, F...>> > 0)               \
+            return ::shader_math::hlsl::name(detail::to_bvec(s));                        \
+        else                                                                             \
+            return ::shader_math::hlsl::name(detail::to_vec(s));                         \
+    }
+#else
+#define SM_HLSL_CLASSIFY_LISTS(name)
+#endif
 #define SM_HLSL_CLASSIFY(name, impl)                                                     \
     template <int N, class T>                                                            \
     SHADER_MATH_INLINE auto name(const vector<T, N>& v) {                                \
@@ -1306,6 +1319,7 @@ SHADER_MATH_INLINE auto fma(const As&... as) {
     SHADER_MATH_INLINE auto name(const detail::bswzn<N, lang_tag, Is...>& b) {           \
         return ::shader_math::hlsl::name(detail::to_bvec(b));                            \
     }                                                                                    \
+    SM_HLSL_CLASSIFY_LISTS(name)                                                         \
     template <class T, int R, int C>                                                     \
     SHADER_MATH_INLINE matrix<bool, R, C> name(const matrix<T, R, C>& m) {               \
         return detail::hmap<detail::hfloat_t<matrix<T, R, C>>, detail::hshape_mat(R, C)>( \
@@ -1343,6 +1357,7 @@ SM_HLSL_CLASSIFY_SCALAR(isfinite, isfinite_impl, double)
 #undef SM_HLSL_INT_SCALARS
 #undef SM_HLSL_INT_SCALAR
 #undef SM_HLSL_CLASSIFY
+#undef SM_HLSL_CLASSIFY_LISTS
 
 // all / any: every / some component is not zero (NaN is not)
 template <class A>

@@ -82,7 +82,7 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | Index on a swizzle `v.zyx[i]` | ○ | ○ | ○ / ○ | Read and write. DXC accepts `v.zyx[i] = s` but drops the write; shader-math writes it, as GLSL does |
 | Matrix index `m[i]` | ○ (row) | ○ (column) | ○ / ○ | |
 | `m._m00` / `m._11` | ○ | − | ○ / − | |
-| Multiple matrix components `m._m00_m11` | ○ | − | △ / − | Opt-in via `SHADER_MATH_MATRIX_SWIZZLE` (2 components) / `SHADER_MATH_MATRIX_SWIZZLE3` (3 components) |
+| Multiple matrix components `m._m00_m11` | ○ | − | △ / − | Opt-in via `SHADER_MATH_MATRIX_SWIZZLE` (2 components) / `SHADER_MATH_MATRIX_SWIZZLE3` (3 components), for bool matrices too |
 | `.length()` | − | ○ (component count; column count for matrices) | − / ○ | Also on a swizzle of two or more components (`v.xy.length()`) |
 | Reading bool vector components `b.x` / `b[i]` | ○ | ○ | ○ / ○ | |
 | Writing bool vector components `b.x = true`, `b.x = c.y`, `b[i] = true` | ○ | ○ | ○ / ○ | Assign a bool or another component. HLSL also takes numbers (`b.x = 1`) |
