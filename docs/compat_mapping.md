@@ -215,11 +215,12 @@ C++ would otherwise make `c ? v.x : 1` an `int`.
 
 Constructs that cannot be written because of C++ syntax: swizzles on scalars (`s.xxx`), `and()` /
 `or()`, the literal suffixes `1.0lf`, `1.0hf`, `1.0H`, `7S`, `7US` (with clang), HLSL scalar `s % t` (write `fmod`), `v.x` passed to
-variadic arguments, and `out` / `inout` (taken by reference; a component `v.x` binds to a `float&`, and a swizzle goes through
+variadic arguments, and `out` / `inout` (taken by reference; a component `v.x` or `m._11` binds to a `float&`, and a swizzle goes through
 `ext::ref(v.xyz)`). The opt-in syntax headers add the scalar swizzles, `s % t`, `in`, `inout T p`, `float f = v` in HLSL, the
 qualifiers, `[unroll]`, `[numthreads(...)]` and a `cbuffer` without a register, and
 compiler options add `and()` / `or()` ("Shader syntax" in the README). What stays impossible: `: SV_Position`, `^^`, GLSL array
-constructors (`float[]` with arguments), `1.#INF`, assigning arrays, and `?:` with a vector condition.
+constructors (`float[]` with arguments), `1.#INF`, assigning arrays, GLSL `a == b` with arrays (C++ compares their addresses, and compilers
+warn), and `?:` with a vector condition.
 
 ### Arguments that need converting
 

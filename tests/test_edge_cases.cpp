@@ -667,6 +667,40 @@ int switch_component(hlsl::uint3 u, glsl::ivec2 i) {
     }
 }
 
+// the same for m._11, which binds to a reference as v.x does
+int switch_element(hlsl::int2x2 m) {
+    switch (m._m01) {
+        case 2: return 1;
+        default: return 0;
+    }
+}
+template <class T>
+void twice(T& a) {
+    a = static_cast<T>(a * T(2));
+}
+
+void test_matrix_elements() {
+    using namespace shader_math::hlsl;
+    int2x2 i(1, 2, 3, 4);
+    CHECK(switch_element(i) == 1);
+    twice<int>(i._m01);
+    CHECK(switch_element(i) == 0 && i[0][1] == 4 && i[0][0] == 1 && i[1][0] == 3);
+    float3x3 m(1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f);
+    twice<float>(m._22);
+    twice<float>(m._m20);
+    CHECK(m[1][1] == 10.0f && m[2][0] == 14.0f && m[1][0] == 4.0f && m[2][1] == 8.0f);
+    double2x2 d(1.0, 2.0, 3.0, 4.0);
+    twice<double>(d._21);
+    CHECK(d[1][0] == 6.0);
+    sincos(0.0f, m._m00, m._m01);
+    CHECK(m[0][0] == 0.0f && m[0][1] == 1.0f);
+    // the value converts as before
+    const float f = i._m00;
+    const bool c = f == 1.0f;
+    CHECK((c ? m._m01 : 0.5) == 1.0 && int(m._m02) == 3 && i._m11 * 0.5f == 2.0f);
+    static_assert(!std::is_convertible_v<decltype((m._m00)), int> && !std::is_convertible_v<const decltype(m._m00)&, float&>);
+}
+
 void test_cut_swizzles() {
     CHECK(switch_component(hlsl::uint3(3u, 0u, 1u), glsl::ivec2(3, -1)) == 12);
     CHECK(switch_component(hlsl::uint3(1u, 3u, 0u), glsl::ivec2(-1, 0)) == 23);
@@ -785,6 +819,7 @@ void test_random_calls() {
 void test_edge_cases() {
     test_random_calls();
     test_cut_swizzles();
+    test_matrix_elements();
     test_vector_of_bool();
     test_constant_conversions();
     check_wide_conversions<std::int64_t>();

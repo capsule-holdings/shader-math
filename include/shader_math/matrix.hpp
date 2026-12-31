@@ -35,8 +35,53 @@ struct scalar_lang<mswz<T, R, C, RI, CI>> {
     using type = hlsl::lang_tag;
 };
 
+// Its conversions that are templates, in a base for the reason of comp_base.
+template <class T, int R, int C, int RI, int CI, bool = comp_converts_v<T>>
+struct SHADER_MATH_MAY_ALIAS elem_base {};
 template <class T, int R, int C, int RI, int CI>
-struct SHADER_MATH_MAY_ALIAS mswz {
+struct SHADER_MATH_MAY_ALIAS elem_base<T, R, C, RI, CI, false> {
+    static constexpr bool valid = (RI >= 0 && RI < R && CI >= 0 && CI < C);
+    SHADER_MATH_INLINE const T& get() const {
+        static_assert(valid, "shader-math: matrix element accessor out of range for this matrix size");
+        return static_cast<const mswz<T, R, C, RI, CI>&>(*this).d[RI * 4 + CI];
+    }
+    // f(m._11) for an inout / out parameter, as f(v.x)
+    template <class S>
+        requires(valid && (std::is_same_v<S, T> ||
+                           (std::is_same_v<S, shader_float<hlsl::lang_tag>> && std::is_same_v<T, float>)))
+    SHADER_MATH_INLINE operator S&() & {
+        return reinterpret_cast<S&>(static_cast<mswz<T, R, C, RI, CI>&>(*this).d[RI * 4 + CI]);
+    }
+    template <class S>
+        requires CompToScalar<S, T>
+    SHADER_MATH_INLINE explicit(!CompWidens<S, T>) operator S() const {
+        return elem_cast<S>(get());
+    }
+    template <class F>
+        requires(is_soft_half_v<T> && std::is_floating_point_v<F>)
+    SHADER_MATH_INLINE operator F() const {
+        return static_cast<F>(static_cast<float>(get()));
+    }
+    // the other element of a ?: of half matrices, or a component, as for swz
+    template <int R2, int C2, int RJ, int CJ>
+        requires(is_half_elem_v<T> && valid && mswz<T, R2, C2, RJ, CJ>::valid &&
+                 ((R * 4 + C) * 16 + RI * 4 + CI < (R2 * 4 + C2) * 16 + RJ * 4 + CJ))
+    SHADER_MATH_INLINE operator mswz<T, R2, C2, RJ, CJ>() const {
+        mswz<T, R2, C2, RJ, CJ> r{};
+        r.d[RJ * 4 + CJ] = get();
+        return r;
+    }
+    template <int N, int I>
+        requires(is_half_elem_v<T> && valid && I < N)
+    SHADER_MATH_INLINE operator swz<T, N, hlsl::lang_tag, I>() const {
+        swz<T, N, hlsl::lang_tag, I> r{};
+        r.d[I] = get();
+        return r;
+    }
+};
+
+template <class T, int R, int C, int RI, int CI>
+struct SHADER_MATH_MAY_ALIAS mswz : elem_base<T, R, C, RI, CI> {
     static constexpr bool valid = (RI >= 0 && RI < R && CI >= 0 && CI < C);
     T d[R * 4];
 
@@ -51,38 +96,16 @@ struct SHADER_MATH_MAY_ALIAS mswz {
     }
 
     // the conversions of v.x (comp_converts_v)
+    SHADER_MATH_INLINE operator T&() &
+        requires(valid && comp_converts_v<T>)
+    {
+        return d[RI * 4 + CI];
+    }
     SHADER_MATH_INLINE operator T() const
-        requires(comp_converts_v<T> || std::is_same_v<T, bool>)
+        requires comp_converts_v<T>
     {
         static_assert(valid, "shader-math: matrix element accessor out of range for this matrix size");
         return d[RI * 4 + CI];
-    }
-    template <class S>
-        requires(!std::is_same_v<T, bool> && CompToScalar<S, T>)
-    SHADER_MATH_INLINE explicit(!CompWidens<S, T>) operator S() const {
-        static_assert(valid, "shader-math: matrix element accessor out of range for this matrix size");
-        return elem_cast<S>(d[RI * 4 + CI]);
-    }
-    template <class F>
-        requires(is_soft_half_v<T> && std::is_floating_point_v<F>)
-    SHADER_MATH_INLINE operator F() const {
-        return static_cast<F>(static_cast<float>(d[RI * 4 + CI]));
-    }
-    // the other element of a ?: of half matrices, or a component, as for swz
-    template <int R2, int C2, int RJ, int CJ>
-        requires(is_half_elem_v<T> && valid && mswz<T, R2, C2, RJ, CJ>::valid &&
-                 ((R * 4 + C) * 16 + RI * 4 + CI < (R2 * 4 + C2) * 16 + RJ * 4 + CJ))
-    SHADER_MATH_INLINE operator mswz<T, R2, C2, RJ, CJ>() const {
-        mswz<T, R2, C2, RJ, CJ> r{};
-        r.d[RJ * 4 + CJ] = d[RI * 4 + CI];
-        return r;
-    }
-    template <int N, int I>
-        requires(is_half_elem_v<T> && valid && I < N)
-    SHADER_MATH_INLINE operator swz<T, N, hlsl::lang_tag, I>() const {
-        swz<T, N, hlsl::lang_tag, I> r{};
-        r.d[I] = d[RI * 4 + CI];
-        return r;
     }
     template <class S>
         requires(valid && CvtScalar<S, T>)

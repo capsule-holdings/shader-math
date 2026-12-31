@@ -203,7 +203,7 @@ void bend(inout float3 p, float t) {
 | --- | --- |
 | `s.xxx`、HLSL の `s % t`、GLSL の `float(v)` | `float` が、これらを持つクラスになる。関数と演算子は `v.x` と同じように受け取る。`half` には無い |
 | `in float3 c` | `in` は無視する |
-| `inout float3 p`、`out float s` | 参照になる。1 成分は `f(v.x)` と渡せる。スウィズルと `v[i]` は `f(ext::ref(v.xyz))` と書く。`inout float a[3]` はコンパイルエラー |
+| `inout float3 p`、`out float s` | 参照になる。1 成分は `f(v.x)`、HLSL の `f(m._11)` と渡せる (bool は不可)。スウィズルと `v[i]` は `f(ext::ref(v.xyz))` と書く。`inout float a[3]` はコンパイルエラー |
 | シェーダーの構造体の `inout Ray r` | 関数の前に `struct Ray; SHADER_MATH_INOUT_TYPE(Ray);` が要る。無いとコンパイルエラー |
 | `precise`、`uniform`、補間の修飾子、HLSL の `row_major` `column_major` `groupshared` `export` `unorm` `snorm`、GLSL の `highp` `mediump` `lowp`、`precision highp float;`、`layout(...)`、`varying` `attribute` `shared` `invariant` | 無視する |
 | HLSL の `[unroll]` `[loop]` `[branch]` `[flatten]` `[fastopt]` `[forcecase]` `[numthreads(8, 8, 1)]` | 無視する。`[unroll(4)]` はコンパイルエラー |

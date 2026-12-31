@@ -207,7 +207,7 @@ void bend(inout float3 p, float t) {
 | --- | --- |
 | `s.xxx`, HLSL `s % t`, GLSL `float(v)` | `float` is a class that has them. Functions and operators take it as they take `v.x`. `half` has none |
 | `in float3 c` | `in` is nothing |
-| `inout float3 p`, `out float s` | A reference. `f(v.x)` works for a component, a swizzle or `v[i]` needs `f(ext::ref(v.xyz))`, and `inout float a[3]` does not compile |
+| `inout float3 p`, `out float s` | A reference. `f(v.x)` and HLSL `f(m._11)` work, but not with a bool; a swizzle or `v[i]` needs `f(ext::ref(v.xyz))`, and `inout float a[3]` does not compile |
 | `inout Ray r` with a struct of the shader | Needs `struct Ray; SHADER_MATH_INOUT_TYPE(Ray);` before the function; without it, it does not compile |
 | `precise`, `uniform`, interpolation qualifiers, HLSL `row_major` `column_major` `groupshared` `export` `unorm` `snorm`, GLSL `highp` `mediump` `lowp`, `precision highp float;`, `layout(...)`, `varying` `attribute` `shared` `invariant` | Ignored |
 | HLSL `[unroll]` `[loop]` `[branch]` `[flatten]` `[fastopt]` `[forcecase]` `[numthreads(8, 8, 1)]` | Ignored. `[unroll(4)]` does not compile |

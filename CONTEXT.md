@@ -189,9 +189,9 @@ A three-layer approach: concepts + not declaring the overloads + the equivalent 
 - `v.x` converts implicitly to `float` only (template conversion functions, `CompToScalar`). With a plain `operator float()`,
   `c ? v.x : 1` was an `int` and `c ? d.x : 1.0f` a `float`, with the value cut and no warning. `int i = v.x` had to go for it.
   Integer components up to 32 bits keep the plain conversion, which `a[i.x]` and `switch (i.x)` need
-  The templates are in a base class that these integers lack (`comp_base`): gcc rejects `switch` on a class with a conversion template,
+  The templates are in a base class that these integers lack (`comp_base`, `elem_base` for `m._11`): gcc rejects `switch` on a class with a conversion template,
   whatever its constraint says
-- `v.x` converts to `float&`, so that it binds to an `inout float`. A swizzle does not convert to `vec3&`: it would need a
+- `v.x` and `m._11` convert to `float&`, so that they bind to an `inout float`. A swizzle does not convert to `vec3&`: it would need a
   copy that is written back after the call
 - The suffixes `7s` / `7us` are in a namespace of their own: libstdc++ defines the chrono ones as templates too, and `1s`
   would be ambiguous (clang) or an `int16_t` (gcc)
