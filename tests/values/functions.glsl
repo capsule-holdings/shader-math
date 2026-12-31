@@ -413,3 +413,500 @@ float f(float x) { float float3 = x, half3 = 2., half_ = 1.; return float3 + hal
 //@ swizzle_same_assign
 vec4 f(vec4 a, vec4 b) { a.xy = b.xy; a.w = b.w; return a; } vec4 g(vec4 a, vec4 b) { a.zwx = b.zwx; return a; }
 ivec3 h(ivec3 a, ivec3 b) { a.yz = b.yz; return a; }
+
+//@ struct_multi_decl
+struct A { float a, b; vec2 c[2], d; };
+A f(float x) { A r, s; r.a = x; r.b = x + 1.0; r.c[0] = vec2(r.b); r.c[1] = r.c[0].yx * 2.0; r.d = r.c[1]; s = r; s.d.y -= 1.0; return s; }
+
+//@ array_2d
+float f(int i, int j) { float a[2][3]; for (int y = 0; y < 2; y++) for (int x = 0; x < 3; x++) a[y][x] = float(x * y + x); return a[i][j]; }
+
+//@ mat_length
+int f(mat3 m, vec4 v) { return m.length() * 10 + v.length() + m[0].length(); }
+
+//@ swizzle_inout
+void sw(inout float a, inout float b) { float t = a; a = b; b = t; }
+vec4 f(vec4 v) { sw(v.x, v.w); sw(v.y, v.z); return v; }
+
+//@ mat_col_inout
+void nrm(inout vec3 v) { v /= max(1.0, abs(v.x) + abs(v.y) + abs(v.z)); }
+void bump(inout float a) { a = a * 2.0 + 1.0; }
+mat3 f(mat3 m) { nrm(m[0]); nrm(m[2]); bump(m[1].z); return m; }
+
+//@ mat_compound
+mat3 f(mat3 a, mat3 b, float s) { a += b; a *= s; a -= 1.0; a[1] *= 2.0; a[2].xy = b[0].yz; a *= b; return a / 2.0; }
+
+//@ mat_incr
+mat2 f(mat2 a) { mat2 b = a++; ++a; a[0]--; return a * 10.0 + b; }
+
+//@ mat_loop
+mat4 f(mat4 a, mat4 b) { mat4 r = mat4(0); for (int i = 0; i < 4; ++i) for (int j = 0; j < 4; ++j) for (int k = 0; k < 4; ++k) r[i][j] += a[k][j] * b[i][k]; return r - a * b; }
+
+//@ mat_vec_compound
+vec3 f(vec3 v, mat3 m) { v *= m; v = m * v; v.xy *= mat2(m); return v; }
+
+//@ mat_funcs
+mat3 f(mat3 a, mat3 b) { return matrixCompMult(a, b) + outerProduct(a[0], b[1]) - transpose(a); }
+float g(mat4 a) { return determinant(a); }
+
+//@ mat_inverse
+mat2 f(vec2 a) { mat2 m = mat2(2.0 + abs(a.x), 0.5, 0.25, 3.0 + abs(a.y)); return inverse(m) * m; }
+mat3 g(vec3 a) { mat3 m = mat3(4.0) + outerProduct(sin(a), cos(a)); return inverse(m); }
+
+//@ mat_nonsq_ctor
+mat2x3 f(vec3 a, vec3 b) { mat2x3 m = mat2x3(a, b); m[1].z = 1.0; return m; }
+vec3 g(mat2x3 m, vec2 v) { return m * v + v.xyx; }
+vec2 h(mat2x3 m, vec3 v) { return v * m + v * m; }
+
+//@ mat_resize
+mat4 f(mat3 m) { return mat4(m); }
+mat2x4 g(mat3 m) { return mat2x4(m); }
+mat3 h(mat4 m) { return mat3(m) * mat3(2.0); }
+
+//@ mat_ctor_mixed
+mat3 f(vec2 a, float b, vec4 c) { return mat3(a, b, c, a); }
+mat2 g(vec4 v) { return mat2(v); }
+
+//@ mat_eq
+bvec2 f(mat2 a, mat2 b) { return bvec2(a == b, a != a); }
+
+//@ mat_ternary
+mat3 f(bool b, mat3 m, mat3 n) { return b ? m : transpose(n); }
+
+//@ mat_array
+vec4 f(mat4 b[2], vec4 v, int i) { return b[i] * v + b[1 - i][i]; }
+
+//@ do_while
+int f(uint n) { int c = 0; do { c++; n >>= 1; } while (n != 0u); return c; }
+
+//@ for_multi
+float f(vec3 v) { float s = 0.0; for (int i = 0, j = 2; i < j; ++i, --j) s += v[i] * v[j]; return s; }
+
+//@ loop_continue
+int f(int n) { int s = 0; for (int i = 0; i < 20; i++) { if (i % 3 == 0) continue; if (i > n) break; s += i; } return s; }
+
+//@ short_circuit
+bool g(inout float a) { a += 1.0; return true; }
+float f(float x) { float c = 0.0; if (x > 1e9 && g(c)) c += 100.0; if (x < 1e9 || g(c)) c += 10.0; return c; }
+
+//@ comma_expr
+float f(float a) { float b = (a += 1.0, a * 2.0); return a + b; }
+
+//@ rel_funcs
+vec3 f(vec3 a, vec3 b) { return mix(a, b, lessThan(a, b)) + vec3(greaterThanEqual(a, b)) + vec3(not(equal(a, b))); }
+bool g(ivec3 a, ivec3 b) { return any(greaterThan(a, b)) && !all(lessThanEqual(a, b)) || notEqual(a, b).y; }
+
+//@ frexp_ldexp
+float f(float x) { int e; float m = frexp(abs(x) + 0.1, e); return ldexp(m, e) + float(e); }
+vec2 g(vec2 x) { ivec2 e; vec2 m = frexp(abs(x) + 0.1, e); return ldexp(m, e + 1) + vec2(e); }
+
+//@ modf_forms
+vec4 f(vec2 v) { vec2 i; vec2 r = modf(v * 3.7, i); return vec4(r, i); }
+
+//@ bits
+ivec4 f(uint a) { return ivec4(bitCount(a), findMSB(a), findLSB(a), bitfieldExtract(a, 1, 2)); }
+uvec2 g(uvec2 a) { return bitfieldReverse(a) ^ bitfieldInsert(a, a.yx, 4, 3); }
+
+//@ packing
+uint f(vec4 a) { return packUnorm4x8(a) ^ packSnorm4x8(a.wzyx); }
+vec4 g(uint a) { return unpackUnorm4x8(a * 16843009u) + unpackSnorm4x8(a * 16843009u); }
+vec2 h(vec2 a) { return unpackUnorm2x16(packUnorm2x16(a)) + unpackSnorm2x16(packSnorm2x16(a)); }
+
+//@ float_bits
+vec3 f(vec3 v) { return uintBitsToFloat(floatBitsToUint(v) ^ 0x80000000u); }
+ivec3 g(vec3 v) { return floatBitsToInt(v) >> 23; }
+
+//@ int_shift_uint
+int f(int a, uint b) { a <<= b & 7u; return (a >> 1u) + (1 << b % 8u); }
+ivec2 g(ivec2 a, uvec2 b) { return a << (b & 3u) | 1; }
+
+//@ int_neg
+int f(int a) { return (-a - 3) / 4 + (-a >> 1) + ~a; }
+uint g(uint a) { return -a + ~a; }
+
+//@ uint_int_promote
+uint f(uint a, int b) { return a + b * a - 3; }
+float g(uint a, int b, float c) { return a * c + b; }
+vec2 h(ivec2 a, vec2 c) { return a * c + 1; }
+
+//@ int_abs_sign
+ivec3 f(vec3 a) { ivec3 i = ivec3(a * 3.0); return abs(i) + sign(i) * 10 + min(i, 1) + max(i, ivec3(0)) + clamp(i, -1, 1); }
+
+//@ incr_vec
+vec3 f(vec3 a) { vec3 b = a++; ++a; vec3 c = --a; a.xy--; return a + b * 10.0 + c * 100.0; }
+
+//@ incr_index
+float f(vec4 v) { int i = 0; float s = v[i++]; s += v[i++] * 2.0; s -= v[++i]; v[--i] = 5.0; return s + v.z + float(i); }
+
+//@ chain_ops
+vec3 f(vec3 a) { vec3 b, c; b = c = a * 2.0; b += c *= 0.5; b.x = c.y = 7.0; return b + c; }
+
+//@ rounding
+vec4 f(vec4 a) { return floor(a) + 2.0 * ceil(a * 1.3) + 4.0 * trunc(a * 1.7) + 8.0 * roundEven(a * 1.1) + fract(a); }
+
+//@ mod_forms
+vec3 f(vec3 a) { return mod(a, 0.7) + mod(a, vec3(1, 2, 3)) + mod(a.x, 2.0); }
+
+//@ step_forms
+float f(vec2 p) { return step(0.0, p.x) * step(p.y, 0.5) + smoothstep(0.0, 1.0, p.x) + smoothstep(vec2(0), vec2(2), p).y; }
+vec2 g(vec2 p) { return step(0.5, p) + smoothstep(0.0, 2.0, p); }
+
+//@ clamp_forms
+vec3 f(vec3 a) { return clamp(a, 0.0, 1.0) + clamp(a, vec3(-1), abs(a.yzx)) + max(a, 0.0) + min(a, vec3(1)); }
+
+//@ mix_forms
+vec3 f(vec3 a, float t) { return mix(vec3(0), a, t) + mix(a, a.zxy, vec3(0, t, 1)); }
+
+//@ pow_exp
+vec3 f(vec3 a) { a = abs(a) + 0.1; return pow(a, vec3(2.2)) + exp2(a) + log2(a) + exp(-a) + log(a) + sqrt(a) * inversesqrt(a); }
+
+//@ geom
+vec3 f(vec3 i, vec3 n) { i = normalize(i + 0.01); n = normalize(n + 0.02); return reflect(i, n) + refract(i, n, 0.9) + faceforward(n, i, n.zyx) + cross(i, n) * distance(i, n); }
+float g(float a, float b) { return length(a) + distance(a, b) + dot(a, b) + normalize(a + 10.0); }
+
+//@ hyperbolic
+vec4 f(vec2 a) { return vec4(atan(a.y, a.x + 10.0), atan(a.x), tanh(a.x), degrees(radians(a.y))) + vec4(asinh(a), acosh(abs(a) + 1.5)); }
+
+//@ fma_int
+vec3 f(vec3 a, vec3 b) { return fma(a, b, vec3(1)) - fma(a.x, b.x, 2.0); }
+
+//@ carry
+uvec3 f(uint a, uint b) { uint c, l, h; uint s = uaddCarry(a * 4000000000u, b * 3000000000u, c); umulExtended(a * 300000000u, b * 200000000u, h, l); return uvec3(s + c, h, l); }
+ivec2 g(int a, int b) { int h, l; imulExtended((a - 8) * 200000000, b * 100000000, h, l); return ivec2(h, l); }
+uint h(uint a, uint b) { uint c; return usubBorrow(a, b, c) + c; }
+
+//@ ctor_nested
+vec4 f(vec2 a, float b) { return vec4(vec3(a, b).zxy, vec2(b, a.x).y) + vec4(a, a) + vec4(b, a, b); }
+
+//@ ctor_mixed_types
+vec4 f(ivec2 a, bool b, uint c) { return vec4(a, b, c); }
+ivec4 g(vec3 a, bool b) { return ivec4(a, b); }
+
+//@ ctor_trunc
+vec2 f(vec4 a) { return vec2(a) + vec2(vec3(a)) + float(a); }
+ivec2 g(vec3 a) { return ivec2(a); }
+
+//@ cast_chain
+vec3 f(vec3 v) { return vec3(ivec3(v * 4.0)) / 4.0 + vec3(bvec3(v)); }
+
+//@ swz_rgba_stpq
+vec4 f(vec4 a) { a.rgb = a.bgr; a.st += a.pq; return a.qpts + a.abgr; }
+
+//@ swz_literal_ops
+vec2 f(vec3 a) { return a.xy * 2.0 - 1.0 + (a.zz + a.xy).yx; }
+
+//@ early_exit
+float f(vec3 p) { if (p.x > 1.0) return 1.0; else if (p.y > 1.0) return 2.0; if (p.z > 1.0) { return 3.0; } return 0.0; }
+
+//@ overload_width
+float g(float a) { return a; } float g(vec2 a) { return a.x + a.y; } float g(vec4 a) { return dot(a, vec4(1)); }
+float f(vec4 v) { return g(v.xy) * g(v) + g(v.x) + g(v.wzyx); }
+
+//@ overload_sign
+int g(int a) { return a - 1; } uint g(uint a) { return a + 1u; } float g(float a) { return a * 0.5; }
+float f(int a, uint b, float c) { return float(g(a)) + float(g(b)) + g(c) + g(float(1.0)); }
+
+//@ macro_swz
+#define XY(v) v.xy
+#define CAT(a, b) a##b
+vec2 f(vec4 p) { float CAT(q, 1) = 2.0; return XY(p) * q1 + XY((p + 1.0)).yx; }
+#undef XY
+#undef CAT
+
+//@ precision_quals
+float f(mediump float a, lowp vec2 b) { highp float c = a + b.x; mediump vec2 d = b * c; return d.x + d.y; }
+
+//@ precise_kw
+float f(float a, float b) { precise float c = a + b; return c - a; }
+
+//@ const_fold
+const float PI = acos(-1.0); const vec3 K = vec3(1, 2, 3) * PI; const mat2 R = mat2(cos(1.0), sin(1.0), -sin(1.0), cos(1.0)); const int N = 3 * 2;
+vec3 f(vec3 a) { float w[N]; w[N - 1] = a.x; return a * K + vec3(R * a.xy, w[5]); }
+
+//@ parallax
+vec2 f(vec2 uv, vec3 v) { float h = 1.0, d = 0.0; vec2 st = v.xy / (abs(v.z) + 1.0) * 0.1; for (int i = 0; i < 8 && d < h; ++i) { uv -= st; h -= 0.125; d = fract(uv.x + uv.y) * 0.5; } return uv; }
+
+//@ sh_l1
+struct SH { vec4 r, g, b; };
+SH proj(vec3 d, vec3 c) { vec4 y = vec4(d.yzx * 0.488603, 0.282095); return SH(y * c.r, y * c.g, y * c.b); }
+vec3 f(vec3 d, vec3 c) { SH s = proj(d, c); return vec4(d, 1) * mat3x4(s.r, s.g, s.b); }
+
+//@ euler
+mat3 f(vec3 a) { vec3 s = sin(a), c = cos(a); return mat3(1, 0, 0, 0, c.x, s.x, 0, -s.x, c.x) * mat3(c.y, 0, -s.y, 0, 1, 0, s.y, 0, c.y) * mat3(c.z, s.z, 0, -s.z, c.z, 0, 0, 0, 1); }
+
+//@ lookat
+mat4 f(vec3 e, vec3 t) { vec3 z = normalize(t - e + 0.01), x = normalize(cross(vec3(0, 1, 0), z)), y = cross(z, x); return transpose(mat4(vec4(x, -dot(x, e)), vec4(y, -dot(y, e)), vec4(z, -dot(z, e)), vec4(0, 0, 0, 1))); }
+
+//@ bool_forms
+bool f(bool a, bool b, bvec3 c) { bool d = a == b; d = d != c.x; return d ? any(c) : !(a || b); }
+bvec3 g(bvec3 a, bvec3 b) { a.x = !b.y; a.yz = b.xz; return a; }
+
+//@ dbl_mix
+double f(double a, float b) { dvec2 v = dvec2(a, b); v *= 2.0; return v.x + v.y * a; }
+dvec3 g(dvec3 a, dmat3 m) { return m * a + a * m + dot(a, a); }
+
+//@ i64_ops
+uint64_t f(uint a, uint b) { uint64_t p = uint64_t(a) << 32 | uint64_t(b); return p * 3ul + (p >> 31); }
+i64vec2 g(ivec2 a) { return i64vec2(a) * 5000000000L; }
+
+//@ half_vec
+f16vec4 f(f16vec4 a, float16_t b) { a.xy *= b; a.zw += a.xy; return a * float16_t(0.5) + b; }
+
+//@ mat_bool_cmp
+bool f(mat3 a, mat3 b) { return a[0] == b[0] || a[1] != b[2] && all(lessThan(a[2], b[2])); }
+
+//@ mat_col_loop
+vec3 f(mat3 m) { vec3 s = vec3(0); for (int i = 0; i < 3; ++i) { s[i] = dot(m[i], m[(i + 1) % 3]); m[i].x = s[i]; } return s + m[0]; }
+
+//@ mat_mul_nonsq
+mat2 f(mat3x2 a, mat2x3 b) { return a * b; }
+mat3 g(mat3x2 a, mat2x3 b) { return b * a; }
+mat4x3 h(mat3 a, mat4x3 b) { return a * b; }
+
+//@ mat_scalar_ops
+mat2 f(mat2 a, float b, int c) { return b - a * c + a / (b + 10.0) - 1.0 / (a + 10.0); }
+
+//@ mat_elem_ops
+mat3 f(mat3 m, int i) { m[i & 1][2] += 1.0; m[2][i & 1] *= 3.0; m[i & 1].xy = m[2].yz; m[1]++; return m; }
+
+//@ int_overflow
+int f(int a) { int x = a * 1234567891 + 54321; return (x >> 16) & 0xffff; }
+uint g(uint a) { a = (a ^ 37u) ^ (a >> 15); a *= 11u; a ^= a >> 5; a *= 0x3b9aca07u; return a ^ (a >> 13); }
+
+//@ int_overflow_vec
+uvec3 f(uvec3 v) { v = v * 1500450u + 1300135711u; v.z += v.x * v.x; v.xy *= v.zz; v ^= v >> 7u; return v; }
+ivec3 g(ivec3 v) { v = v * 1500450 + 1300135711; return v / 65536; }
+
+//@ int_min_max
+ivec4 f(ivec4 a, int b) { return min(a, b) + max(a, 3) * 10 + clamp(a, 2, b + 2) * 100 + abs(a - 9) * 1000; }
+
+//@ uint_sub_cmp
+bvec2 f(uvec2 a) { return greaterThan(a - 8u, uvec2(100)); }
+bool g(uint a, int b) { return a > b + 10; }
+
+//@ int_vec_float
+vec3 f(ivec3 a, float b) { vec3 c = a * b; c += a; return a / 2 + c / 2.0; }
+
+//@ vec_index_expr
+float f(vec4 a, uint i) { return a[i & 3u] + a[(i + 1u) % 4u] * a[3u - (i & 3u)]; }
+vec4 g(vec4 a, uint i) { a[i & 3u] *= 2.0; a[(i + 2u) & 3u] = a[i & 3u] + 1.0; return a; }
+
+//@ vec_index_int
+ivec4 f(ivec4 a, uint i) { a[i % 4u] ^= 5; a[(i + 1u) % 4u] <<= 2; a[(i + 2u) % 4u]--; return a; }
+
+//@ swz_self_overlap
+vec4 f(vec4 a) { a.xyz = a.yzx; a.yw += a.wy; a.zx *= a.xz; a.xyzw = a.wzyx; return a; }
+
+//@ swz_compound_int
+ivec4 f(ivec4 a) { a.xz += a.yw; a.yw <<= 1; a.zyx %= 5; a.w |= a.x; return a; }
+
+//@ swz_mixed_type
+vec4 f(vec4 a, ivec4 b) { a.xy = b.zw; a.zw *= b.xy; b.xyz = ivec3(a.yzw); return a + b; }
+
+//@ swz_of_call
+vec2 f(vec3 a) { return normalize(a + 5.0).zx + cross(a, a.yzx).yy + (a * 2.0).xz + vec4(a, 1).wz; }
+
+//@ bool_accum
+bool f(vec3 a) { bool r = false; r = r || a.x > 0.0; r = r && a.y > 0.0; r = r || a.z > 2.0; return !r; }
+int g(vec3 a) { int n = 0; n += int(a.x > 0.0); n += int(a.y > 0.0); return n + int(a.z > 0.0); }
+
+//@ bvec_forms
+vec3 f(vec3 a) { bvec3 b = greaterThan(a, vec3(0)); return vec3(b) + mix(vec3(1), vec3(2), b) + (b.x ? a : a.zyx); }
+ivec2 g(bvec2 a, bvec2 b) { return ivec2(a) * 2 + ivec2(notEqual(a, b)); }
+
+//@ struct_copy
+struct P { vec3 p; int k; bool b; };
+P f(P a, P c) { P t = a; a = c; c = t; a.k += c.k; c.b = !a.b; a.b = c.b && t.b; return a; }
+
+//@ struct_param_copy
+struct P { vec3 p; };
+float g(P a) { a.p *= 2.0; return a.p.x; }
+float f(P a) { return g(a) + a.p.x; }
+
+//@ struct_mat_member
+struct X { mat4 m; vec3 t; };
+vec3 f(X x, vec3 p) { x.m[3].xyz = x.t; x.m[3][3] = 1.0; return (x.m * vec4(p, 1)).xyz; }
+
+//@ struct_ret_member
+struct X { vec4 a; mat2 m; };
+X mk(vec4 a) { return X(a * 2.0, mat2(a)); }
+vec2 f(vec4 a) { return mk(a).a.zw * mk(a.wzyx).m + mk(a).m[1]; }
+
+//@ arr_mat_vec
+vec3 f(mat3 m[2], vec3 v) { for (int i = 0; i < 2; i++) { v = m[i] * v; m[i][i] = v; } return v + m[1][1]; }
+
+//@ inout_acc
+void acc(inout vec3 s, inout float w, vec3 c, float k) { s += c * k; w += k; }
+vec3 f(vec3 c) { vec3 s = vec3(0); float w = 0.0; for (int i = -1; i <= 1; ++i) acc(s, w, c + float(i), 1.0 - abs(float(i)) * 0.5); return s / w; }
+
+//@ out_int_uint
+void g(float a, out int i, out uint u, out bool b) { i = int(a); u = uint(abs(a)); b = a > 0.0; }
+float f(float a) { int i; uint u; bool b; g(a, i, u, b); return float(i) + float(u * 2u) + float(b); }
+
+//@ param_shadow
+const float k = 2.0;
+float f(float k, vec3 p) { { float p = k; k += p; } float r = p.x; { vec3 r = p * k; k = r.y; } return r + k; }
+
+//@ grid_index
+uvec3 f(uint i, uvec3 d) { d += 1u; return uvec3(i % d.x, (i / d.x) % d.y, i / (d.x * d.y)); }
+
+//@ lut_mix
+const vec3 A = vec3(0), B = vec3(1, 0, 0), C = vec3(1);
+vec3 f(float t) { t = clamp(t, 0.0, 1.0) * 2.0; return t < 1.0 ? mix(A, B, t) : mix(B, C, t - 1.0); }
+
+//@ dbl_funcs
+dvec3 f(dvec3 a, dvec3 b) { return min(a, b) + max(a, b) * 2.0 + clamp(a, b - 1.0, b + 1.0) + mix(a, b, 0.25) + floor(a) + fract(b) + sqrt(abs(a)); }
+dmat2 g(dmat2 a, mat2 b) { return a * b + dmat2(b); }
+
+//@ i16_ops
+i16vec3 f(i16vec3 a) { a *= int16_t(4099); return a + int16_t(1); }
+u16vec2 g(u16vec2 a) { return a << 2 | a; }
+
+//@ half_mat
+f16vec3 f(f16mat3 m, f16vec3 v) { m[1] *= v; return m * v + m[0]; }
+
+//@ num_forms
+float f() { return .5 + 1. + 2e1 + 3.5e-1f + 0x10 + 010; }
+uint g() { return 0xFFu + 012U; }
+
+//@ bvec_to_vec
+vec3 f(vec3 a, bvec3 b) { return a * vec3(b) + mix(vec3(0), a, b); }
+
+//@ float_int_uint
+float f(float a, int c, uint d) { return a * c + c / 2 + (c & 1) * a + d * 0.5 + d / 2u; }
+
+//@ implicit_ivec_arg
+vec3 g(vec3 a) { return a * 2.0; }
+vec3 f(ivec3 a, uvec3 b) { return g(a) + g(b); }
+
+//@ ivec_vec_ctor
+vec4 f(ivec2 a, vec2 b) { return vec4(a, b) + vec4(a.x, b.yx, 1); }
+
+//@ scalar_by_vec
+vec3 f(vec3 a, float b) { return b / a - b + (b - a) * -b + a / b; }
+
+//@ swz_products
+vec3 f(vec3 a) { return a.xxx * a.yyy + a.zzz / 2.0 - a.xyx; }
+
+//@ swz_write_read
+vec4 f(vec3 a) { vec4 r = a.xyzz; r.w = 1.0; r.xyz = r.zyx * r.w; return r * r.wwww; }
+
+//@ mat_from_cols
+mat4 f(mat3 m, vec3 t) { return mat4(m[0], t.x, m[1], t.y, m[2], t.z, 0, 0, 0, 1); }
+
+//@ mat_fill_cols
+mat4 f(mat3 m) { mat4 r = mat4(1); r[0].xyz = m[0]; r[1].xyz = m[1]; r[2].xyz = m[2]; r[3][3] = 2.0; return r; }
+
+//@ mat_cols_nonsquare
+mat3x4 f(mat4 m) { return mat3x4(m[0], m[1], m[2]) + mat3x4(m); }
+
+//@ int_precedence
+int f(int a, int b) { return a / (b + 1) * b + a % (b + 1) - (a ^ b) + (a | b) * (a & ~b); }
+
+//@ uint_precedence
+uvec2 f(uvec2 a, uint b) { a = a * b + 3u >> 1; a ^= b; a = ~a; return a >> 3 & 0xffu; }
+
+//@ cmp_scalars
+bool f(int a, uint b, float c) { return a < 3 && b != 2 || !(c >= 0.5) && a == 1; }
+
+//@ ternary_int_chain
+vec3 f(vec3 a, int i) { return i == 0 ? a : i == 1 ? a.yzx : i > 5 ? a.zxy : vec3(i, i + 1, i * 2); }
+
+//@ array_walk
+float f(float a[4], int i) { float s = a[i] * a[i + 1]; a[i] += s; a[i + 2]++; return a[0] + a[1] + a[2] + a[3]; }
+
+//@ array_vec_walk
+vec4 f(vec4 a[3], int i) { a[i].yz *= 2.0; a[i + 1] = a[i].wzyx; a[2][i] = 4.0; return a[0] + a[1] + a[2]; }
+
+//@ struct_types
+struct S { ivec2 a; uint b; bool d; };
+S f(S s, int k) { s.a[k & 1] -= 3; s.b <<= s.a.x & 3; s.d = s.d || s.b > 8u; return s; }
+
+//@ struct_bools
+struct S { bvec2 b; bvec3 c; vec2 f; };
+S f(S s) { s.b = s.c.zy; s.c.x = !s.c.x; s.f = vec2(s.b); s.c.yz = greaterThan(s.f, vec2(0)); return s; }
+
+//@ struct_by_value
+struct S { float a; vec3 b; mat2 m; };
+S g(S s) { s.m[0] = s.b.zx; s.m[1].y += s.a; return s; }
+S f(S s) { s = g(s); s.b = vec3(g(s).m[0][1]); return s; }
+
+//@ uint_from_float
+uvec3 f(vec3 a) { return uvec3(abs(a)) + uvec3(greaterThan(a, vec3(0))) + uvec3(a * a); }
+
+//@ unpack_shift
+vec3 f(uint c) { return vec3(c & 3u, c >> 2 & 3u, c >> 4) / vec3(3, 3, 15); }
+
+//@ int_uint_div
+vec3 f(ivec3 a, uvec3 b) { return a / 2.0 + b / 2u + float(b.y) + vec3(a) * b; }
+
+//@ mat_rot_apply
+vec2 f(vec2 p, float a) { mat2 r = mat2(cos(a), sin(a), -sin(a), cos(a)); p *= r; p = r * p; return p; }
+
+//@ int_div_forms
+float f(int a) { return a / 2 + a / 2.0 + a / 2.0f + 1 / 2 * a + float(a) / 4; }
+
+//@ compound_nested
+vec2 f(vec2 a) { a = a.yx * a; a.x -= a.y -= 1.0; return a; }
+
+//@ for_float_vec
+float f(vec2 a) { float r = 0.0; for (float t = 0.0; t < 1.0; t += 0.25) r += t * a.x; for (vec2 p = vec2(0); p.x < 3.0; p += 1.0) r += p.y; return r; }
+
+//@ int64_mix
+int64_t f(int64_t a, int b, uint c) { return a * b - c + (a << 40 >> 38); }
+
+//@ uint64_mix
+u64vec2 f(u64vec2 a, uint b) { return a * b + (a.yx << 33) ^ b; }
+
+//@ i16_int
+ivec3 f(i16vec3 a, ivec3 b) { return a * b + a; }
+
+//@ i16_float
+vec3 f(i16vec3 a, float b) { return a * b + a / int16_t(2); }
+
+//@ half_mixed
+f16vec2 f(uint a) { return f16vec2(a & 15u, a >> 2) * float16_t(0.25); }
+vec3 g(f16vec3 a, vec3 b) { return a * b + mix(vec3(a), b, 0.5) + a; }
+
+//@ fract_int
+float f(float x) { int i = int(floor(x)); float q = x - float(i); return q * q * (3.0 - 2.0 * q) + float(i); }
+
+//@ cell_vec2
+vec2 f(vec2 p) { ivec2 i = ivec2(floor(p)); vec2 q = p - i; return q * q * (3.0 - 2.0 * q) + i; }
+
+//@ ivec2_ndc
+vec2 f(ivec2 p, uvec2 s) { return (p + 0.5) / (s + 1) * 2.0 - 1.0; }
+
+//@ dvec_mixed
+dvec3 f(dvec3 a, vec3 b, ivec3 c) { return a * b + c; }
+double g(dvec3 a, dvec3 b) { return dot(cross(a, b), a) + length(a) * distance(a, b); }
+
+//@ dmat_ops
+dmat3 f(dmat3 a, float b) { a[1] *= b; a *= 2.0; return transpose(a) - inverse(dmat3(2.0)) + outerProduct(a[0], a[1]); }
+
+//@ vec_ctor_bools
+vec3 f(vec3 a) { a = vec3(a.x > 0.0, a.y, 1); return a * vec3(true, false, 1u); }
+
+//@ vec_eq_mixed
+bool f(vec3 a, ivec3 b) { return a == b || vec3(b) != a && bvec3(a) == bvec3(b); }
+
+//@ ivec_length
+int f(ivec4 a) { int s = 0; for (int i = 0; i < a.length(); i++) s = s * 3 + a[i]; return s; }
+
+//@ switch_blocks
+float f(int n) { float r = 1.0; switch (n & 3) { case 0: { r = 2.0; break; } case 1: case 2: r *= 3.0; break; default: { int q = n; r += q; } } return r; }
+
+//@ ternary_nested
+int f(vec3 a) { return a.x > a.y ? a.x > a.z ? 0 : 2 : a.y > a.z ? 1 : 2; }
+
+//@ isnan_isinf
+vec3 f(vec3 a) { return isnan(a.x) ? vec3(0) : mix(a, vec3(1), isinf(a)); }
+
+//@ uvec_shift
+vec4 f(uvec4 a) { return vec4(a) / 255.0 + vec4(a >> uvec4(0, 1, 2, 3)) + a.x; }
+
+//@ swz_st
+float f(vec2 a) { return a.s * a.t + a.r - a.g; }
+
+//@ uint_shift_int
+uint f(uint a, int s) { return a >> s | a << (32 - s); }
