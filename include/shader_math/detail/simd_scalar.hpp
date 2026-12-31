@@ -23,12 +23,6 @@ namespace detail {
 //   cannot overflow;
 // - MSVC for ARM64 gets (x & c) < x wrong (after_and).
 template <class T>
-SHADER_MATH_INLINE void opaque([[maybe_unused]] T& x) {
-#if defined(__GNUC__) && !defined(__clang__)
-    __asm__("" : "+m"(x));
-#endif
-}
-template <class T>
 SHADER_MATH_INLINE T after_and(T x) {
 #if defined(_MSC_VER) && !defined(__clang__) && defined(_M_ARM64)
     volatile T hidden = x;

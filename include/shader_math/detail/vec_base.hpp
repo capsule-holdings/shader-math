@@ -19,8 +19,12 @@ namespace detail {
 
 template <int N, class T, class Lg>
 struct fvec;
+// the vector of bools (HLSL's vector<bool, 3> is bool3)
 template <int N, class Lg>
-struct bvec;
+    requires(N >= 2)
+struct fvec<N, bool, Lg>;
+template <int N, class Lg>
+using bvec = fvec<N, bool, Lg>;
 template <int N, class T = float>
 using hvec = fvec<N, T, hlsl::lang_tag>;
 template <int N, class T = float>
@@ -319,6 +323,7 @@ struct bvec_traits {
     using lang = void;
 };
 template <int N, class Lg>
+    requires(N >= 2)
 struct bvec_traits<bvec<N, Lg>> {
     static constexpr int size = N;
     using lang = Lg;

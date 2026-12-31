@@ -52,26 +52,26 @@ SHADER_MATH_INLINE auto operator+(const A& a) {
 
 // ++ / -- add or subtract 1 in every component (both languages)
 template <int N, class T, class Lg>
-    requires(N >= 2)
+    requires(N >= 2 && !std::is_same_v<T, bool>)
 SHADER_MATH_INLINE fvec<N, T, Lg>& operator++(fvec<N, T, Lg>& a) {
     a = a + T(1.0f);
     return a;
 }
 template <int N, class T, class Lg>
-    requires(N >= 2)
+    requires(N >= 2 && !std::is_same_v<T, bool>)
 SHADER_MATH_INLINE fvec<N, T, Lg>& operator--(fvec<N, T, Lg>& a) {
     a = a - T(1.0f);
     return a;
 }
 template <int N, class T, class Lg>
-    requires(N >= 2)
+    requires(N >= 2 && !std::is_same_v<T, bool>)
 SHADER_MATH_INLINE fvec<N, T, Lg> operator++(fvec<N, T, Lg>& a, int) {
     const fvec<N, T, Lg> old = a;
     a = a + T(1.0f);
     return old;
 }
 template <int N, class T, class Lg>
-    requires(N >= 2)
+    requires(N >= 2 && !std::is_same_v<T, bool>)
 SHADER_MATH_INLINE fvec<N, T, Lg> operator--(fvec<N, T, Lg>& a, int) {
     const fvec<N, T, Lg> old = a;
     a = a - T(1.0f);

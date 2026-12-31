@@ -12,6 +12,7 @@ namespace detail {
 
 // ---- vec_traits / concepts -------------------------------------------------
 template <int N, class T, class Lg>
+    requires(!std::is_same_v<T, bool> || N == 1)  // bvec_traits has the others
 struct vec_traits<fvec<N, T, Lg>> {
     static constexpr int size = N;
     using elem = T;

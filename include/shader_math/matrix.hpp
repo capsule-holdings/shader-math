@@ -573,6 +573,16 @@ SHADER_MATH_INLINE void inv4(const T* m, T* o) {
 // all -0 is -0, as in dot and in the compilers' output.
 template <int K, int L, class T, class Lg>
 SHADER_MATH_INLINE vreg<T> mad_accum(vreg<T> coeff, const fvec<L, T, Lg>* regs) {
+    if constexpr (requires { vops<T>::rounded(ops::zero()); }) {
+        // half computed in float: every step rounds, but the factors convert once
+        using O = vops<T>;
+        const freg c = O::widen(coeff);
+        freg acc = ops::mul(ops::bcast<0>(c), O::widen(regs[0].q_));
+        unroll<K - 1>([&]<int J>() {
+            acc = ops::fmadd(ops::bcast<J + 1>(c), O::widen(regs[J + 1].q_), O::rounded(acc));
+        });
+        return O::narrow(acc);
+    }
     vreg<T> acc = vops<T>::mul(vops<T>::template bcast<0>(coeff), regs[0].q_);
     unroll<K>([&]<int J>() {
         if constexpr (J == 0)

@@ -2,6 +2,7 @@
 // zeros and a NaN in min / max, the exponent 2 of pow, cross of a
 // vector with itself, one rounding in a*b + c, integer components at the ends
 // of their range, and components assigned from the vector they are part of.
+#include <climits>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -519,9 +520,96 @@ void test_glsl_scalars() {
     static_assert(std::is_same_v<decltype(shader_math::glsl::pow(2, 10)), float>);
 }
 
+// HLSL's other spelling of the bool vectors
+template <class T, int N>
+hlsl::vector<T, N> same_vector(hlsl::vector<T, N> v) {
+    return v;
+}
+void test_vector_of_bool() {
+    using namespace shader_math::hlsl;
+    static_assert(std::is_same_v<vector<bool, 2>, bool2> && std::is_same_v<vector<bool, 3>, bool3> &&
+                  std::is_same_v<vector<bool, 4>, bool4>);
+    static_assert(sizeof(bool3) == sizeof(float3));
+    const vector<bool, 3> b(true, false, true);
+    static_assert(std::is_same_v<decltype(same_vector(b)), bool3>);
+    CHECK(all(same_vector(b) == b) && all(same_vector<bool, 3>(b) == b) && any(b) && !all(b));
+    const float3 f = b;
+    CHECK(all(f == float3(1.0f, 0.0f, 1.0f)));
+    const vector<bool, 2> cut = b;
+    CHECK(cut.x && !cut.y && b.z);
+    CHECK(all(select(b, int3(1, 2, 3), int3(4, 5, 6)) == int3(1, 5, 3)));
+    // a bool counts as an int
+    static_assert(std::is_same_v<decltype(b + b), int3>);
+    CHECK(all(b + b == int3(2, 0, 2)));
+}
+
+// float -> int saturates for constants too, and a rounded constant stays what it is
+void test_constant_conversions() {
+    using namespace shader_math::hlsl;
+    CHECK(all(int4(float4(3e9f, 1e30f, -3e9f, -1e30f)) == int4(INT_MAX, INT_MAX, INT_MIN, INT_MIN)));
+    CHECK(all(int4(float4(3e9f)) == int4(INT_MAX)) && all(int4(float4(1e10f)) == int4(INT_MAX)));
+    CHECK(all(int4(float4(2147483648.0f)) == int4(INT_MAX)));
+    CHECK(all(int4(float4(-2147483648.0f)) == int4(INT_MIN)));
+    CHECK(all(uint4(float4(3e9f)) == uint4(3000000000u)));
+    CHECK(all(uint4(float4(1e10f)) == uint4(0xFFFFFFFFu)));
+    CHECK(all(floor(float4(1e30f)) == float4(1e30f)) && all(abs(trunc(float4(-1e30f))) == float4(1e30f)));
+#if defined(SHADER_MATH_HAS_HALF)
+    CHECK(all(isinf(half4(floor(float4(1e30f))))) && all(isinf(half4(ceil(float4(1e30f))))) &&
+          all(isinf(half4(trunc(float4(1e30f))))) && all(isinf(half4(round(float4(1e30f))))));
+#endif
+}
+
+// 64-bit integers from and to floating point, against one lane at a time
+template <class T>
+void check_wide_conversions() {
+    using namespace shader_math::hlsl;
+    using V = vector<T, 4>;
+    constexpr double top = std::is_signed_v<T> ? 9223372036854775808.0 : 18446744073709551616.0;
+    constexpr T hi = std::numeric_limits<T>::max(), lo = std::numeric_limits<T>::min();
+    int wrong = 0;
+    std::uint64_t x = 88172645463325252u;
+    for (int i = 0; i < 4000; ++i) {
+        T v[4];
+        double d[4];
+        for (int k = 0; k < 4; ++k) {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            std::uint64_t u = x >> (x >> 58);
+            if (i % 3 == 0) u &= ~std::uint64_t(0xFFF);  // near a tie between two floats
+            u += static_cast<std::uint64_t>(i % 5) - 2u;
+            v[k] = static_cast<T>(u);
+            d[k] = std::ldexp(static_cast<double>(static_cast<std::int64_t>(x)), i % 40 - 32);
+        }
+        if (i < 8) {
+            constexpr double inf = std::numeric_limits<double>::infinity();
+            const double edge[] = {top, -top, std::nextafter(top, 0.0), -0.0, inf, -inf,
+                                   std::numeric_limits<double>::quiet_NaN(), top / 2};
+            d[i % 4] = edge[i];
+        }
+        const V a(v[0], v[1], v[2], v[3]), shifted = a << V(T(3)), from = V(double4(d[0], d[1], d[2], d[3]));
+        const float4 f = float4(a), f2 = float4(shifted), f3 = float4(a * a);
+        const double4 g = double4(a);
+        for (int k = 0; k < 4; ++k) {
+            const std::uint64_t u = static_cast<std::uint64_t>(v[k]);
+            volatile T one = v[k], two = static_cast<T>(u << 3), square = static_cast<T>(u * u);
+            volatile double e = d[k];
+            const T cut = !(e == e) ? T(0) : e >= top ? hi : e <= static_cast<double>(lo) ? lo : static_cast<T>(e);
+            wrong += float(f[k]) != static_cast<float>(one) || float(f2[k]) != static_cast<float>(two) ||
+                     float(f3[k]) != static_cast<float>(square) ||
+                     double(g[k]) != static_cast<double>(one) || T(from[k]) != cut;
+        }
+    }
+    CHECK(wrong == 0);
+}
+
 }  // namespace
 
 void test_edge_cases() {
+    test_vector_of_bool();
+    test_constant_conversions();
+    check_wide_conversions<std::int64_t>();
+    check_wide_conversions<std::uint64_t>();
     test_negated();
     test_int16_ends();
     test_hlsl_types();

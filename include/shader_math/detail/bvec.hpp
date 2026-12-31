@@ -222,54 +222,55 @@ struct bvec_store<W, lane_tag> {
 };
 
 template <int N, class Lg>
-struct bvec : bvec_store<N, Lg> {
-    static_assert(N >= 2 && N <= 4);
+    requires(N >= 2)
+struct fvec<N, bool, Lg> : bvec_store<N, Lg> {
+    static_assert(N <= 4);
     static constexpr int size_v = N;
     using lang_t = Lg;
     using store_t = bvec_store<N, Lg>;
     using store_t::m_;
 
-    SHADER_MATH_INLINE bvec() : store_t(mreg()) {}
-    SHADER_MATH_INLINE explicit bvec(mreg m) : store_t(m) {}
+    SHADER_MATH_INLINE fvec() : store_t(mreg()) {}
+    SHADER_MATH_INLINE explicit fvec(mreg m) : store_t(m) {}
     // bool3(true, false, true) / bool3(true): bools or numbers (bool3(1, 0, 1))
     template <class... Bs>
         requires(sizeof...(Bs) == N && (BoolCtorArg<Bs> && ...))
-    SHADER_MATH_INLINE bvec(Bs... bs) : store_t(from_bools({to_bool(bs)...})) {}
+    SHADER_MATH_INLINE fvec(Bs... bs) : store_t(from_bools({to_bool(bs)...})) {}
     // a bool splats implicitly in HLSL (bool3 b = true), only through a
     // constructor in GLSL (bvec3(true))
     template <class B>
         requires BoolCtorArg<B>
-    SHADER_MATH_INLINE explicit(is_glsl_v<Lg>) bvec(B s)
+    SHADER_MATH_INLINE explicit(is_glsl_v<Lg>) fvec(B s)
         : store_t(from_bools({to_bool(s), to_bool(s), to_bool(s), to_bool(s)})) {}
     // conversion from a numeric vector or swizzle: true where the component is
     // not zero (NaN included); implicit in HLSL (bool3 b = v, also from a
     // wider vector), a constructor in GLSL (bvec3(v))
     template <class V>
         requires(!is_glsl_v<Lg> && VecOf<V, Lg> && vec_size_v<V> >= N)
-    SHADER_MATH_INLINE bvec(const V& v)
+    SHADER_MATH_INLINE fvec(const V& v)
         : store_t(vops<vec_elem_t<V>>::cmp_ne(to_vec(v).q_, vops<vec_elem_t<V>>::zero())) {}
     template <class V>
         requires(VecLike<V> && !(!is_glsl_v<Lg> && VecOf<V, Lg>) &&
                  (vec_size_v<V> == N || (VecOf<V, Lg> && vec_size_v<V> > N)))
-    SHADER_MATH_INLINE explicit bvec(const V& v)
+    SHADER_MATH_INLINE explicit fvec(const V& v)
         : store_t(vops<vec_elem_t<V>>::cmp_ne(to_vec(v).q_, vops<vec_elem_t<V>>::zero())) {}
     // the first N components of a wider bool vector (HLSL)
     template <int M>
         requires(!is_glsl_v<Lg> && (M > N))
-    SHADER_MATH_INLINE bvec(const bvec<M, Lg>& o) : store_t(o.m_) {}
+    SHADER_MATH_INLINE fvec(const bvec<M, Lg>& o) : store_t(o.m_) {}
     template <int M>
         requires(is_glsl_v<Lg> && (M > N))
-    SHADER_MATH_INLINE explicit bvec(const bvec<M, Lg>& o) : store_t(o.m_) {}
+    SHADER_MATH_INLINE explicit fvec(const bvec<M, Lg>& o) : store_t(o.m_) {}
     template <int M, int... Is>
         requires(!is_glsl_v<Lg> && (static_cast<int>(sizeof...(Is)) > N))
-    SHADER_MATH_INLINE bvec(const bswzn<M, Lg, Is...>& o) : store_t(to_bvec(o).m_) {}
+    SHADER_MATH_INLINE fvec(const bswzn<M, Lg, Is...>& o) : store_t(to_bvec(o).m_) {}
     // component lists with vectors in them (bool4(b, s)); GLSL cuts the last
     // argument short
     template <class... As>
         requires(sizeof...(As) >= 2 && (any_vector_arg<As...> || any_matrix_arg<As...>) &&
                  ((bool_arg_size<Lg, As>() + ...) == N ||
                   (is_glsl_v<Lg> && ctor_fill<N, float, Lg, false, As...>() == 2)))
-    SHADER_MATH_INLINE bvec(const As&... as) : store_t(mreg()) {
+    SHADER_MATH_INLINE fvec(const As&... as) : store_t(mreg()) {
         bool t[4] = {false, false, false, false};
         int k = 0;
         (put_bools(t, k, as), ...);
@@ -279,16 +280,16 @@ struct bvec : bvec_store<N, Lg> {
     // matrices a vector takes (see fvec)
     template <class A>
         requires(is_glsl_v<Lg> && mat_size_v<A> >= N)
-    SHADER_MATH_INLINE explicit bvec(const A& m) : store_t(from_matrix(m)) {}
+    SHADER_MATH_INLINE explicit fvec(const A& m) : store_t(from_matrix(m)) {}
     template <class A>
         requires(!is_glsl_v<Lg> && mat_size_v<A> >= N && mat_to_vec<A, N>)
-    SHADER_MATH_INLINE bvec(const A& m) : store_t(from_matrix(m)) {}
+    SHADER_MATH_INLINE fvec(const A& m) : store_t(from_matrix(m)) {}
     // ... and from the other language's bool vector
     template <class Lg2>
         requires(!std::is_same_v<Lg2, Lg>)
-    SHADER_MATH_INLINE explicit bvec(const bvec<N, Lg2>& o) : store_t(o.m_) {}
-    SHADER_MATH_INLINE bvec(const bvec& o) : store_t(o.m_) {}
-    SHADER_MATH_INLINE bvec& operator=(const bvec& o) {
+    SHADER_MATH_INLINE explicit fvec(const bvec<N, Lg2>& o) : store_t(o.m_) {}
+    SHADER_MATH_INLINE fvec(const fvec& o) : store_t(o.m_) {}
+    SHADER_MATH_INLINE fvec& operator=(const fvec& o) {
         m_ = o.m_;
         return *this;
     }

@@ -26,6 +26,16 @@ namespace detail {
 using freg = __m128;
 using mreg = __m128;  // comparison result masks live in float registers
 
+// cvttps2dq for lanes that can be out of range, where it gives INT_MIN. gcc
+// takes the result for INT_MAX where it knows the lane, as in int4(float4(1e10)),
+// and uses the register for that constant elsewhere too.
+SHADER_MATH_INLINE __m128i cvttps(__m128 v) {
+#if defined(__GNUC__) && !defined(__clang__)
+    __asm__("" : "+x"(v));
+#endif
+    return _mm_cvttps_epi32(v);
+}
+
 struct ops {
     static SHADER_MATH_INLINE freg zero() { return _mm_setzero_ps(); }
     static SHADER_MATH_INLINE freg splat(float s) { return _mm_set1_ps(s); }
@@ -155,15 +165,15 @@ struct ops {
         return sel(fraction, _mm_or_ps(rounded, _mm_and_ps(sign, v)), v);
     }
     static SHADER_MATH_INLINE freg rnd_floor(freg v) {
-        const freg t = _mm_cvtepi32_ps(_mm_cvttps_epi32(v));
+        const freg t = _mm_cvtepi32_ps(cvttps(v));
         return rnd_from(v, _mm_sub_ps(t, _mm_and_ps(_mm_cmpgt_ps(t, v), _mm_set1_ps(1.0f))));
     }
     static SHADER_MATH_INLINE freg rnd_ceil(freg v) {
-        const freg t = _mm_cvtepi32_ps(_mm_cvttps_epi32(v));
+        const freg t = _mm_cvtepi32_ps(cvttps(v));
         return rnd_from(v, _mm_add_ps(t, _mm_and_ps(_mm_cmplt_ps(t, v), _mm_set1_ps(1.0f))));
     }
     static SHADER_MATH_INLINE freg rnd_trunc(freg v) {
-        return rnd_from(v, _mm_cvtepi32_ps(_mm_cvttps_epi32(v)));
+        return rnd_from(v, _mm_cvtepi32_ps(cvttps(v)));
     }
     // in MXCSR's rounding mode, by default to nearest with ties to even
     static SHADER_MATH_INLINE freg rnd_even(freg v) {
@@ -456,7 +466,7 @@ struct int_ops {
         if constexpr (Signed) {
             // cvttps2dq gives INT_MIN for NaN and out-of-range lanes, which is
             // already right for large negative ones
-            const __m128i t = _mm_cvttps_epi32(f);
+            const __m128i t = cvttps(f);
             const __m128i big = _mm_castps_si128(_mm_cmpge_ps(f, _mm_set1_ps(2147483648.0f)));
             const __m128i nan = _mm_castps_si128(_mm_cmpunord_ps(f, f));
             // t is INT_MIN in the big lanes: all bits flipped, it is INT_MAX
@@ -468,8 +478,7 @@ struct int_ops {
             const __m128 c = _mm_max_ps(f, _mm_setzero_ps());
             const __m128 two31 = _mm_set1_ps(2147483648.0f);
             const __m128 high = _mm_cmpge_ps(c, two31);
-            const __m128i t =
-                _mm_cvttps_epi32(_mm_sub_ps(c, _mm_and_ps(high, two31)));
+            const __m128i t = cvttps(_mm_sub_ps(c, _mm_and_ps(high, two31)));
             const __m128i r = _mm_xor_si128(
                 t, _mm_and_si128(_mm_castps_si128(high), _mm_set1_epi32(INT32_MIN)));
             const __m128i sat = _mm_castps_si128(_mm_cmpge_ps(c, _mm_set1_ps(4294967296.0f)));
