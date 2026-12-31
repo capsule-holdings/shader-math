@@ -257,11 +257,12 @@ struct SHADER_MATH_MAY_ALIAS mmswz {
 
     SHADER_MATH_INLINE operator hvec<K, T>() const { return hvec<K, T>(d[F]...); }
     // to what that vector converts to: another element type, fewer components
+    // (explicit, see CutProxy)
     // (a bool vector takes it itself)
     template <int N, class U>
         requires(!(N == K && std::is_same_v<U, T>) && !std::is_same_v<U, bool> &&
                  std::is_convertible_v<hvec<K, T>, hvec<N, U>>)
-    SHADER_MATH_INLINE operator hvec<N, U>() const {
+    SHADER_MATH_INLINE explicit(N < K) operator hvec<N, U>() const {
         return hvec<N, U>(hvec<K, T>(*this));
     }
 
@@ -281,6 +282,11 @@ struct SHADER_MATH_MAY_ALIAS mmswz {
     SHADER_MATH_INLINE mmswz& operator=(const mmswz& o)
         requires(writable)
     {
+        return *this = hvec<K, T>(o);
+    }
+    template <class V>
+        requires(writable && CutProxy<V, K, hlsl::lang_tag>)
+    SHADER_MATH_INLINE mmswz& operator=(const V& o) {
         return *this = hvec<K, T>(o);
     }
     template <class V>
@@ -315,7 +321,7 @@ struct SHADER_MATH_MAY_ALIAS mmswz<bool_row<C>, R, F...> {
     SHADER_MATH_INLINE operator vec() const { return vec(d[F / 4].get(F % 4)...); }
     template <int N, class U>
         requires(!(N == K && std::is_same_v<U, bool>) && std::is_convertible_v<vec, fvec<N, U, hlsl::lang_tag>>)
-    SHADER_MATH_INLINE operator fvec<N, U, hlsl::lang_tag>() const {
+    SHADER_MATH_INLINE explicit(N < K) operator fvec<N, U, hlsl::lang_tag>() const {
         return vec(*this);
     }
     SHADER_MATH_INLINE bool operator[](int i) const { return d[at[i] / 4].get(at[i] % 4); }
@@ -332,6 +338,11 @@ struct SHADER_MATH_MAY_ALIAS mmswz<bool_row<C>, R, F...> {
     SHADER_MATH_INLINE mmswz& operator=(const mmswz& o)
         requires(writable)
     {
+        return *this = vec(o);
+    }
+    template <class V>
+        requires(writable && CutProxy<V, K, hlsl::lang_tag>)
+    SHADER_MATH_INLINE mmswz& operator=(const V& o) {
         return *this = vec(o);
     }
 };

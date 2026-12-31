@@ -6,7 +6,7 @@ Python computes them, so a check needs a C++ compiler only: the functions use
 the operations whose result is exact in a few bits (+ - *, mul, dot, floor,
 min, inverse of a matrix with determinant 1, bits, conversions ...), and one
 with an inexact or undefined result is thrown away while it is made. A function
-has parameters of random types, statements (assignments to swizzles, rows and
+has parameters of random types, a struct or an array of them, statements (assignments to swizzles, rows and
 elements, compound assignments, ++, if, loops over components, out parameters)
 and nested expressions. Every variable is compared at its end, for a few sets
 of arguments and for one of literals, which the compiler folds.
@@ -963,7 +963,7 @@ class Maker:
             to, v, index = self.place()
             elem, kind, r, c = to.type
             some = H_RANK if self.hlsl else (*G_WIDENS.get(elem, ()), elem)
-            if elem == "bool" or elem not in some or kind == "s" and "." not in to.code:
+            if elem == "bool" or elem not in some or kind == "s" and (to.code == v.code or "." not in to.code):
                 raise Rejected
             frm = rng.choice([e for e in some if e != elem and (kind != "m" or e in self.matrix_elems)] or [None])
             u = scalar(frm) if kind != "s" and self.chance(0.3) else to.type._replace(elem=frm)
@@ -1120,9 +1120,36 @@ class Maker:
         def first_component():
             v, a = self.any_variable(lambda t: t == scalar("float")), self.expr(vector("float", rng.choice((2, 3, 4))), 1)
             self.store(v, [0], pick(a.values, [0]), mask)
-            return f"{{ {self.name(a.type)} q = {a.code}; float s = q; {v.code} = s; }}"
+            return f"{{ {self.name(a.type)} q = {a.code}; float x = q; {v.code} = x; }}"
 
         return self.choose([(3, grow), (3, split), (3 * self.hlsl, first_component)])
+
+    def aggregate(self):
+        """An array or a struct, made of the parameters. Its elements are variables like the others."""
+        rng, given = self.rng, [v for v in self.variables if v.code != "w"]
+
+        def variables(name, members):
+            return [Variable(name + code, v.type, [list(x) for x in v.values]) for code, v in members]
+
+        def array():
+            v, n = rng.choice(given), rng.randint(2, 3)
+            same = [rng.choice([x for x in given if x.type == v.type]) for _ in range(n)]
+            self.variables += variables("a", [(f"[{i}]", x) for i, x in enumerate(same)])
+            return [f"{self.name(v.type)} a[{n}] = {{ {', '.join(x.code for x in same)} }};"]
+
+        def struct():
+            some = rng.sample(given, rng.randint(2, 3))
+            members = [(f".{name}", v) for name, v in zip("pqt", some)]
+            fields = " ".join(f"{self.name(v.type)} {code[1:]};" for code, v in members)
+            made = f"{{ {', '.join(v.code for v in some)} }}" if self.hlsl else f"S({', '.join(v.code for v in some)})"
+            lines = [f"struct S {{ {fields} }};", f"S s = {made};"]
+            self.variables += variables("s", members)
+            if self.chance(0.5):  # one in an array in another
+                lines += [f"struct T {{ {self.name(some[0].type)} e; S n[2]; }};", "T u;", f"u.e = {some[0].code};", "u.n[1] = s;", "u.n[0] = u.n[1];"]
+                self.variables += variables("u", [(".e", some[0]), *[(f".n[{i}]{code}", v) for i in range(2) for code, v in members]])
+            return lines
+
+        return self.choose([(1, array), (2, struct)])
 
     # -- a function
     def function(self, cid):
@@ -1134,6 +1161,8 @@ class Maker:
         if self.chance(0.4):
             self.variables.append(Variable("w", params[0], arguments[0]))
             lines.append(f"{self.name(params[0])} w = v0;")
+        if self.chance(0.4):
+            lines += self.aggregate()
         for _ in range(self.rng.randint(2, 6)):
             lines.append(self.attempt(lambda: self.statement([True] * SETS)))
         results = list(self.variables)

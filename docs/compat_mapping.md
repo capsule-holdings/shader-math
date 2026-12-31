@@ -45,7 +45,7 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | Single scalar `float3(s)` / `vec3(s)` | Error | ○ (all components) | △ / ○ | HLSL allows the cast `(float3)s` and the implicit conversion `float3 v = s`. In C++ these go through the same constructor, so `float3(s)` also compiles |
 | Implicit conversion from a scalar `float3 v = 1.0` | ○ | Error | ○ / ○ | In GLSL, write `vec3(1.0)` |
 | Truncation `float3(v4)` / `vec3(v4)` | Error (the cast `(float3)v4` is allowed) | ○ | △ / ○ | HLSL `float3(v4)` cannot be distinguished from a cast in C++, so it compiles |
-| Implicit truncation `float3 v = v4` | ○ (DXC warns) | Error | ○ / ○ | Any element type, and matrices as well (`float2x2 m = m33`) |
+| Implicit truncation `float3 v = v4` | ○ (DXC warns) | Error | △ / ○ | Any element type, and matrices as well (`float2x2 m = m33`). From a swizzle only `a2 = v.xyz` and `float2(v.xyz)`: `float2 a = v.xyz` does not compile, so that `hash(v.xyz)` finds the `float3` overload next to a `float2` one |
 | Widening `float4 v = v3` | Error | Error | ○ / ○ | An error in shader-math as well |
 | Matrix: list of scalars | ○ (filled in row-major order) | ○ (filled in column-major order) | ○ / ○ | |
 | Matrix: row / column vectors `float2x2(r0, r1)` / `mat2(c0, c1)` | ○ | ○ | ○ / ○ | |
@@ -309,11 +309,11 @@ GPU ABI. Shader compilers also differ from each other (Slang's CPU `round`, DXC'
 | GPU-only | Derivatives (`ddx` / `dFdx`), textures, wave / subgroup, atomics, `clip` / `discard` |
 | Qualifiers and layout | `precise`, semantics, `cbuffer` / `uniform` packing (`sizeof(float3) == 16` is not the GPU ABI) |
 
-## Conformance rate (2026-12-27)
+## Conformance rate (2026-12-31)
 
-The fraction of the 1861 cases in `tests/conformance/` (HLSL 1035, GLSL 826) for which shader-math accepts and rejects
+The fraction of the 1862 cases in `tests/conformance/` (HLSL 1036, GLSL 826) for which shader-math accepts and rejects
 the same code as the language. The values exclude the out-of-scope categories. The int / uint and double cases were
-added with those features; the earlier columns cover the float / half cases only. The group of 616 systematic cases of operands and arguments of mixed types,
+added with those features; the earlier columns cover the float / half cases only. The group of 617 systematic cases of operands and arguments of mixed types,
 widths and kinds was added after the others and is where most of the remaining mismatches were found. The 26 cases of functions on
 integers and on components came out of comparing the values ([conformance.md](conformance.md#comparing-the-values)), and
 the last group represents the mismatches found by [generated combinations](#generated-combinations).
@@ -330,7 +330,7 @@ the last group represents the mismatches found by [generated combinations](#gene
 | GLSL packing (15) | − | − | 100.0% |
 | HLSL double (51) | − | − | 100.0% |
 | GLSL double (42) | − | − | 100.0% |
-| HLSL mixed operands (369) | − | − | 98.4% |
+| HLSL mixed operands (370) | − | − | 98.1% |
 | GLSL mixed operands (247) | − | − | 98.8% |
 | HLSL integers in functions (12) | − | − | 100.0% |
 | GLSL integers in functions (14) | − | − | 100.0% |
@@ -338,19 +338,19 @@ the last group represents the mismatches found by [generated combinations](#gene
 | GLSL combinations (100) | − | − | 100.0% |
 | HLSL type names and suffixes (29) | − | − | 96.6% |
 | GLSL type names and suffixes (21) | − | − | 66.7% |
-| HLSL total (1034) | − | − | 98.5% |
+| HLSL total (1035) | − | − | 98.5% |
 | GLSL total (825) | − | − | 98.2% |
 
-With the opt-in swizzle macros (`SHADER_MATH_NESTED_SWIZZLE`, `SHADER_MATH_MATRIX_SWIZZLE`) the totals are 98.7% (HLSL)
+With the opt-in swizzle macros (`SHADER_MATH_NESTED_SWIZZLE`, `SHADER_MATH_MATRIX_SWIZZLE`) the totals are 98.6% (HLSL)
 and 98.3% (GLSL). They stay opt-in because nested swizzles alone raise the front-end time about 2x on gcc and 3x on clang. What remains then
 cannot be told apart or written in C++ (swizzles on scalars, `!b` and `not(b)`, functional casts that go through the same
 constructor as the C-style ones), or is left out on purpose (implicit vector → scalar and
 `bool(v)`).
 
-Measured with Apple Clang. With g++ 14.2 (libstdc++) the totals without the macros are 98.7% and 99.1%: the literal suffixes that clang
+Measured with Apple Clang. With g++ 14.2 (libstdc++) the totals without the macros are 98.6% and 99.2%: the literal suffixes that clang
 rejects (`1.5hf`, `7S`, …; 8 cases) all work, and so does the scalar `round(s)` of both languages, ambiguous here because of libc++'s
-global overload. Between the opt-in syntax headers, with the options for `and()` / `or()` / `not()`, the totals are 98.9% and 98.9%
-(g++: 99.0% and 99.8%). The remaining mismatches correspond to the × and △ entries in
+global overload. Between the opt-in syntax headers, with the options for `and()` / `or()` / `not()`, the totals are 98.8% and 98.9%
+(g++: 98.9% and 99.8%). The remaining mismatches correspond to the × and △ entries in
 the tables above. To measure again, run `python3 tests/conformance/run.py --cxx <compiler>`.
 
 ### Generated combinations

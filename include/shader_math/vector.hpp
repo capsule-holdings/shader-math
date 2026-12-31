@@ -82,6 +82,12 @@ public:
     ref_arg& operator=(const ref_arg&) = delete;
     SHADER_MATH_INLINE ~ref_arg() { target_ = value_; }
     SHADER_MATH_INLINE operator value_type&() && { return value_; }
+    // `inout float` between the syntax headers
+    template <class F>
+        requires(is_shader_float_v<F> && std::is_same_v<value_type, float>)
+    SHADER_MATH_INLINE operator F&() && {
+        return reinterpret_cast<F&>(value_);
+    }
 
 private:
     S& target_;

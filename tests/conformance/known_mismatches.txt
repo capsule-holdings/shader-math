@@ -19,6 +19,7 @@ h_mix_scalar_from_swz
 h_mix_scalar_from_mat
 h_mix_scalar_from_bool_vec
 h_mix_scalar_assign_vec
+h_mix_swz_trunc_init
 h_mix_int_from_vec
 h_name_suffix_h_upper if defined(__clang__)
 

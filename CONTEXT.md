@@ -179,6 +179,8 @@ A three-layer approach: concepts + not declaring the overloads + the equivalent 
   functions and `dot` / `length` / `distance` give is a `shader_float` again, except HLSL's `floor` `ceil` `round` `trunc`: a C++ float,
   for `int i = floor(s)`. HLSL's `float f = v` is implicit from a vector or a matrix, which excludes `c ? v : s`. From a swizzle it would
   make `f(v.xyz)` ambiguous for a function overloaded for `float` and `float3`
+- `float2 a = v.xyz` is an error in HLSL for the same reason (`detail::CutProxy`): C++ cannot rank the exact conversion of a
+  swizzle above the shorter ones, and `hash(v.xyz)` with overloads by width is far more common. `a = v.xyz` and `float2 a = v3` work
 - `c ? v.xy : 0` could work if swizzles converted from scalars. That made every translation unit about 12% slower to parse, so
   it takes `c ? v.xy : float2(0)`
 - `inout float3 p` becomes `sm_hlsl_inout::float3 p`, a namespace whose names are references. A type that is not in it (a

@@ -401,6 +401,17 @@ using vec_elem_t = typename vec_traits<std::remove_cvref_t<V>>::elem;
 template <class V>
 using vec_lang_t = typename vec_traits<std::remove_cvref_t<V>>::lang;
 
+template <class V>
+inline constexpr bool is_fvec_v = false;
+template <int N, class T, class Lg>
+inline constexpr bool is_fvec_v<fvec<N, T, Lg>> = true;
+// HLSL cuts a wider vector short. From a swizzle or element list only casts and
+// assignments do (a2 = v.xyz): with an implicit conversion hash(v.xyz) would be
+// ambiguous for a function overloaded for float2 and float3.
+template <class V, int N, class Lg>
+concept CutProxy = std::is_same_v<Lg, hlsl::lang_tag> && !is_fvec_v<V> &&
+                   (((vec_size_v<V> > N) && std::is_same_v<vec_lang_t<V>, Lg>) || (BoolVecOf<V, Lg> && (bvec_size_v<V> > N)));
+
 // The vector type a vector-like operand (vector or swizzle) computes in;
 // M overrides the width
 template <class V, int M = vec_size_v<V>>

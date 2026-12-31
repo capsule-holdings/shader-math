@@ -203,7 +203,7 @@ void bend(inout float3 p, float t) {
 | --- | --- |
 | `s.xxx`、HLSL の `s % t`、GLSL の `float(v)` | `float` が、これらを持つクラスになる。関数と演算子は `v.x` と同じように受け取る |
 | `in float3 c` | `in` は無視する |
-| `inout float3 p`、`out float s` | 参照になる。1 成分は `f(v.x)` と渡せる。スウィズルは `f(ext::ref(v.xyz))` と書く。`inout float a[3]` はコンパイルエラー |
+| `inout float3 p`、`out float s` | 参照になる。1 成分は `f(v.x)` と渡せる。スウィズルと `v[i]` は `f(ext::ref(v.xyz))` と書く。`inout float a[3]` はコンパイルエラー |
 | シェーダーの構造体の `inout Ray r` | 関数の前に `struct Ray; SHADER_MATH_INOUT_TYPE(Ray);` が要る。無いとコンパイルエラー |
 | `precise`、`uniform`、補間の修飾子、HLSL の `row_major` `column_major` `groupshared` `export` `unorm` `snorm`、GLSL の `highp` `mediump` `lowp`、`precision highp float;`、`layout(...)`、`varying` `attribute` `shared` `invariant` | 無視する |
 | HLSL の `[unroll]` `[loop]` `[branch]` `[flatten]` `[fastopt]` `[forcecase]` `[numthreads(8, 8, 1)]` | 無視する。`[unroll(4)]` はコンパイルエラー |
@@ -368,7 +368,8 @@ HLSL:
   `hlsl::matrix<float, 3, 3>` に変える。`float3x3` などの別名は変わらない
 - int ベクトルの `reversebits` は int ベクトルになる（以前は uint ベクトル）
 - ビット関数は float の引数を uint ではなく int に変換するので、負の値の結果が変わる（`countbits(-2.0f)` は 31。以前は 0）
-- HLSL の暗黙変換が、情報を失うものも含めて効くようになった: `float3 v = v4;` はエラーにならず、成分を 1 つ落とす
+- HLSL の暗黙変換が、情報を失うものも含めて効くようになった: `float3 v = v4;` はエラーにならず、成分を 1 つ落とす。スウィズルが
+  こうなるのは代入とキャストだけなので、`float2 a = v.xyz` ではなく `v.xy` と書く
 - `sign` は HLSL と同じく int を返す（以前は引数と同じ型）。そのため `sign(v) / 2` は整数の割り算になり、
   `auto s = sign(v)` は `int3` になる
 - `frexp` の仮数は x の符号を持たず、`modf(±inf, ip)` の小数部は NaN（以前は ±0）。`atan2` はゼロの y の符号を見ず

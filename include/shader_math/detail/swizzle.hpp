@@ -316,10 +316,9 @@ struct SHADER_MATH_MAY_ALIAS swz<T, N, Lg, Is...>
         return *this;
     }
     template <class V>
-        requires cuts_v<V, T, Lg>
+        requires(cuts_v<V, T, Lg> || CutProxy<V, M, Lg>)
     SHADER_MATH_INLINE swz& operator=(const V& v) {
-        const fvec<M, T, Lg> t = v;
-        return *this = t;
+        return *this = fvec<M, T, Lg>(v);
     }
     SHADER_MATH_INLINE swz& operator=(const swz& o) {
         return *this = fvec<M, T, Lg>(o);  // gather first: handles aliasing (v.xy = v.yx)

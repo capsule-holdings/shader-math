@@ -31,11 +31,6 @@ namespace detail {
 // is a shader_float again. `m[0][1] = s` and `c ? s : 1.0f` exclude each other:
 // the second takes `c ? s : float(1.0f)`.
 
-template <class V>
-inline constexpr bool is_fvec_v = false;
-template <int N, class T, class Lg>
-inline constexpr bool is_fvec_v<fvec<N, T, Lg>> = true;
-
 template <class Lg>
 struct scalar_value<shader_float<Lg>> {
     using type = float;

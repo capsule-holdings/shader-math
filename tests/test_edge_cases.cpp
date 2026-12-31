@@ -643,6 +643,53 @@ template <class X, class Y>
 concept can_max = requires(X x, Y y) { shader_math::glsl::max(x, y); };
 template <class X, class S>
 concept can_mix = requires(X x, S s) { shader_math::glsl::mix(x, x, s); };
+// Functions overloaded for the width of a vector, called with swizzles: HLSL
+// cuts a wider vector short, but not to choose between two functions
+int width(shader_math::hlsl::float2) { return 2; }
+int width(shader_math::hlsl::float3) { return 3; }
+int width(shader_math::hlsl::float4) { return 4; }
+int bool_width(shader_math::hlsl::bool2) { return 2; }
+int bool_width(shader_math::hlsl::bool3) { return 3; }
+template <class V, class S>
+concept takes_implicitly = std::is_convertible_v<const S&, V>;
+
+void test_cut_swizzles() {
+    using namespace shader_math::hlsl;
+    float4 v(1.0f, 2.0f, 0.0f, 4.0f);
+    const int4 i(5, 6, 7, 8);
+    const bool4 b(true, false, true, true);
+    CHECK(width(v.xy) == 2 && width(v.zyx) == 3 && width(v.wzyx) == 4 && width(v) == 4);
+    CHECK(width(i.xy) == 2 && width(i.xyz) == 3 && width(b.xyz) == 3);
+    CHECK(bool_width(b.xy) == 2 && bool_width(b.xyz) == 3 && bool_width(v.xyz) == 3 && bool_width(i.xy) == 2);
+
+    static_assert(takes_implicitly<float2, float3> && takes_implicitly<float3, decltype(i.xyz)>);
+    static_assert(!takes_implicitly<float2, decltype(v.xyz)> && !takes_implicitly<bool2, decltype(b.xyz)>);
+    // casts and assignments cut
+    float2 a(v.zyx);
+    CHECK(all(a == float2(0.0f, 2.0f)));
+    a = v.wzy;
+    CHECK(all(a == float2(4.0f, 0.0f)));
+    a = i.xyz;
+    CHECK(all(a == float2(5.0f, 6.0f)));
+    a = b.yzw;
+    CHECK(all(a == float2(0.0f, 1.0f)));
+    a += v.wzy;
+    CHECK(all(a == float2(4.0f, 1.0f)));
+    int2 k(v.wzy);
+    k = v.yxz;
+    CHECK(all(k == int2(2, 1)));
+    bool2 c(v.zyx);
+    c = b.yzw;
+    CHECK(all(c == bool2(false, true)));
+    c = v.yzw;
+    CHECK(all(c == bool2(true, false)));
+    v.xy = v.wzy;
+    CHECK(all(v == float4(4.0f, 0.0f, 0.0f, 4.0f)));
+    bool4 d = b;
+    d.zw = d.yxz;
+    CHECK(all(d == bool4(true, false, false, true)));
+}
+
 void test_random_calls() {
     {
         using namespace shader_math::hlsl;
@@ -721,6 +768,7 @@ void test_random_calls() {
 
 void test_edge_cases() {
     test_random_calls();
+    test_cut_swizzles();
     test_vector_of_bool();
     test_constant_conversions();
     check_wide_conversions<std::int64_t>();

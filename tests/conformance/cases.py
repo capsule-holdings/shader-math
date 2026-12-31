@@ -1192,7 +1192,8 @@ for tag, body in [("max_mat_shape", "float2x2 r = max(m, m4);"), ("lerp_mat_scal
 for tag, body in [("bool_swz_read", "bool2 r = bb.xy;"), ("bool_swz_yx", "bool2 r = bb.zy;"), ("bool_swz_splat", "bool3 r = bb.xxx;"),
                   ("bool_swz_write", "bool3 r = bb; r.xy = bb.yz;"), ("bool_swz_write_num", "bool3 r = bb; r.xy = a2;"),
                   ("bool_swz_dup_write", "bool3 r = bb; r.xx = bb.xy;"), ("bool_swz_out", "bool2 r = bb.xw;"),
-                  ("swz_trunc_init", "float2 r = a4.xyz;"), ("swz_widen_init", "float3 r = a4.xy;"),
+                  ("swz_trunc_init", "float2 r = a4.xyz;"),
+                  ("swz_overload", "struct W { int of(float2 v) { return 2; } int of(float3 v) { return 3; } }; W w; int r = w.of(a4.xyz);"), ("swz_widen_init", "float3 r = a4.xy;"),
                   ("swz_write_trunc", "float3 r = a; r.xy = a;"), ("swz_write_scalar", "float3 r = a; r.xy = s;"),
                   ("swz_write_bool", "float3 r = a; r.xy = bb.xy;")]:
     H("swizzle", f"mix_{tag}", body)

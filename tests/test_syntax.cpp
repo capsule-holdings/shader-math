@@ -138,6 +138,9 @@ float4 component_arguments(float4 v, int2 k) {
     twice(v.x);
     twice(v.w);
     set_index(k.y);
+    twice(shader_math::ext::ref(v[2]));  // a C++ float
+    twice(shader_math::ext::ref(v[2]));
+    v[2] *= 0.25;
     return v + k.y;
 }
 // ---- what functions give
@@ -288,6 +291,8 @@ struct Hit {
 void twice(inout float s) { s *= 2.0; }
 void march(inout Hit h, inout highp vec3 dir, out mat3 m, inout uint n, out bool b, const float s) {
     twice(dir.y);
+    twice(shader_math::ext::ref(dir[0]));
+    dir[0] *= 0.5;
     h.p += dir * s;
     h.d = s > 1.0 ? s : length(h.p);
     h.d += s > 1.0 ? dot(dir, dir) : s;

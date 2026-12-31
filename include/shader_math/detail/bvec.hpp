@@ -222,6 +222,11 @@ struct SHADER_MATH_MAY_ALIAS bswzn<M, Lg, Is...> {
     SHADER_MATH_INLINE bswzn& operator=(const bswzn<M2, Lg, Js...>& o) {
         return *this = to_bvec(o);
     }
+    template <class V>
+        requires CutProxy<V, K, Lg>
+    SHADER_MATH_INLINE bswzn& operator=(const V& v) {
+        return *this = bvec<K, Lg>(v);
+    }
 };
 #undef SM_BSWZN_READS
 
@@ -268,7 +273,7 @@ struct fvec<N, bool, Lg> : bvec_store<N, Lg> {
     // wider vector), a constructor in GLSL (bvec3(v))
     template <class V>
         requires(!is_glsl_v<Lg> && VecOf<V, Lg> && vec_size_v<V> >= N)
-    SHADER_MATH_INLINE fvec(const V& v)
+    SHADER_MATH_INLINE explicit(CutProxy<V, N, Lg>) fvec(const V& v)
         : store_t(vops<vec_elem_t<V>>::cmp_ne(to_vec(v).q_, vops<vec_elem_t<V>>::zero())) {}
     template <class V>
         requires(VecLike<V> && !(!is_glsl_v<Lg> && VecOf<V, Lg>) &&
@@ -284,7 +289,12 @@ struct fvec<N, bool, Lg> : bvec_store<N, Lg> {
     SHADER_MATH_INLINE explicit fvec(const bvec<M, Lg>& o) : store_t(o.m_) {}
     template <int M, int... Is>
         requires(!is_glsl_v<Lg> && (static_cast<int>(sizeof...(Is)) > N))
-    SHADER_MATH_INLINE fvec(const bswzn<M, Lg, Is...>& o) : store_t(to_bvec(o).m_) {}
+    SHADER_MATH_INLINE explicit fvec(const bswzn<M, Lg, Is...>& o) : store_t(to_bvec(o).m_) {}
+    template <class V>
+        requires CutProxy<V, N, Lg>
+    SHADER_MATH_INLINE fvec& operator=(const V& v) {
+        return *this = fvec(v);
+    }
     // component lists with vectors in them (bool4(b, s)); GLSL cuts the last
     // argument short
     template <class... As>

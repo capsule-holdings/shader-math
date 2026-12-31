@@ -207,7 +207,7 @@ void bend(inout float3 p, float t) {
 | --- | --- |
 | `s.xxx`, HLSL `s % t`, GLSL `float(v)` | `float` is a class that has them. Functions and operators take it as they take `v.x` |
 | `in float3 c` | `in` is nothing |
-| `inout float3 p`, `out float s` | A reference. `f(v.x)` works for a component, a swizzle needs `f(ext::ref(v.xyz))`, and `inout float a[3]` does not compile |
+| `inout float3 p`, `out float s` | A reference. `f(v.x)` works for a component, a swizzle or `v[i]` needs `f(ext::ref(v.xyz))`, and `inout float a[3]` does not compile |
 | `inout Ray r` with a struct of the shader | Needs `struct Ray; SHADER_MATH_INOUT_TYPE(Ray);` before the function; without it, it does not compile |
 | `precise`, `uniform`, interpolation qualifiers, HLSL `row_major` `column_major` `groupshared` `export` `unorm` `snorm`, GLSL `highp` `mediump` `lowp`, `precision highp float;`, `layout(...)`, `varying` `attribute` `shared` `invariant` | Ignored |
 | HLSL `[unroll]` `[loop]` `[branch]` `[flatten]` `[fastopt]` `[forcecase]` `[numthreads(8, 8, 1)]` | Ignored. `[unroll(4)]` does not compile |
@@ -373,7 +373,8 @@ HLSL:
   `hlsl::matrix<float, 3, 3>`; the `float3x3`-style aliases are unchanged
 - `reversebits` on an int vector is an int vector; it was a uint vector
 - The bit functions convert a float argument to int instead of uint, which changes negative values (`countbits(-2.0f)` is 31; it was 0)
-- HLSL's implicit conversions apply, including the ones that lose data: `float3 v = v4;` drops a component without an error
+- HLSL's implicit conversions apply, including the ones that lose data: `float3 v = v4;` drops a component without an error. A swizzle does so
+  only in an assignment or a cast: write `float2 a = v.xy`, not `v.xyz`
 - `sign` returns ints, as in HLSL; it returned the type of its argument. `sign(v) / 2` is therefore an integer division, and
   `auto s = sign(v)` is an `int3`
 
