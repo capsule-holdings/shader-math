@@ -157,6 +157,26 @@ The tolerance is wider than that of `run.py` (relative 4e-6 for `float` and 1e-2
 follow the rule of `run.py`): this check is for wrong types,
 components and conversions, not for the last bits.
 
+### Random functions
+
+`random_functions.py` needs no reference compiler: Python computes the values. It makes whole functions with parameters of random types,
+assignments to swizzles, rows and elements, compound assignments, `++`, `if`, loops over components, `out` parameters and nested
+expressions, and compares every variable at the end. It uses the operations whose results are exact in a few bits (`+ - *`,
+`mul`, `dot`, `floor`, `min`, integers, conversions and the like); a function that would round, or whose result the
+languages leave open, is thrown away while it is made.
+
+```bash
+# 300 functions with infinities, NaN and -0 among the values, written between the syntax headers
+python3 tests/values/random_functions.py --lang glsl --cxx g++ --opt=-O2 --seed 7 --count 300 --special --syntax -- -DSHADER_MATH_FORCE_SCALAR
+```
+
+Division of integers by 0 and overflow follow [design/int_vectors.md](design/int_vectors.md) for vectors and their
+32-bit components; those of plain C++ integers are undefined, and are left out. The sign of a zero is not compared where the compiler
+changes it: with an optimizing clang, and with gcc when it fuses a product and a sum.
+`-DSHADER_MATH_RANDOM_FUNCTIONS=300` adds the check to `ctest` (`-R random_functions`), for each language with ordinary values and with
+`--special --syntax`; `-DSHADER_MATH_RANDOM_FUNCTIONS_OPT` sets the optimization level. Eight CI jobs run it: gcc on ARM, the scalar backend
+on x64 and ARM, clang for `x86-64-v2`, the sanitizers, MSVC on x64 and ARM64, and gcc 10.
+
 ### The values of a real GPU
 
 `tests/values/gpu` holds what an NVIDIA Tesla T4 computed for these cases on three routes: HLSL through DXIL and D3D12,

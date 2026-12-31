@@ -600,6 +600,14 @@ def cpp_flags(args):
     return ["-std=c++20", *args.opt.split(), *include, *args.extra]
 
 
+def operator_name_flags(args):
+    """HLSL's functions and() and or(), and GLSL's not(), are operators to C++, always with MSVC."""
+    if args.cxx and conformance.is_msvc(args.cxx):
+        return []
+    clang_cl = args.cxx and conformance.takes_cl_options(args.cxx)
+    return ["/clang:" * bool(clang_cl) + "-fno-operator-names", "-DSHADER_MATH_NO_OPERATOR_NAMES"]
+
+
 def compile_cmd(args, src):
     out = ["/Fo" + src + ".o"] if conformance.takes_cl_options(args.cxx) else ["-o", src + ".o"]
     return [args.cxx, *cpp_flags(args), "-c", src, *out]

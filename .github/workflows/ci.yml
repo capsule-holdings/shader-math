@@ -89,6 +89,8 @@ jobs:
             runner: blacksmith-2vcpu-ubuntu-2404-arm
             cxx: g++
             bench: true
+            cmake_extra: -DSHADER_MATH_RANDOM_FUNCTIONS=300
+            interop_tests: random_functions
           - name: linux-arm-clang
             runner: blacksmith-2vcpu-ubuntu-2404-arm
             cxx: clang++
@@ -103,7 +105,8 @@ jobs:
           - name: linux-x64-clang-v2
             runner: blacksmith-2vcpu-ubuntu-2404
             cxx: clang++
-            cmake_extra: -DCMAKE_CXX_FLAGS=-march=x86-64-v2
+            cmake_extra: -DCMAKE_CXX_FLAGS=-march=x86-64-v2 -DSHADER_MATH_RANDOM_FUNCTIONS=300
+            interop_tests: random_functions
           # AVX + F16C without FMA (Sandy/Ivy Bridge class): F16C half
           # conversion on the 128-bit float path, no 2-row 4x4 kernel
           - name: linux-x64-clang-ivybridge
@@ -113,7 +116,8 @@ jobs:
           - name: linux-x64-gcc-scalar
             runner: blacksmith-2vcpu-ubuntu-2404
             cxx: g++
-            cmake_extra: -DSHADER_MATH_FORCE_SCALAR=ON
+            cmake_extra: -DSHADER_MATH_FORCE_SCALAR=ON -DSHADER_MATH_RANDOM_FUNCTIONS=300 -DSHADER_MATH_RANDOM_FUNCTIONS_OPT=-O3
+            interop_tests: random_functions
           - name: linux-arm-gcc-fp16
             runner: blacksmith-2vcpu-ubuntu-2404-arm
             cxx: g++
@@ -122,7 +126,8 @@ jobs:
           - name: linux-arm-gcc-scalar
             runner: blacksmith-2vcpu-ubuntu-2404-arm
             cxx: g++
-            cmake_extra: -DSHADER_MATH_FORCE_SCALAR=ON
+            cmake_extra: -DSHADER_MATH_FORCE_SCALAR=ON -DSHADER_MATH_RANDOM_FUNCTIONS=300
+            interop_tests: random_functions
           - name: windows-x64-msvc
             runner: blacksmith-2vcpu-windows-2025
             cxx: cl
@@ -153,7 +158,7 @@ jobs:
           - name: windows-arm64-msvc-ltcg
             runner: windows-11-arm
             cxx: cl
-            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON '-DSHADER_MATH_STORED_VALUES_OPT=-O2 /GL'
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON '-DSHADER_MATH_STORED_VALUES_OPT=-O2 /GL' -DSHADER_MATH_RANDOM_FUNCTIONS=300
             interop_tests: stored_values
           # source-based coverage of include/ over the SIMD and scalar test
           # binaries; the report goes to the job summary (nothing is gated)
@@ -174,6 +179,8 @@ jobs:
             # that changes the value has to be spelled out in the headers
             cmake_extra: >-
               -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined,implicit-conversion -fsanitize-ignorelist=$PWD/tests/ubsan_ignorelist.txt -fno-sanitize-recover=all -fno-omit-frame-pointer"
+              -DSHADER_MATH_RANDOM_FUNCTIONS=300 -DSHADER_MATH_RANDOM_FUNCTIONS_OPT=-O1
+            interop_tests: random_functions
           # the language versions after C++20, which users of the headers may
           # build with (gcc 13, the runner's default, has no C++26)
           - name: linux-x64-gcc14-cxx26
@@ -189,7 +196,8 @@ jobs:
           - name: windows-x64-msvc-cxx23
             runner: blacksmith-2vcpu-windows-2025
             cxx: cl
-            cmake_extra: -DCMAKE_CXX_STANDARD=23
+            cmake_extra: -DCMAKE_CXX_STANDARD=23 -DSHADER_MATH_RANDOM_FUNCTIONS=300
+            interop_tests: random_functions
           - name: linux-x64-gcc10-min
             runner: blacksmith-2vcpu-ubuntu-2204
             cxx: g++-10
@@ -200,6 +208,8 @@ jobs:
             runner: blacksmith-2vcpu-ubuntu-2204-arm
             cxx: g++-10
             packages: g++-10
+            cmake_extra: -DSHADER_MATH_RANDOM_FUNCTIONS=300
+            interop_tests: random_functions
           - name: linux-x64-clang14-min
             runner: blacksmith-2vcpu-ubuntu-2204
             cxx: clang++-14
