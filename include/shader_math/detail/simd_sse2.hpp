@@ -74,7 +74,15 @@ struct ops {
     static SHADER_MATH_INLINE freg mul(freg a, freg b) { return _mm_mul_ps(a, b); }
     static SHADER_MATH_INLINE freg div(freg a, freg b) { return _mm_div_ps(a, b); }
     // IEEE negate (sign-bit flip): -(+0) = -0
-    static SHADER_MATH_INLINE freg neg(freg a) { return _mm_xor_ps(a, _mm_set1_ps(-0.0f)); }
+    static SHADER_MATH_INLINE freg neg(freg a) {
+#if defined(__GNUC__) && !defined(__clang__)
+        // Not the xor below: gcc turns x == (x ^ c) into c == 0, which holds for
+        // c = -0.0 as a float, so that v == -v is true for every v (13, 14).
+        return -a;
+#else
+        return _mm_xor_ps(a, _mm_set1_ps(-0.0f));
+#endif
+    }
     // a*b + c: single rounding with FMA3, two roundings on plain SSE2
     static SHADER_MATH_INLINE freg fmadd(freg a, freg b, freg c) {
 #if defined(SHADER_MATH_HAS_FMA)

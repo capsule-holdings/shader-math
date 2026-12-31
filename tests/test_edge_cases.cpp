@@ -418,6 +418,31 @@ void test_wide_and_division() {
     CHECK(us.x == 0x40000000u && us.y == 2u && us.z == 0u && us.w == 1u);
 }
 
+// A vector next to its own negation. gcc folds x == (x ^ sign bit) to true.
+template <class V>
+int equal_to_negated(const V& v) {
+    using namespace shader_math::hlsl;
+    const V n = -v;
+    int m = 0;
+    for (int i = 0; i < V::size_v; ++i)
+        m |= (bool((v == n)[i]) ? 1 : 0) << i | (bool((v != n)[i]) ? 1 : 0) << (i + 4) | (bool((n == v)[i]) ? 1 : 0) << (i + 8);
+    return m;
+}
+void test_negated() {
+    using namespace shader_math::hlsl;
+    volatile float in[4] = {1.25f, -2.5f, 0.0f, 3.0f};
+    const float4 f(in[0], in[1], in[2], in[3]);
+    CHECK(equal_to_negated(f) == 0x4B4);  // only the zero equals its negation
+    CHECK(equal_to_negated(float3(f.xyz)) == 0x434);
+    CHECK(equal_to_negated(double4(f)) == 0x4B4);
+    CHECK(equal_to_negated(int4(f)) == 0x4B4);
+    CHECK(equal_to_negated(int16_t4(f)) == 0x4B4);
+#if defined(SHADER_MATH_HAS_HALF)
+    CHECK(equal_to_negated(half4(f)) == 0x4B4);
+#endif
+    CHECK(shader_math::glsl::vec3(in[0], in[1], in[3]) != -shader_math::glsl::vec3(in[0], in[1], in[3]));
+}
+
 void test_glsl_scalars() {
     using namespace shader_math::glsl;
     // integer literals with a 16-bit suffix: more digits than any integer holds are none
@@ -464,6 +489,7 @@ void test_glsl_scalars() {
 }  // namespace
 
 void test_edge_cases() {
+    test_negated();
     test_hlsl_types();
     test_wide_and_division();
     test_det_inverse();
