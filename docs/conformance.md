@@ -35,6 +35,9 @@ python3 tests/conformance/run.py --cxx g++ --single
 # Check for regressions against the CI baseline (fails on any unexpected mismatch)
 python3 tests/conformance/run.py --cxx g++ --check tests/conformance/known_mismatches.txt
 
+# The same between the opt-in headers for shader syntax, which have a baseline of their own
+python3 tests/conformance/run.py --cxx g++ --syntax --check tests/conformance/known_mismatches_syntax.txt
+
 # Strict check (also fails when entries in known_mismatches.txt now agree or were removed)
 python3 tests/conformance/run.py --cxx g++ --check tests/conformance/known_mismatches.txt --strict
 

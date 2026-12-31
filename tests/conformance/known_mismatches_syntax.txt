@@ -1,0 +1,39 @@
+# Known conformance mismatches between the opt-in headers for shader syntax
+# (hlsl_syntax_begin.hpp / glsl_syntax_begin.hpp), where `float` is a class.
+# Checked in CI with:
+#   python3 tests/conformance/run.py --cxx g++ --syntax --check tests/conformance/known_mismatches_syntax.txt
+# The format is that of known_mismatches.txt.
+
+# HLSL: language accepts, shader-math rejects
+h_vector_bare if defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 14
+h_matrix_bare if defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 14
+h_swz_nested
+h_mat_multi_elem
+h_oos_ddx
+h_mix_scalar_from_swz
+h_mix_scalar_from_bool_vec
+h_mix_int_from_vec
+h_mix_dot_bools
+h_name_suffix_h_upper if defined(__clang__)
+
+# HLSL: language rejects, shader-math accepts
+h_ctor_single_scalar
+h_ctor_from_wider
+h_mat_ctor_single_scalar
+h_mat_ctor_trunc
+
+# GLSL: language accepts, shader-math rejects
+g_swz_nested
+g_oos_double if defined(__clang__)
+g_name_suffix_s_upper if defined(__clang__)
+g_name_suffix_us_upper if defined(__clang__)
+g_name_suffix_hf if defined(__clang__)
+g_name_suffix_hf_vec if defined(__clang__)
+g_name_suffix_hf_upper if defined(__clang__)
+g_name_suffix_lf if defined(__clang__)
+g_name_suffix_lf_upper if defined(__clang__)
+
+# GLSL: language rejects, shader-math accepts
+g_cast_c_style
+g_logical_not_bvec
+g_mix_bvec_not_op

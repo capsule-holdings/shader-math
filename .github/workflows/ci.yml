@@ -428,6 +428,13 @@ jobs:
           python3 tests/conformance/run.py --cxx ${{ matrix.cxx }} --single
           --check tests/conformance/known_mismatches.txt
 
+      # ... and between the opt-in headers for shader syntax
+      - name: Conformance regression check (shader syntax)
+        if: matrix.conformance
+        run: >-
+          python3 tests/conformance/run.py --cxx ${{ matrix.cxx }} --syntax
+          --check tests/conformance/known_mismatches_syntax.txt
+
       - name: Coverage report (informational)
         if: matrix.coverage
         continue-on-error: true
