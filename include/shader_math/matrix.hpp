@@ -582,17 +582,18 @@ SHADER_MATH_INLINE vreg<T> mad_accum(vreg<T> coeff, const fvec<L, T, Lg>* regs) 
             acc = ops::fmadd(ops::bcast<J + 1>(c), O::widen(regs[J + 1].q_), O::rounded(acc));
         });
         return O::narrow(acc);
+    } else {
+        vreg<T> acc = vops<T>::mul(vops<T>::template bcast<0>(coeff), regs[0].q_);
+        unroll<K>([&]<int J>() {
+            if constexpr (J == 0)
+                return;
+            else if constexpr (is_int_elem_v<T>)  // int matrices (HLSL): wrapping multiply and add
+                acc = vops<T>::add(vops<T>::mul(vops<T>::template bcast<J>(coeff), regs[J].q_), acc);
+            else
+                acc = vops<T>::fmadd(vops<T>::template bcast<J>(coeff), regs[J].q_, acc);
+        });
+        return acc;
     }
-    vreg<T> acc = vops<T>::mul(vops<T>::template bcast<0>(coeff), regs[0].q_);
-    unroll<K>([&]<int J>() {
-        if constexpr (J == 0)
-            return;
-        else if constexpr (is_int_elem_v<T>)  // int matrices (HLSL): wrapping multiply and add
-            acc = vops<T>::add(vops<T>::mul(vops<T>::template bcast<J>(coeff), regs[J].q_), acc);
-        else
-            acc = vops<T>::fmadd(vops<T>::template bcast<J>(coeff), regs[J].q_, acc);
-    });
-    return acc;
 }
 
 // lane i = dot(regs[i], v) for i in [0, N): a matrix times a vector where the
