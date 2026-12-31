@@ -19,13 +19,14 @@
 //   try catch throw export mutable typeid typename
 //                              ordinary names, as in GLSL
 //   dot, length, distance      what they give is that float, too
-//   int, bool, double          the same types under another name
+//   double                     a class like float, so that d * s is a double
+//   int, bool                  the same types under another name
 //
 // `inout Light l` for a struct of the shader needs its name first, right after
 // begin or after the struct: struct Light; SHADER_MATH_INOUT_TYPE(Light);
-// With SHADER_MATH_SYNTAX_PLAIN_FLOAT defined before the include, float stays
-// the C++ float (no s.xxx), for code that calls overloads F(float) and
-// F(float3) with literals.
+// With SHADER_MATH_SYNTAX_PLAIN_FLOAT defined before the include, float and
+// double stay the C++ types (no s.xxx), for code that calls overloads F(float)
+// and F(float3) with literals.
 //
 // No #pragma once: it can be used several times in one file.
 #if !defined(SHADER_MATH_SYNTAX)
@@ -56,6 +57,7 @@
 #pragma push_macro("int")
 #pragma push_macro("bool")
 #pragma push_macro("double")
+#pragma push_macro("float64_t")
 #pragma push_macro("in")
 #pragma push_macro("out")
 #pragma push_macro("inout")
@@ -97,6 +99,7 @@
 #pragma push_macro("typename")
 #undef float
 #undef float16_t
+#undef float64_t
 #undef int
 #undef bool
 #undef double
@@ -147,6 +150,16 @@ using ::shader_math::detail::syntax_names::sm_glsl_float16;
 using ::shader_math::detail::syntax_names::sm_plain_float;
 using ::shader_math::detail::syntax_names::sm_bool;
 using ::shader_math::detail::syntax_names::sm_double;
+using ::shader_math::detail::syntax_names::sm_glsl_double;
+// both: a using-declaration of the first alone would hide those of glsl
+using ::shader_math::glsl::operator+;
+using ::shader_math::glsl::operator-;
+using ::shader_math::glsl::operator*;
+using ::shader_math::glsl::operator/;
+using ::shader_math::detail::syntax_names::operator+;
+using ::shader_math::detail::syntax_names::operator-;
+using ::shader_math::detail::syntax_names::operator*;
+using ::shader_math::detail::syntax_names::operator/;
 using ::shader_math::detail::syntax_names::sm_int;
 using ::shader_math::detail::syntax_names::operator==;
 using ::shader_math::detail::syntax_names::sm_syntax_length;
@@ -156,13 +169,15 @@ using namespace ::shader_math::detail::glsl_inout;
 
 #if defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)
 #  define float sm_plain_float
+#  define double sm_double
 #else
 #  define float sm_glsl_float
+#  define double sm_glsl_double
+#  define float64_t sm_glsl_double
 #endif
 #define float16_t sm_glsl_float16
 #define int sm_int
 #define bool sm_bool
-#define double sm_double
 #define in
 #define out sm_glsl_inout::
 #define inout sm_glsl_inout::

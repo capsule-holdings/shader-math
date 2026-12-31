@@ -542,8 +542,6 @@ class Maker:
         if not lower:
             raise Rejected
         frm = self.rng.choice(lower)
-        if self.syntax and t.kind == "s" and frm == "float":  # the plain double counts as a literal there
-            raise Rejected
         a, b = sub(t._replace(elem=frm) if t.kind != "v" or self.chance(0.7) else scalar(frm)), sub(t)
         op, f = self.rng.choice(ARITHMETIC)
         a.values = [[self.values.convert(t.elem, frm, x, True) for x in v] for v in a.values]
@@ -940,7 +938,7 @@ class Maker:
         def convert_and_assign():
             to, v, index = self.place()
             (elem, kind, r, c), one = to.type, size(to.type) == 1
-            if one and elem == "double":  # a component does not convert to it
+            if one and elem == "double" and not self.syntax:  # a component does not convert to it
                 raise Rejected
             some = [e for e in (*FLOATS, *INTS, "bool") if e != elem and (kind != "m" or e in self.matrix_elems)]
             frm = rng.choice(some if self.hlsl else [e for e in G_WIDENS.get(elem, ()) if e in some] or [None])
@@ -954,6 +952,8 @@ class Maker:
             a = self.expr(u, rng.choice([1, 2]))
             if one and (to.code == v.code or to.code[-1] == "]") and re.search(r"[.\]]", a.code):  # nor to any plain C++ value
                 raise Rejected
+            if self.syntax and one and elem in (*INTS, "bool") and frm in ("float", "double") and (to.code == v.code or to.code[-1] == "]"):
+                raise Rejected  # int i = s needs int(s)
             first = [i * u.cols + j for i in range(r) for j in range(c)] if size(u) > 1 else [0] * (r * c)
             self.store(v, index, [[values.convert(elem, frm, x, size(u) == 1) for x in xs] for xs in pick(a.values, first)], mask)
             return f"{to.code} = {a.code};"
@@ -1194,6 +1194,7 @@ constexpr bool compare_zeros = false;
 #else
 constexpr bool compare_zeros = SPECIAL;
 #endif
+using number = double;  // which `double` is not between the syntax headers
 static int bad = 0;
 static void check(int id, int set, const double* value, const double* ref, int n) {
     for (int i = 0; i < n; ++i) {
@@ -1265,13 +1266,13 @@ def cpp_source(args, part, index):
         refs = [list(words(f, i)) for i in range(SETS)]
         n_in, n_out = len(inputs[0]), len(refs[0])
         params = ", ".join(f"{name} v{i}" for i, (name, _) in enumerate(f.params))
-        out += [f"static void case_{k}({params}, double* o)", "{", *[f"    {ln}" for ln in f.body],
+        out += [f"static void case_{k}({params}, number* o)", "{", *[f"    {ln}" for ln in f.body],
                 *[f"    *o++ = {e};" for e in stores(lang, f)], "}",
-                f"static const double in_{k}[] = {{{', '.join(number(x) for v in inputs for x in v)}}};",
-                f"static const double ref_{k}[] = {{{', '.join(number(x) for v in refs for x in v)}}};",
-                f"static void (*volatile call_{k})({', '.join(name for name, _ in f.params)}, double*) = case_{k};",
-                f"static void test_{k}() {{", f"    std::printf(\"RUN {f.cid}\\n\");", f"    double o[{n_out}];",
-                f"    for (int s = 0; s < {SETS}; ++s) {{", f"        const volatile double* d = in_{k} + s * {n_in};",
+                f"static const number in_{k}[] = {{{', '.join(number(x) for v in inputs for x in v)}}};",
+                f"static const number ref_{k}[] = {{{', '.join(number(x) for v in refs for x in v)}}};",
+                f"static void (*volatile call_{k})({', '.join(name for name, _ in f.params)}, number*) = case_{k};",
+                f"static void test_{k}() {{", f"    std::printf(\"RUN {f.cid}\\n\");", f"    number o[{n_out}];",
+                f"    for (int s = 0; s < {SETS}; ++s) {{", f"        const volatile number* d = in_{k} + s * {n_in};",
                 f"        call_{k}({arguments_of(lang, f, lambda i: f'd[{i}]')}, o);",
                 f"        check({f.cid}, s, o, ref_{k} + s * {n_out}, {n_out});", "    }",
                 f"    case_{k}({arguments_of(lang, f, lambda i: number(inputs[0][i]))}, o);",

@@ -34,7 +34,7 @@ import run  # noqa: E402
 REFS = os.path.join(run.HERE, "function_refs")
 SETS = 12  # of arguments
 # relative above 1, absolute below: lavapipe's sin, exp and pow are off by a few 1e-6
-TOLERANCE = {"f": 2e-5, "h": 6e-3, "d": 1e-6}
+TOLERANCE = {"f": 2e-5, "h": 6e-3, "d": 1e-13}
 TYPE = r"(?:vector|matrix)\s*<[^>]*>|\w+"
 
 # name, text; calls: a Call for each function. Call: the statements, and (kind, name) of each number stored

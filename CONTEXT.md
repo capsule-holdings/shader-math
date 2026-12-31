@@ -177,7 +177,9 @@ A three-layer approach: concepts + not declaring the overloads + the equivalent 
   `float`: `m[0][1] = s` needs that and `c ? s : 1.0f` needs its absence. The first was chosen because the second has a workaround
   that is valid shader code, `c ? s : float(1.0f)`, and because `s` passes to C++ functions this way. What operators, the scalar
   functions and `dot` / `length` / `distance` give is a `shader_float` again, except HLSL's `floor` `ceil` `round` `trunc`: a C++ float,
-  for `int i = floor(s)`. HLSL's `float f = v` is implicit from a vector or a matrix, which excludes `c ? v : s`. From a swizzle it would
+  for `int i = floor(s)`. `double` is the same class with another element type (`shader_scalar<T, Lg>`): with the C++ type, `d * s` was a
+  float. A variable of it converts to a C++ double only as an rvalue, for `c ? d : 1.0`, and an operator's result is a `shader_value`,
+  which a literal does not convert to, for `c ? d * s : 1.0`. HLSL's `float f = v` is implicit from a vector or a matrix, which excludes `c ? v : s`. From a swizzle it would
   make `f(v.xyz)` ambiguous for a function overloaded for `float` and `float3`
 - `float2 a = v.xyz` is an error in HLSL for the same reason (`detail::CutProxy`): C++ cannot rank the exact conversion of a
   swizzle above the shorter ones, and `hash(v.xyz)` with overloads by width is far more common. `a = v.xyz` and `float2 a = v3` work

@@ -222,12 +222,12 @@ struct fvec : fvec_store<N, T, Lg> {
     SHADER_MATH_INLINE T operator[](int i) const { return comp_[i]; }
     // HLSL v[s] with a float s, between the syntax headers
     template <class S>
-        requires(!is_glsl_v<Lg> && is_shader_float_v<S>)
+        requires(!is_glsl_v<Lg> && is_shader_scalar_v<S>)
     SHADER_MATH_INLINE T& operator[](const S& s) {
         return comp_[static_cast<int>(s)];
     }
     template <class S>
-        requires(!is_glsl_v<Lg> && is_shader_float_v<S>)
+        requires(!is_glsl_v<Lg> && is_shader_scalar_v<S>)
     SHADER_MATH_INLINE T operator[](const S& s) const {
         return comp_[static_cast<int>(s)];
     }

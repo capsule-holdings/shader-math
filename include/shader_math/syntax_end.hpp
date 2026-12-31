@@ -9,6 +9,7 @@
 #undef int
 #undef bool
 #undef double
+#undef float64_t
 #undef in
 #undef out
 #undef inout
@@ -23,6 +24,7 @@
 #pragma pop_macro("int")
 #pragma pop_macro("bool")
 #pragma pop_macro("double")
+#pragma pop_macro("float64_t")
 #pragma pop_macro("in")
 #pragma pop_macro("out")
 #pragma pop_macro("inout")

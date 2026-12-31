@@ -22,13 +22,14 @@
 //   this.a                       (*this).a, so this->a does not work
 //   dot, length, distance        what they give is that float, too
 //   vector<float, 3>             float3, and matrix<float, 3, 3> float3x3
-//   int, bool, double            the same types under another name
+//   double                       a class like float, so that d * s is a double
+//   int, bool                    the same types under another name
 //
 // `inout Light l` for a struct of the shader needs its name first, right after
 // begin or after the struct: struct Light; SHADER_MATH_INOUT_TYPE(Light);
-// With SHADER_MATH_SYNTAX_PLAIN_FLOAT defined before the include, float stays
-// the C++ float (no s.xxx), for code that calls overloads F(float) and
-// F(float3) with literals.
+// With SHADER_MATH_SYNTAX_PLAIN_FLOAT defined before the include, float and
+// double stay the C++ types (no s.xxx), for code that calls overloads F(float)
+// and F(float3) with literals.
 //
 // The qualifier `sample` is not among them, because HLSL allows the name for
 // variables and functions. Shaders that use it need #define sample.
@@ -62,6 +63,7 @@
 #pragma push_macro("int")
 #pragma push_macro("bool")
 #pragma push_macro("double")
+#pragma push_macro("float64_t")
 #pragma push_macro("in")
 #pragma push_macro("out")
 #pragma push_macro("inout")
@@ -99,6 +101,7 @@
 #pragma push_macro("allow_uav_condition")
 #undef float
 #undef float16_t
+#undef float64_t
 #undef int
 #undef bool
 #undef double
@@ -147,6 +150,16 @@ using ::shader_math::detail::syntax_names::sm_hlsl_vector;
 using ::shader_math::detail::syntax_names::sm_plain_float;
 using ::shader_math::detail::syntax_names::sm_bool;
 using ::shader_math::detail::syntax_names::sm_double;
+using ::shader_math::detail::syntax_names::sm_hlsl_double;
+// both: a using-declaration of the first alone would hide those of hlsl
+using ::shader_math::hlsl::operator+;
+using ::shader_math::hlsl::operator-;
+using ::shader_math::hlsl::operator*;
+using ::shader_math::hlsl::operator/;
+using ::shader_math::detail::syntax_names::operator+;
+using ::shader_math::detail::syntax_names::operator-;
+using ::shader_math::detail::syntax_names::operator*;
+using ::shader_math::detail::syntax_names::operator/;
 using ::shader_math::detail::syntax_names::sm_int;
 namespace sm_hlsl_inout {
 using namespace ::shader_math::detail::hlsl_inout;
@@ -155,13 +168,15 @@ namespace sm_hlsl_unsigned = ::shader_math::detail::syntax_names::sm_hlsl_unsign
 
 #if defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)
 #  define float sm_plain_float
+#  define double sm_double
 #else
 #  define float sm_hlsl_float
+#  define double sm_hlsl_double
+#  define float64_t sm_hlsl_double
 #endif
 #define float16_t sm_hlsl_float16
 #define int sm_int
 #define bool sm_bool
-#define double sm_double
 #define in
 #define out sm_hlsl_inout::
 #define inout sm_hlsl_inout::

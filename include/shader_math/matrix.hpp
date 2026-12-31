@@ -47,8 +47,7 @@ struct SHADER_MATH_MAY_ALIAS elem_base<T, R, C, RI, CI, false> {
     }
     // f(m._11) for an inout / out parameter, as f(v.x)
     template <class S>
-        requires(valid && (std::is_same_v<S, T> ||
-                           (std::is_same_v<S, shader_float<hlsl::lang_tag>> && std::is_same_v<T, float>)))
+        requires(valid && (std::is_same_v<S, T> || std::is_same_v<S, shader_scalar<T, hlsl::lang_tag>>))
     SHADER_MATH_INLINE operator S&() & {
         return reinterpret_cast<S&>(static_cast<mswz<T, R, C, RI, CI>&>(*this).d[RI * 4 + CI]);
     }

@@ -4,7 +4,8 @@
 //
 // shader_float is what they put behind the keyword `float`: a class, because a
 // C++ float cannot have s.xxx (or, in HLSL, s % t). Every operator and function
-// takes it as one component, the way it takes v.x.
+// takes it as one component, the way it takes v.x. shader_double is behind
+// `double`. Both are a shader_scalar.
 #pragma once
 
 #include <concepts>
@@ -30,23 +31,43 @@ namespace detail {
 // to float but not to double or int. What operators and functions give for one
 // is a shader_float again. `m[0][1] = s` and `c ? s : 1.0f` exclude each other:
 // the second takes `c ? s : float(1.0f)`.
+//
+// `double` is a class too, because C++ cannot tell a double variable from the
+// literal 1.0, which is a float next to a float. A plain double is always a
+// literal here. What operators and functions give for a double is a
+// shader_value: 1.0 does not convert to it, so that it can convert to double
+// where 1.0 is the other side of a ?:. A variable needs `double d = 1.0;`, so
+// it converts to a C++ double as an rvalue only: `double r = f(x);` of a C++
+// caller works, and `c ? d : 1.0`.
 
-template <class Lg>
-struct scalar_value<shader_float<Lg>> {
-    using type = float;
+template <class T, class Lg>
+struct scalar_value<shader_scalar<T, Lg>> {
+    using type = T;
 };
-template <class Lg>
-struct swz_elem<shader_float<Lg>> {
-    using type = float;
+template <class T, class Lg>
+struct swz_elem<shader_scalar<T, Lg>> {
+    using type = T;
 };
-template <class Lg>
-struct scalar_elem<shader_float<Lg>> {
-    using type = float;
+template <class T, class Lg>
+struct scalar_elem<shader_scalar<T, Lg>> {
+    using type = T;
 };
-template <class Lg>
-struct scalar_lang<shader_float<Lg>> {
+template <class T, class Lg>
+struct scalar_lang<shader_scalar<T, Lg>> {
     using type = Lg;
 };
+template <class Lg>
+struct scalar_value<shader_value<Lg>> : scalar_value<shader_scalar<double, Lg>> {};
+template <class Lg>
+struct swz_elem<shader_value<Lg>> : swz_elem<shader_scalar<double, Lg>> {};
+template <class Lg>
+struct scalar_elem<shader_value<Lg>> : scalar_elem<shader_scalar<double, Lg>> {};
+template <class Lg>
+struct scalar_lang<shader_value<Lg>> : scalar_lang<shader_scalar<double, Lg>> {};
+template <class Lg>
+using shader_float = shader_scalar<float, Lg>;
+template <class Lg>
+using shader_double = shader_scalar<double, Lg>;
 
 // HLSL: a component of a bool vector (b.x, b[i]), which counts as 0 or 1
 template <class S>
@@ -55,25 +76,27 @@ template <>
 inline constexpr bool is_bool_comp_v<bref<hlsl::lang_tag>> = true;
 template <int N, int I>
 inline constexpr bool is_bool_comp_v<bswz<N, I, hlsl::lang_tag>> = true;
-// a scalar operand next to a shader_float: a number or a component
+// a scalar operand next to a shader_scalar: a number or a component
 template <class S, class Lg>
 concept ShaderOperand =
-    (!is_shader_float_v<S> && CvtScalar<S, float> &&
+    (!is_shader_scalar_v<S> && CvtScalar<S, float> &&
      (std::is_arithmetic_v<S> || is_half_elem_v<S> || std::is_same_v<typename scalar_lang<S>::type, Lg>) &&
      (!is_glsl_v<Lg> || !std::is_same_v<typename scalar_value<S>::type, bool>)) ||
     (!is_glsl_v<Lg> && is_bool_comp_v<S>);
-// a component of a double vector is a double; a plain double is a literal
-template <class S, class Lg>
-using shader_result_t =
-    std::conditional_t<std::is_class_v<S> && std::is_same_v<typename scalar_value<S>::type, double>, double,
-                       shader_float<Lg>>;
-template <class S>
+// The type a shader_scalar<T> and an S compute in. A component of a double
+// vector is a double; a plain double is a literal
+template <class T, class S>
 using shader_operand_t =
-    std::conditional_t<std::is_class_v<S> && std::is_same_v<typename scalar_value<S>::type, double>, double, float>;
+    std::conditional_t<std::is_same_v<T, double> || (std::is_class_v<S> && std::is_same_v<typename scalar_value<S>::type, double>),
+                       double, float>;
+template <class T, class Lg>
+using shader_value_t = std::conditional_t<std::is_same_v<T, double>, shader_value<Lg>, shader_float<Lg>>;
+template <class T, class S, class Lg>
+using shader_result_t = shader_value_t<shader_operand_t<T, S>, Lg>;
 
-// what a shader_float converts to besides float
-template <class T>
-concept ShaderTarget = (std::is_arithmetic_v<T> || is_half_elem_v<T>) && !std::is_same_v<T, float>;
+// what a shader_scalar<T> converts to besides T
+template <class S, class T>
+concept ShaderTarget = (std::is_arithmetic_v<S> || is_half_elem_v<S>) && !std::is_same_v<S, T>;
 
 // stands for a member of any type when the members of a struct are counted
 struct any_member {
@@ -81,133 +104,169 @@ struct any_member {
     operator T() const;
 };
 
-template <class Lg>
-struct SHADER_MATH_MAY_ALIAS shader_float {
+template <class T, class Lg>
+struct SHADER_MATH_MAY_ALIAS shader_scalar {
     union {
-        float value_;
-        swz<float, 1, Lg, 0> x, r;
-        swz<float, 1, Lg, 0, 0> xx, rr;
-        swz<float, 1, Lg, 0, 0, 0> xxx, rrr;
-        swz<float, 1, Lg, 0, 0, 0, 0> xxxx, rrrr;
+        T value_;
+        swz<T, 1, Lg, 0> x, r;
+        swz<T, 1, Lg, 0, 0> xx, rr;
+        swz<T, 1, Lg, 0, 0, 0> xxx, rrr;
+        swz<T, 1, Lg, 0, 0, 0, 0> xxxx, rrrr;
     };
 
-    shader_float() = default;
-    constexpr shader_float(const shader_float& o) : value_(o.value_) {}
-    constexpr shader_float& operator=(const shader_float& o) {
+    shader_scalar() = default;
+    constexpr shader_scalar(const shader_scalar& o) : value_(o.value_) {}
+    constexpr shader_scalar& operator=(const shader_scalar& o) {
         value_ = o.value_;
         return *this;
     }
-    constexpr shader_float(float f) : value_(f) {}
+    constexpr shader_scalar(T v) : value_(v) {}
+    // GLSL has no implicit conversion from double to float
     template <class S>
-        requires(!is_shader_float_v<S> && !std::is_same_v<S, float> && !std::is_same_v<S, any_member> && CvtScalar<S, float>)
-    constexpr shader_float(const S& s) : value_(static_cast<float>(s)) {}
+        requires(!std::is_base_of_v<shader_scalar, S> && !std::is_same_v<S, T> && !std::is_same_v<S, any_member> && CvtScalar<S, T>)
+    constexpr explicit(is_glsl_v<Lg> && is_shader_scalar_v<S> && std::is_same_v<T, float>) shader_scalar(const S& s)
+        : value_(static_cast<T>(s)) {}
     // The first component of a vector: float(v), and in HLSL float f = v. From
     // a swizzle it takes the cast: f(v.xyz) of a function that has a float and
     // a float3 overload would be ambiguous.
     template <class V>
-        requires(!is_glsl_v<Lg> && !CvtScalar<V, float> && requires(const V& v) { static_cast<float>(v); })
-    SHADER_MATH_INLINE explicit(!is_fvec_v<V> && mat_size_v<V> == 0) shader_float(const V& v) : value_(static_cast<float>(v)) {}
+        requires(!is_glsl_v<Lg> && !CvtScalar<V, T> && requires(const V& v) { static_cast<T>(v); })
+    SHADER_MATH_INLINE explicit(!is_fvec_v<V> && mat_size_v<V> == 0) shader_scalar(const V& v) : value_(static_cast<T>(v)) {}
 
     template <class V>
-        requires(is_glsl_v<Lg> && !CvtScalar<V, float> && !std::is_arithmetic_v<V> &&
-                 (requires(const V& v) { static_cast<float>(v[0]); } || requires(const V& v) { static_cast<float>(v[0][0]); } ||
+        requires(is_glsl_v<Lg> && !CvtScalar<V, T> && !std::is_arithmetic_v<V> &&
+                 (requires(const V& v) { static_cast<T>(v[0]); } || requires(const V& v) { static_cast<T>(v[0][0]); } ||
                   VecLike<V>))
-    SHADER_MATH_INLINE explicit shader_float(const V& v) : value_(first(v)) {}
+    SHADER_MATH_INLINE explicit shader_scalar(const V& v) : value_(first(v)) {}
 
     // Templates, because operator float() would go on to a double and leave
     // `c ? f(x) : 1.0` without a type.
-    template <std::same_as<float> T>
-    constexpr operator T() const {
+    template <std::same_as<T> S>
+        requires std::is_same_v<T, float>
+    constexpr operator S() const {
+        return value_;
+    }
+    template <std::same_as<T> S>
+        requires std::is_same_v<T, double>
+    constexpr operator S() && {
+        return value_;
+    }
+    template <std::same_as<T> S>
+        requires std::is_same_v<T, double>
+    constexpr explicit operator S() const& {
         return value_;
     }
     // HLSL: implicit to every other type (half h = s, uint u = s) but the two
-    // that unsuffixed literals have, for `c ? s : 1.0` and `c ? s : 0`.
-    template <ShaderTarget T>
-    constexpr explicit(is_glsl_v<Lg> || std::is_same_v<T, int> || std::is_same_v<T, double>) operator T() const {
-        return to<T>();
+    // that unsuffixed literals have, for `c ? s : 1.0` and `c ? s : 0`, and
+    // long double, for std::sqrt(s).
+    template <ShaderTarget<T> S>
+    constexpr explicit(is_glsl_v<Lg> || std::is_same_v<S, int> || std::is_same_v<S, float> || std::is_same_v<S, double> ||
+                       std::is_same_v<S, long double>)
+    operator S() const {
+        return to<S>();
     }
-    template <class T>
-    constexpr T to() const {
-        if constexpr (is_int_elem_v<T>)
-            return int_lane::f2int<T>(value_);
+    template <class S>
+    constexpr S to() const {
+        if constexpr (is_int_elem_v<S>)
+            return int_lane::f2int<S>(value_);
         else
-            return static_cast<T>(value_);
+            return static_cast<S>(value_);
     }
 
     template <class V>
-    static SHADER_MATH_INLINE float first(const V& v) {
+    static SHADER_MATH_INLINE T first(const V& v) {
         if constexpr (VecLike<V>)
-            return static_cast<float>(to_vec(v)[0]);
-        else if constexpr (requires { static_cast<float>(v[0]); })
-            return static_cast<float>(v[0]);
+            return static_cast<T>(to_vec(v)[0]);
+        else if constexpr (requires { static_cast<T>(v[0]); })
+            return static_cast<T>(v[0]);
         else
-            return static_cast<float>(v[0][0]);
+            return static_cast<T>(v[0][0]);
     }
 
     // HLSL f = v.xyz: the first component
     template <class V>
-        requires(!is_glsl_v<Lg> && !CvtScalar<V, float> && requires(const V& v) { static_cast<float>(v); })
-    SHADER_MATH_INLINE shader_float& operator=(const V& v) {
-        value_ = static_cast<float>(v);
+        requires(!is_glsl_v<Lg> && !CvtScalar<V, T> && requires(const V& v) { static_cast<T>(v); })
+    SHADER_MATH_INLINE shader_scalar& operator=(const V& v) {
+        value_ = static_cast<T>(v);
         return *this;
     }
 
-    constexpr shader_float<Lg> operator+() const { return value_; }
-    constexpr shader_float<Lg> operator-() const { return -value_; }
-    SHADER_MATH_INLINE shader_float& operator++() { return *this = value_ + 1.0f; }
-    SHADER_MATH_INLINE shader_float& operator--() { return *this = value_ - 1.0f; }
-    SHADER_MATH_INLINE shader_float<Lg> operator++(int) {
-        const float old = value_;
-        value_ += 1.0f;
-        return old;
+    constexpr shader_value_t<T, Lg> operator+() const { return shader_value_t<T, Lg>(value_); }
+    constexpr shader_value_t<T, Lg> operator-() const { return shader_value_t<T, Lg>(-value_); }
+    SHADER_MATH_INLINE shader_scalar& operator++() { return *this = value_ + T(1); }
+    SHADER_MATH_INLINE shader_scalar& operator--() { return *this = value_ - T(1); }
+    SHADER_MATH_INLINE shader_value_t<T, Lg> operator++(int) {
+        const T old = value_;
+        value_ += T(1);
+        return shader_value_t<T, Lg>(old);
     }
-    SHADER_MATH_INLINE shader_float<Lg> operator--(int) {
-        const float old = value_;
-        value_ -= 1.0f;
-        return old;
+    SHADER_MATH_INLINE shader_value_t<T, Lg> operator--(int) {
+        const T old = value_;
+        value_ -= T(1);
+        return shader_value_t<T, Lg>(old);
     }
 
-#define SM_SHADER_ASSIGN(sym)                                          \
-    SHADER_MATH_INLINE shader_float& operator sym##=(shader_float b) { \
-        value_ = value_ sym b.value_;                                  \
-        return *this;                                                  \
+#define SM_SHADER_ASSIGN(sym)                                            \
+    SHADER_MATH_INLINE shader_scalar& operator sym##=(shader_scalar b) { \
+        value_ = value_ sym b.value_;                                    \
+        return *this;                                                    \
     }
     SM_SHADER_ASSIGN(+)
     SM_SHADER_ASSIGN(-)
     SM_SHADER_ASSIGN(*)
     SM_SHADER_ASSIGN(/)
 #undef SM_SHADER_ASSIGN
-    SHADER_MATH_INLINE shader_float& operator%=(shader_float b)
-        requires(!is_glsl_v<Lg>)
+    SHADER_MATH_INLINE shader_scalar& operator%=(shader_scalar b)
+        requires(!is_glsl_v<Lg> && std::is_same_v<T, float>)
     {
         value_ = ::shader_math::hlsl::fmod(value_, b.value_);
         return *this;
     }
 };
 
-#define SM_SHADER_OP(sym)                                                                           \
-    template <class Lg>                                                                             \
-    constexpr shader_float<Lg> operator sym(const shader_float<Lg>& a, const shader_float<Lg>& b) { \
-        return a.value_ sym b.value_;                                                               \
-    }                                                                                               \
-    template <class Lg, ShaderOperand<Lg> S>                                                        \
-    constexpr shader_result_t<S, Lg> operator sym(const shader_float<Lg>& a, const S& b) {          \
-        return a.value_ sym static_cast<shader_operand_t<S>>(b);                                    \
-    }                                                                                               \
-    template <class Lg, ShaderOperand<Lg> S>                                                        \
-    constexpr shader_result_t<S, Lg> operator sym(const S& a, const shader_float<Lg>& b) {          \
-        return static_cast<shader_operand_t<S>>(a) sym b.value_;                                    \
-    }                                                                                               \
-    /* a component or a variable of another type on the left */                                     \
-    template <class Lg, ShaderOperand<Lg> S>                                                        \
-        requires(!std::is_class_v<S> && !std::is_const_v<S> &&                                      \
-                 !std::is_same_v<S, bool> && (!is_glsl_v<Lg> || std::is_floating_point_v<S>))       \
-    SHADER_MATH_INLINE S& operator sym##=(S& a, const shader_float<Lg>& b) {                        \
-        /* a double on the left stays a double */                                                   \
-        if constexpr (std::is_same_v<S, double>)                                                    \
-            return a = a sym static_cast<double>(b.value_);                                         \
-        else                                                                                        \
-            return a = static_cast<S>(shader_float<Lg>(static_cast<float>(a) sym b.value_));        \
+// what an operator or a function gives for a double
+template <class Lg>
+struct SHADER_MATH_MAY_ALIAS shader_value : shader_scalar<double, Lg> {
+    constexpr explicit shader_value(double v) : shader_scalar<double, Lg>(v) {}
+    // the other side of a ?: that is neither a double nor a literal of one
+    template <class S>
+        requires(!std::is_same_v<S, double> && !std::is_base_of_v<shader_scalar<double, Lg>, S> && !std::is_same_v<S, any_member> &&
+                 CvtScalar<S, double>)
+    constexpr shader_value(const S& s) : shader_scalar<double, Lg>(static_cast<double>(s)) {}
+};
+
+#define SM_SHADER_OP(sym)                                                                                    \
+    template <class T, class U, class Lg>                                                                    \
+    constexpr auto operator sym(const shader_scalar<T, Lg>& a, const shader_scalar<U, Lg>& b) {              \
+        return shader_value_t<decltype(T() + U()), Lg>(a.value_ sym b.value_);                               \
+    }                                                                                                        \
+    template <class T, class Lg, ShaderOperand<Lg> S>                                                        \
+    constexpr shader_result_t<T, S, Lg> operator sym(const shader_scalar<T, Lg>& a, const S& b) {            \
+        return shader_result_t<T, S, Lg>(a.value_ sym static_cast<shader_operand_t<T, S>>(b));               \
+    }                                                                                                        \
+    template <class T, class Lg, ShaderOperand<Lg> S>                                                        \
+    constexpr shader_result_t<T, S, Lg> operator sym(const S& a, const shader_scalar<T, Lg>& b) {            \
+        return shader_result_t<T, S, Lg>(static_cast<shader_operand_t<T, S>>(a) sym b.value_);               \
+    }                                                                                                        \
+    /* v[i] of a double vector, which is no literal: those are no lvalues */                                 \
+    template <class Lg>                                                                                      \
+    constexpr shader_value<Lg> operator sym(const shader_float<Lg>& a, double& b) {                          \
+        return shader_value<Lg>(a.value_ sym b);                                                             \
+    }                                                                                                        \
+    template <class Lg>                                                                                      \
+    constexpr shader_value<Lg> operator sym(double& a, const shader_float<Lg>& b) {                          \
+        return shader_value<Lg>(a sym b.value_);                                                             \
+    }                                                                                                        \
+    /* a component or a variable of another type on the left */                                              \
+    template <class T, class Lg, ShaderOperand<Lg> S>                                                        \
+        requires(!std::is_class_v<S> && !std::is_const_v<S> &&                                               \
+                 !std::is_same_v<S, bool> && (!is_glsl_v<Lg> || std::is_floating_point_v<S>))                \
+    SHADER_MATH_INLINE S& operator sym##=(S& a, const shader_scalar<T, Lg>& b) {                             \
+        /* a double on the left stays a double */                                                            \
+        if constexpr (std::is_same_v<S, double>)                                                             \
+            return a = a sym static_cast<double>(b.value_);                                                  \
+        else                                                                                                 \
+            return a = static_cast<S>(shader_scalar<T, Lg>(static_cast<T>(a) sym b.value_));                 \
     }
 SM_SHADER_OP(+)
 SM_SHADER_OP(-)
@@ -215,18 +274,26 @@ SM_SHADER_OP(*)
 SM_SHADER_OP(/)
 #undef SM_SHADER_OP
 
-#define SM_SHADER_CMP(sym)                                                              \
-    template <class Lg>                                                                 \
-    constexpr bool operator sym(const shader_float<Lg>& a, const shader_float<Lg>& b) { \
-        return a.value_ sym b.value_;                                                   \
-    }                                                                                   \
-    template <class Lg, ShaderOperand<Lg> S>                                            \
-    constexpr bool operator sym(const shader_float<Lg>& a, const S& b) {                \
-        return a.value_ sym static_cast<shader_operand_t<S>>(b);                        \
-    }                                                                                   \
-    template <class Lg, ShaderOperand<Lg> S>                                            \
-    constexpr bool operator sym(const S& a, const shader_float<Lg>& b) {                \
-        return static_cast<shader_operand_t<S>>(a) sym b.value_;                        \
+#define SM_SHADER_CMP(sym)                                                                          \
+    template <class T, class U, class Lg>                                                           \
+    constexpr bool operator sym(const shader_scalar<T, Lg>& a, const shader_scalar<U, Lg>& b) {     \
+        return a.value_ sym b.value_;                                                               \
+    }                                                                                               \
+    template <class T, class Lg, ShaderOperand<Lg> S>                                               \
+    constexpr bool operator sym(const shader_scalar<T, Lg>& a, const S& b) {                        \
+        return a.value_ sym static_cast<shader_operand_t<T, S>>(b);                                 \
+    }                                                                                               \
+    template <class T, class Lg, ShaderOperand<Lg> S>                                               \
+    constexpr bool operator sym(const S& a, const shader_scalar<T, Lg>& b) {                        \
+        return static_cast<shader_operand_t<T, S>>(a) sym b.value_;                                 \
+    }                                                                                               \
+    template <class Lg>                                                                             \
+    constexpr bool operator sym(const shader_float<Lg>& a, double& b) {                             \
+        return a.value_ sym b;                                                                      \
+    }                                                                                               \
+    template <class Lg>                                                                             \
+    constexpr bool operator sym(double& a, const shader_float<Lg>& b) {                             \
+        return a sym b.value_;                                                                      \
     }
 SM_SHADER_CMP(==)
 SM_SHADER_CMP(!=)
@@ -253,6 +320,8 @@ SHADER_MATH_INLINE shader_float<Lg> operator%(const S& a, const shader_float<Lg>
 // v.x binds to a shader_float& (inout float s)
 static_assert(sizeof(shader_float<hlsl::lang_tag>) == sizeof(float) &&
               alignof(shader_float<hlsl::lang_tag>) == alignof(float));
+static_assert(sizeof(shader_double<hlsl::lang_tag>) == sizeof(double) &&
+              alignof(shader_double<hlsl::lang_tag>) == alignof(double));
 
 // What a function gives for a shader_float is one as well, so that
 // saturate(s).xxx, max(s, t) % 1.0 and c ? s : max(s, t) work
@@ -260,17 +329,19 @@ template <class Lg, class R>
 constexpr auto shader_result(const R& r) {
     if constexpr (std::is_same_v<R, float>)
         return shader_float<Lg>(r);
+    else if constexpr (std::is_same_v<R, double>)
+        return shader_value<Lg>(r);
     else
         return r;
 }
 // The library's own functions get it as a component, the way v.x arrives
 template <class S>
-    requires(!is_shader_float_v<S>)
+    requires(!is_shader_scalar_v<S>)
 SHADER_MATH_INLINE const S& shader_arg(const S& s) {
     return s;
 }
-template <class Lg>
-SHADER_MATH_INLINE const swz<float, 1, Lg, 0>& shader_arg(const shader_float<Lg>& s) {
+template <class T, class Lg>
+SHADER_MATH_INLINE const swz<T, 1, Lg, 0>& shader_arg(const shader_scalar<T, Lg>& s) {
     return s.x;
 }
 
@@ -346,46 +417,46 @@ constexpr bool same_members(const T& a, const T& b) {
 
 }  // namespace detail
 
-// The scalar functions with a shader_float in at least one place. HLSL's floor,
+// The scalar functions with a shader_scalar in at least one place. HLSL's floor,
 // ceil, round and trunc still give a float: int i = floor(s) is common, and a
 // shader_float needs int(s).
 #define SM_SYNTAX_BODY1(name)                                                 \
     {                                                                         \
         return detail::shader_result<Lg>(SM_NS::name(detail::shader_arg(a))); \
     }
-#define SM_SYNTAX_FN1(name)              \
-    template <std::same_as<lang_tag> Lg> \
-    SHADER_MATH_INLINE auto name(const detail::shader_float<Lg>& a) SM_SYNTAX_BODY1(name)
+#define SM_SYNTAX_FN1(name)                                                                   \
+    template <class T, std::same_as<lang_tag> Lg>                                             \
+    SHADER_MATH_INLINE auto name(const detail::shader_scalar<T, Lg>& a) SM_SYNTAX_BODY1(name)
 #define SM_SYNTAX_BODY2(name)                                                                        \
     {                                                                                                \
         return detail::shader_result<Lg>(SM_NS::name(detail::shader_arg(a), detail::shader_arg(b))); \
     }
-#define SM_SYNTAX_FN2(name)                                                                                                  \
-    template <std::same_as<lang_tag> Lg>                                                                                     \
-    SHADER_MATH_INLINE auto name(const detail::shader_float<Lg>& a, const detail::shader_float<Lg>& b) SM_SYNTAX_BODY2(name) \
-    template <std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> A>                                                        \
-    SHADER_MATH_INLINE auto name(const A& a, const detail::shader_float<Lg>& b) SM_SYNTAX_BODY2(name)                        \
-    template <std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> B>                                                        \
-    SHADER_MATH_INLINE auto name(const detail::shader_float<Lg>& a, const B& b) SM_SYNTAX_BODY2(name)
+#define SM_SYNTAX_FN2(name)                                                                                                            \
+    template <class TA, class TB, std::same_as<lang_tag> Lg>                                                                           \
+    SHADER_MATH_INLINE auto name(const detail::shader_scalar<TA, Lg>& a, const detail::shader_scalar<TB, Lg>& b) SM_SYNTAX_BODY2(name) \
+    template <class TA, std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> B>                                                        \
+    SHADER_MATH_INLINE auto name(const detail::shader_scalar<TA, Lg>& a, const B& b) SM_SYNTAX_BODY2(name)                             \
+    template <class TB, std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> A>                                                        \
+    SHADER_MATH_INLINE auto name(const A& a, const detail::shader_scalar<TB, Lg>& b) SM_SYNTAX_BODY2(name)
 #define SM_SYNTAX_BODY3(name)                                                                                               \
     {                                                                                                                       \
         return detail::shader_result<Lg>(SM_NS::name(detail::shader_arg(a), detail::shader_arg(b), detail::shader_arg(c))); \
     }
-#define SM_SYNTAX_FN3(name)                                                                                                                                     \
-    template <std::same_as<lang_tag> Lg>                                                                                                                        \
-    SHADER_MATH_INLINE auto name(const detail::shader_float<Lg>& a, const detail::shader_float<Lg>& b, const detail::shader_float<Lg>& c) SM_SYNTAX_BODY3(name) \
-    template <std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> A>                                                                                           \
-    SHADER_MATH_INLINE auto name(const A& a, const detail::shader_float<Lg>& b, const detail::shader_float<Lg>& c) SM_SYNTAX_BODY3(name)                        \
-    template <std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> B>                                                                                           \
-    SHADER_MATH_INLINE auto name(const detail::shader_float<Lg>& a, const B& b, const detail::shader_float<Lg>& c) SM_SYNTAX_BODY3(name)                        \
-    template <std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> A, detail::ShaderOperand<Lg> B>                                                              \
-    SHADER_MATH_INLINE auto name(const A& a, const B& b, const detail::shader_float<Lg>& c) SM_SYNTAX_BODY3(name)                                               \
-    template <std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> C>                                                                                           \
-    SHADER_MATH_INLINE auto name(const detail::shader_float<Lg>& a, const detail::shader_float<Lg>& b, const C& c) SM_SYNTAX_BODY3(name)                        \
-    template <std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> A, detail::ShaderOperand<Lg> C>                                                              \
-    SHADER_MATH_INLINE auto name(const A& a, const detail::shader_float<Lg>& b, const C& c) SM_SYNTAX_BODY3(name)                                               \
-    template <std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> B, detail::ShaderOperand<Lg> C>                                                              \
-    SHADER_MATH_INLINE auto name(const detail::shader_float<Lg>& a, const B& b, const C& c) SM_SYNTAX_BODY3(name)
+#define SM_SYNTAX_FN3(name)                                                                                                                                                    \
+    template <class TA, class TB, class TC, std::same_as<lang_tag> Lg>                                                                                                         \
+    SHADER_MATH_INLINE auto name(const detail::shader_scalar<TA, Lg>& a, const detail::shader_scalar<TB, Lg>& b, const detail::shader_scalar<TC, Lg>& c) SM_SYNTAX_BODY3(name) \
+    template <class TA, class TB, std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> C>                                                                                      \
+    SHADER_MATH_INLINE auto name(const detail::shader_scalar<TA, Lg>& a, const detail::shader_scalar<TB, Lg>& b, const C& c) SM_SYNTAX_BODY3(name)                             \
+    template <class TA, class TC, std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> B>                                                                                      \
+    SHADER_MATH_INLINE auto name(const detail::shader_scalar<TA, Lg>& a, const B& b, const detail::shader_scalar<TC, Lg>& c) SM_SYNTAX_BODY3(name)                             \
+    template <class TB, class TC, std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> A>                                                                                      \
+    SHADER_MATH_INLINE auto name(const A& a, const detail::shader_scalar<TB, Lg>& b, const detail::shader_scalar<TC, Lg>& c) SM_SYNTAX_BODY3(name)                             \
+    template <class TA, std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> B, detail::ShaderOperand<Lg> C>                                                                   \
+    SHADER_MATH_INLINE auto name(const detail::shader_scalar<TA, Lg>& a, const B& b, const C& c) SM_SYNTAX_BODY3(name)                                                         \
+    template <class TB, std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> A, detail::ShaderOperand<Lg> C>                                                                   \
+    SHADER_MATH_INLINE auto name(const A& a, const detail::shader_scalar<TB, Lg>& b, const C& c) SM_SYNTAX_BODY3(name)                                                         \
+    template <class TC, std::same_as<lang_tag> Lg, detail::ShaderOperand<Lg> A, detail::ShaderOperand<Lg> B>                                                                   \
+    SHADER_MATH_INLINE auto name(const A& a, const B& b, const detail::shader_scalar<TC, Lg>& c) SM_SYNTAX_BODY3(name)
 
 namespace hlsl {
 #define SM_NS ::shader_math::hlsl
@@ -442,6 +513,8 @@ namespace detail::syntax_names {
 using sm_hlsl_float = shader_float<hlsl::lang_tag>;
 using sm_glsl_float = shader_float<glsl::lang_tag>;
 using sm_plain_float = float;
+using sm_hlsl_double = shader_double<hlsl::lang_tag>;
+using sm_glsl_double = shader_double<glsl::lang_tag>;
 #if defined(SHADER_MATH_HAS_HALF)
 using hlsl::sm_hlsl_float16;
 using glsl::sm_glsl_float16;
@@ -458,8 +531,46 @@ template <ShaderStruct T>
 constexpr bool operator==(const T& a, const T& b) {
     return same_members(a, b);
 }
+// + - * / on the components of double vectors: C++ gives a plain double for
+// v.x * v.y, which would be a literal next to a float. Found by name only
+// where the headers are used, so that other code keeps its double.
+template <class S>
+concept DoubleComp = std::is_class_v<S> && !is_shader_scalar_v<S> && !is_fvec_v<S> && CvtScalar<S, double> &&
+                     std::is_same_v<typename scalar_value<S>::type, double> && !std::is_void_v<typename scalar_lang<S>::type>;
+template <class A, class B>
+concept DoubleComps = (DoubleComp<A> && ShaderOperand<B, typename scalar_lang<A>::type>) ||
+                      (DoubleComp<B> && ShaderOperand<A, typename scalar_lang<B>::type>);
+template <class A, class B>
+using double_comps_t = shader_value<std::conditional_t<DoubleComp<A>, typename scalar_lang<A>::type, typename scalar_lang<B>::type>>;
+// The others are for the pairs that the operators of a language take as well
+// (a half scalar and v.x), where they are the more constrained ones.
+#define SM_COMP_OP(sym)                                                                      \
+    template <class A, class B>                                                              \
+        requires DoubleComps<A, B>                                                           \
+    constexpr double_comps_t<A, B> operator sym(const A& a, const B& b) {                    \
+        return double_comps_t<A, B>(static_cast<double>(a) sym static_cast<double>(b));      \
+    }                                                                                        \
+    template <class A, class B>                                                              \
+        requires(DoubleComps<A, B> && GlslArith<A, B>)                                       \
+    constexpr double_comps_t<A, B> operator sym(const A& a, const B& b) {                    \
+        return double_comps_t<A, B>(static_cast<double>(a) sym static_cast<double>(b));      \
+    }                                                                                        \
+    template <class A, class B>                                                              \
+        requires(DoubleComps<A, B> && HlslArith<A, B>)                                       \
+    constexpr double_comps_t<A, B> operator sym(const A& a, const B& b) {                    \
+        return double_comps_t<A, B>(static_cast<double>(a) sym static_cast<double>(b));      \
+    }
+SM_COMP_OP(+)
+SM_COMP_OP(-)
+SM_COMP_OP(*)
+SM_COMP_OP(/)
+#undef SM_COMP_OP
+template <DoubleComp A>
+constexpr double_comps_t<A, A> operator-(const A& a) {
+    return double_comps_t<A, A>(-static_cast<double>(a));
+}
 template <class T>
-using sm_elem = std::conditional_t<is_shader_float_v<T>, float, T>;
+using sm_elem = typename std::conditional_t<is_shader_scalar_v<T>, scalar_value<T>, std::type_identity<T>>::type;
 template <class T = float, int N = 4>
 using sm_hlsl_vector = hlsl::vector<sm_elem<T>, N>;
 template <class T = float, int R = 4, int C = 4>
@@ -478,6 +589,7 @@ SHADER_MATH_INLINE auto sm_syntax_length(const V& v) {
 namespace detail::hlsl_inout {
 #define SM_NS ::shader_math::hlsl
 using sm_hlsl_float = syntax_names::sm_hlsl_float&;
+using sm_hlsl_double = syntax_names::sm_hlsl_double&;
 using sm_plain_float = float&;
 using sm_int = int&;
 using sm_bool = bool&;
@@ -519,6 +631,7 @@ using sm_hlsl_float16 = SM_NS::float16_t&;
 namespace detail::glsl_inout {
 #define SM_NS ::shader_math::glsl
 using sm_glsl_float = syntax_names::sm_glsl_float&;
+using sm_glsl_double = syntax_names::sm_glsl_double&;
 using sm_plain_float = float&;
 using sm_int = int&;
 using sm_bool = bool&;

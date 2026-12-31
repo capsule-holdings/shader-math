@@ -194,9 +194,9 @@ SHADER_MATH_INLINE fvec<2, scalar_call_t<S...>, Lg> lane_of(const X& x) {
 }
 using lang_tag = hlsl::lang_tag;
 
-// Scalars only, one of them a shader_float
+// Scalars only, one of them a shader_scalar
 template <class... As>
-inline constexpr bool shader_scalars_v = (is_shader_float_v<As> || ...) && (CvtScalar<As, float> && ...);
+inline constexpr bool shader_scalars_v = (is_shader_scalar_v<As> || ...) && (CvtScalar<As, float> && ...);
 
 // Plain C++ integers of the element types that convert to a common one in Lg
 template <class Lg, class A, class... S>
@@ -227,7 +227,7 @@ using sign_elem_t = std::conditional_t<is_glsl_v<Lg>, A, std::int32_t>;
     }
 
 // ... for a function that syntax.hpp overloads for scalar calls with a
-// shader_float: As&& would be the better match for a variable
+// shader_scalar: As&& would be the better match for a variable
 #define SHADER_MATH_LANG_FORWARD_FN(name) \
     SHADER_MATH_LANG_FORWARD_FN_IF(name, (::shader_math::detail::FnArgs<lang_tag, As...>))
 #define SHADER_MATH_LANG_FORWARD_FN_IF(name, cond) \

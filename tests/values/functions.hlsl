@@ -1287,3 +1287,127 @@ float2 f(uint2 p, uint2 s) { return (p + 0.5) / (s + 1) * 2 - 1; }
 
 //@ select_parity
 float2 f(uint2 p) { return select(p % 2 == 0, float2(1, 2), float2(3, 4)); }
+
+//@ dbl_mix
+double f(double a, float b) { return a * b; }
+double f2(double a, float b) { double c = a + b; c = c * b - a / b; return c; }
+
+//@ dbl_chain
+double f(double a, float b, int c) { return a * a * b + c * a - b * 0.5 + a * 0.1; }
+
+//@ dbl_cast
+double f(double a, float b) { return double(a * b) + (double)(b * a) * 3; }
+
+//@ dbl_third
+double f(float b) { double a = 1.0; a = a / 3; return a * b; }
+
+//@ dbl_literal
+double f(double a) { return 2.0 * a - 1 + a / 3.0; }
+
+//@ dbl_cmp
+bool f(double a, float b) { return a * b < b * a + 1 && a != b || a > 0; }
+
+//@ dbl_ternary
+double f(bool c, double a, float b) { return (c ? a : double(b)) + (c ? a : 1.0) + (c ? double(b) : a * 2.0) + (c ? a * 3.0 : a) + (c ? a * b : 1.0) + (c ? a * b : 0); }
+
+//@ dbl_compound
+double f(double a, float b, int i) { a += b; a *= 2; a -= 0.1; a /= b + 7; a += i; a = -a; ++a; a--; return a; }
+
+//@ dbl_float_compound
+float f(double a, float b) { b += a; b *= (float)a; b = b - a * 0.5; return b; }
+
+//@ dbl_conv
+float f(double a) { float b = a; int i = (int)a; uint u = (uint)abs(a); return b + i + u; }
+float3 g(double a) { float3 v = a; return v + (float)a; }
+
+//@ dbl_bool
+bool f(double a) { bool b = a; return b && a || !a; }
+int g(double a) { if (a) return 1; return a > 1 ? 2 : 3; }
+
+//@ dbl_vec_ctor
+double3 f(double a, float b, int c) { return double3(a, b, c) + double3(a, a, a) * b; }
+float3 g(double a, float b) { return float3(a, b, a * b); }
+
+//@ dbl_vec_ops
+double3 f(double3 v, double s) { return v * s + s / (v + 9) - s; }
+double2 g(double2 v, double s) { v *= s; v += s; v.x = s; v.y -= s; return v; }
+
+//@ dbl_fvec_ops
+double3 f(float3 v, double s) { return v * s + s; }
+float3 g(float3 v, double s) { v *= s; v -= s; v.x = s; return v; }
+
+//@ dbl_comp
+double f(double3 v, float s) { return v.x * v.y * s + v.z * s; }
+double g(double2 v, double s) { double a = v.x; a += v.y; return a * s + v.y / s; }
+
+//@ dbl_dot
+double f(double3 a, double3 b, float s) { return dot(a, b) * s; }
+double g(double3 a, double s) { return dot(a, a) / s + dot(a, s); }
+
+//@ dbl_funcs
+double f(double a, double b) { return abs(a) + min(a, b) + max(a, 0) + clamp(a, -1, 1) + max(b, 0.5); }
+double g(double a, float b) { return max(a, b) + min(b, a) + abs(a * b) * 0.1; }
+
+//@ dbl_mad
+double f(double a, double b, double c) { return mad(a, b, c) + fma(a, b, c); }
+
+//@ dbl_sign_sat
+double f(double a) { return saturate(a) + sign(a); }
+
+//@ dbl_array
+double f(double a[3], int i) { a[i] *= 0.1; a[i + 1] += a[i]; return a[0] + a[1] + a[2]; }
+
+//@ dbl_struct
+struct S { double a; float b; double3 c; };
+S f(S s) { s.a *= s.b; s.c *= s.a; s.c.y += s.b; return s; }
+
+//@ dbl_inout
+void g(inout double a, out double b, float k) { a *= k; b = a + 0.1; }
+double2 f(double a, float k) { double b; g(a, b, k); return double2(a, b); }
+double2 h(double2 v, float k) { g(v.x, v.y, k); return v; }
+
+//@ dbl_static
+static const double K = 0.1; static const double T[2] = { 0.3, 2 };
+double f(float a, int i) { return a * K + T[i & 1] * a; }
+
+//@ dbl_horner
+double f(double x) { double r = 0; for (int i = 0; i < 8; ++i) r = r * x + 1.0 / (1 << i); return r; }
+
+//@ dbl_default
+double g(double a, double b = 0.1) { return a * b; }
+double f(float a) { return g(a) + g(a, a) + g(2); }
+
+//@ dbl_overload
+double g(double a) { return a * 0.1; } float g(float a) { return a * 2; }
+double f(double a, float b) { return g(a) + g(b) + g(a * b); }
+
+//@ dbl_int
+double f(int a, uint b, double c) { return a * c + b / c + a + (a - 7) * c; }
+
+//@ dbl_swz
+double3 f(double a) { return a.xxx * a.x + a.xx.xyx; }
+
+//@ dbl_mat
+double3 f(double3x3 m, double3 v, double s) { m *= s; return mul(m, v) * s; }
+double g(double2x2 m, float s) { return m._m00 * s + m[1][0] * s + m._m11 * m._m01 * s; }
+
+//@ dbl_loop
+double f(double a) { for (double t = 0; t < 1; t += 0.25) a += t * a; return a; }
+
+//@ dbl_asuint
+uint2 f(double a) { uint l, h; asuint(a, l, h); return uint2(l, h); }
+double g(double a) { uint l, h; asuint(a, l, h); return asdouble(l, h) * 2; }
+
+//@ dbl_neg_nested
+double f(double a, float b) { return -(a - -b) * -a + (+a); }
+
+//@ dbl_tpl
+template <typename T> T sq(T a) { return a * a; }
+double f(double a, float b) { return sq(a) + sq<double>(b); }
+
+//@ dbl_member_fn
+struct A { double s; double add(double x) { s += x; return s; } };
+double f(double x, float y) { A a; a.s = x; double p = a.add(y); return p * a.add(x * y); }
+
+//@ dbl_int64
+double f(int64_t a, double b) { return a * b + (double)a; }

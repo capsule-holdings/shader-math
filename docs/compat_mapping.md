@@ -381,7 +381,7 @@ DXC, so shader-math rejects them. What is left:
   type (`int2(1.5)` or `float2(iv)`)
 - A plain `double` variable next to vectors counts as an unsuffixed literal, which has the same type in C++
   (`max(half3, d)`, GLSL `vec3 + d`, HLSL `v % d`). On the left of a compound assignment it can only be a variable, and
-  stays a double (HLSL `d += a`)
+  stays a double (HLSL `d += a`). Between the opt-in syntax headers `double` is a class, so a variable is told from a literal
 - GLSL float vectors with a 64-bit integer scalar (`v * n` with a `size_t`), and 64-bit integer vectors with a float
   literal, which shader-math accepts
 - GLSL functions whose arguments are all plain scalars, one of them half and one an integer or a double, and the 8-bit

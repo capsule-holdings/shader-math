@@ -202,6 +202,7 @@ void bend(inout float3 p, float t) {
 | シェーダーのコード | ヘッダーの間での扱い |
 | --- | --- |
 | `s.xxx`、HLSL の `s % t`、GLSL の `float(v)` | `float` が、これらを持つクラスになる。関数と演算子は `v.x` と同じように受け取る。`half` には無い |
+| `double d = 0.5; d * s` | `double` もクラスになり、`float s` との `d * s` は `double` になる。（C++ では `double` の変数とリテラルの `0.5` を区別できず、リテラルは `float` として扱う必要がある） |
 | `in float3 c` | `in` は無視する |
 | `inout float3 p`、`out float s` | 参照になる。1 成分は `f(v.x)`、HLSL の `f(m._11)` と渡せる (bool は不可)。スウィズルと `v[i]` は `f(ext::ref(v.xyz))` と書く。`inout float a[3]` はコンパイルエラー |
 | シェーダーの構造体の `inout Ray r` | 関数の前に `struct Ray; SHADER_MATH_INOUT_TYPE(Ray);` が要る。無いとコンパイルエラー |
@@ -220,12 +221,17 @@ void bend(inout float3 p, float t) {
 - `c ? s : 1.0` と `c ? s : dot(a, b)` は書けるが、相手が half、`uint`、ベクトルのときは、C++ では共通の型が決まらない。
   `c ? s : float(u)`、`c ? float3(s) : v`、`c ? v.xy : float2(0)` と書く。相手が C++ の `float` のときも同じで、`1.0f`、`v.x * v.y`、HLSL の
   `floor` `ceil` `round` `trunc` の結果がこれに当たる。`c ? s : float(1.0f)` と書く
-- `int i = s;` と `double d = s;` は `int(s)`、`double(s)` と書く
+- `int i = s;` は `int(s)` と書く
+- double では、`c ? d : 1.0` と `c ? d * s : 1.0` は書ける。double を返すシェーダーの関数 `f` は `c ? f(x) : double(1.0)` と書く。HLSL の
+  `c ? d : s` は、互いに変換できて型が決まらないので `c ? d : double(s)` と書く
+- 結果が C++ の `double` になる式は、`float` の隣ではリテラルとみなす。`determinant(m)`、double ベクトルの成分だけを渡した関数
+  （`max(v.x, v.y)`）、`v[0] * v[1]`、`const` のベクトルの `v[0]` がこれに当たる。`double(determinant(m)) * s` と書く
+- C++ のコードは、シェーダーの関数から `double` を受け取れる（`double r = f(x);`）。メンバーや変数からは `static_cast<double>(o.r)` と書く
 - `vector<float, 3>` と `matrix<float, 3, 3>` は `float3`、`float3x3` と同じ型になる。ただし `vector<T, 3>` を引数に取る関数テンプレートでは、
   `T` が推論されない
 - シェーダー側に `float` 用と `float3` 用のオーバーロードがある関数は、HLSL ではリテラルや `v.x` で呼ぶとあいまいになる。`f(float(2.0))` と書くか、
-  begin の前に `SHADER_MATH_SYNTAX_PLAIN_FLOAT` を定義する。このとき `float` は C++ の型のまま（リテラルで呼べるが、`s.xxx` は使えない）
-- 外側からは、こうした関数に普通の `float` を渡せて、結果も `float` に変換できる。ただし `out` や `inout float` の引数は別で、
+  begin の前に `SHADER_MATH_SYNTAX_PLAIN_FLOAT` を定義する。このとき `float` と `double` は C++ の型のまま（リテラルで呼べるが、`s.xxx` は使えない）
+- 外側からは、こうした関数に普通の `float` を渡せて、結果も `float` に変換できる。ただし `out` や `inout float`（`double` も同じ）の引数は別で、
   ヘッダーの間で宣言した変数が要る
 - `dot`、`length`、`distance` という名前の自分の関数は、ヘッダーの間では宣言できない（この名前は、呼び出しにシェーダーの型を与えるマクロに
   なっている）。同じ名前のメンバーや変数は使える

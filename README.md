@@ -206,6 +206,7 @@ void bend(inout float3 p, float t) {
 | Shader code | Between the headers |
 | --- | --- |
 | `s.xxx`, HLSL `s % t`, GLSL `float(v)` | `float` is a class that has them. Functions and operators take it as they take `v.x`. `half` has none |
+| `double d = 0.5; d * s` | `double` is a class as well, so `d * s` with a `float s` is a `double`. (C++ cannot tell a variable of its own `double` from the literal `0.5`, which has to be a `float` there) |
 | `in float3 c` | `in` is nothing |
 | `inout float3 p`, `out float s` | A reference. `f(v.x)` and HLSL `f(m._11)` work, but not with a bool; a swizzle or `v[i]` needs `f(ext::ref(v.xyz))`, and `inout float a[3]` does not compile |
 | `inout Ray r` with a struct of the shader | Needs `struct Ray; SHADER_MATH_INOUT_TYPE(Ray);` before the function; without it, it does not compile |
@@ -224,12 +225,17 @@ void bend(inout float3 p, float t) {
 - `c ? s : 1.0` and `c ? s : dot(a, b)` work, but next to a half, a `uint` or a vector C++ finds no common type: write
   `c ? s : float(u)`, `c ? float3(s) : v`, `c ? v.xy : float2(0)`. The same holds next to a C++ `float`, which is what `1.0f`, `v.x * v.y` and HLSL's
   `floor` `ceil` `round` `trunc` are: `c ? s : float(1.0f)`
-- `int i = s;` and `double d = s;` need `int(s)` and `double(s)`
+- `int i = s;` needs `int(s)`
+- With a double, `c ? d : 1.0` and `c ? d * s : 1.0` work. Write `c ? f(x) : double(1.0)` for a function `f` of the shader that returns a
+  double, and in HLSL `c ? d : double(s)`, because both convert to each other there
+- A result that is a plain C++ `double` counts as a literal next to a `float`: `determinant(m)`, a function of the components of double
+  vectors only (`max(v.x, v.y)`), `v[0] * v[1]`, and `v[0]` of a `const` vector. Write `double(determinant(m)) * s`
+- C++ code gets a `double` from a shader function (`double r = f(x);`). From a member or a variable it takes `static_cast<double>(o.r)`
 - `vector<float, 3>` and `matrix<float, 3, 3>` are `float3` and `float3x3`, but a function template with a `vector<T, 3>` parameter does
   not deduce `T`
 - A shader function overloaded for `float` and `float3` is ambiguous when called with a literal or `v.x` in HLSL. Write `f(float(2.0))`, or
-  define `SHADER_MATH_SYNTAX_PLAIN_FLOAT` before `begin`: `float` stays the C++ type then (literals work, and there is no `s.xxx`)
-- Outside, such a function takes `float` arguments as usual, and its result converts to `float`. Not for an `out` or `inout float`
+  define `SHADER_MATH_SYNTAX_PLAIN_FLOAT` before `begin`: `float` and `double` stay the C++ types then (literals work, and there is no `s.xxx`)
+- Outside, such a function takes `float` arguments as usual, and its result converts to `float`. Not for an `out` or `inout float` (or `double`)
   parameter, which needs a variable declared between the headers
 - A function of your own named `dot`, `length` or `distance` cannot be declared between the headers (the names are macros there
   that give the calls their shader type); a member or a variable of that name can

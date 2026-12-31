@@ -910,3 +910,115 @@ float f(vec2 a) { return a.s * a.t + a.r - a.g; }
 
 //@ uint_shift_int
 uint f(uint a, int s) { return a >> s | a << (32 - s); }
+
+//@ dbl_mix_2
+double f(double a, float b) { return a * b; }
+double f2(double a, float b) { double c = a + b; c = c * b - a / b; return c; }
+
+//@ dbl_chain
+double f(double a, float b, int c) { return a * a * b + c * a - b * 0.5 + a * 0.5; }
+
+//@ dbl_cast
+double f(double a, float b) { return double(a * b) + double(b * a) * 3; }
+
+//@ dbl_third
+double f(float b) { double a = 1.0; a = a / 3; return a * b; }
+
+//@ dbl_literal
+double f(double a) { return 2.0 * a - 1 + a / 3.0; }
+
+//@ dbl_cmp
+bool f(double a, float b) { return a * b < b * a + 1 && a != b || a > 0; }
+
+//@ dbl_ternary
+double f(bool c, double a, float b) { return (c ? a : b) + (c ? a : 1.0) + (c ? b : a) + (c ? a * 3.0 : a) + (c ? a * b : 1.0) + (c ? a * b : 0); }
+
+//@ dbl_compound
+double f(double a, float b, int i) { a += b; a *= 2; a -= 0.5; a /= b + 7; a += i; a = -a; ++a; a--; return a; }
+
+//@ dbl_conv
+float f(double a) { float b = float(a); int i = int(a); uint u = uint(abs(a)); return b + i + u; }
+double g(float a, int b, uint c) { double d = a; double e = b; e += c; return d * e; }
+
+//@ dbl_bool
+bool f(double a) { return bool(a); }
+int g(double a) { return a > 1 ? 2 : 3; }
+
+//@ dbl_vec_ctor
+dvec3 f(double a, float b, int c) { return dvec3(a, b, c) + dvec3(a) * b; }
+vec3 g(double a, float b) { return vec3(a, b, a * b) + vec3(a); }
+
+//@ dbl_vec_ops
+dvec3 f(dvec3 v, double s) { return v * s + s / (v + 9) - s; }
+dvec2 g(dvec2 v, double s) { v *= s; v += s; v.x = s; v.y -= s; return v; }
+
+//@ dbl_fvec_ops
+dvec3 f(vec3 v, double s) { return v * s + s; }
+
+//@ dbl_comp
+double f(dvec3 v, float s) { return v.x * v.y * s + v.z * s; }
+double g(dvec2 v, double s) { double a = v.x; a += v.y; return a * s + v.y / s; }
+
+//@ dbl_dot
+double f(dvec3 a, dvec3 b, float s) { return dot(a, b) * s + length(a) * s; }
+double g(dvec3 a, double s) { return dot(a, a) / s + distance(a, a * s) * s; }
+
+//@ dbl_funcs_2
+double f(double a, double b) { return abs(a) + min(a, b) + max(a, 0.0) + clamp(a, -1.0, 1.0) + max(b, 0.5) + floor(a) + fract(b) + ceil(a) + trunc(b) + sqrt(abs(a)) + sign(b) + mod(a, 0.7) + round(a * 1.1); }
+double g(double a, float b) { return max(a, b) + min(b, a) + abs(a * b) * 0.5 + mix(a, b, 0.25) + step(a, b) + smoothstep(0.0, 9.0, a) + inversesqrt(a * a + 1); }
+
+//@ dbl_fma
+double f(double a, double b, double c) { return fma(a, b, c) + fma(a, 0.5, c); }
+
+//@ dbl_array
+double f(double a[3], int i) { a[i] *= 0.5; a[i + 1] += a[i]; return a[0] + a[1] + a[2]; }
+
+//@ dbl_struct
+struct S { double a; float b; dvec3 c; };
+S f(S s) { s.a *= s.b; s.c *= s.a; s.c.y += s.b; return s; }
+S g(float x) { return S(x, x, dvec3(x)); }
+bool h(S a, S b) { return a == b || a == a; }
+
+//@ dbl_inout
+void g(inout double a, out double b, float k) { a *= k; b = a + 0.5; }
+dvec2 f(double a, float k) { double b; g(a, b, k); return dvec2(a, b); }
+dvec2 h(dvec2 v, float k) { g(v.x, v.y, k); return v; }
+
+//@ dbl_const
+const double K = 1.0 / 3;
+double f(float a) { return a * K + K; }
+
+//@ dbl_horner
+double f(double x) { double r = 0; for (int i = 0; i < 8; ++i) r = r * x + 1.0 / (1 << i); return r; }
+
+//@ dbl_overload
+double g(double a) { return a * 0.5; } float g(float a) { return a * 2; }
+double f(double a, float b) { return g(a) + g(b) + g(a * b); }
+
+//@ dbl_int
+double f(int a, uint b, double c) { return a * c + b / c + a + (a - 7) * c; }
+
+//@ dbl_mat
+dvec3 f(dmat3 m, dvec3 v, double s) { m *= s; return m * v * s; }
+double g(dmat2 m, float s) { return m[0].x * s + m[1][0] * s + double(determinant(m)) * s; }
+dmat2 h(double s, mat2 m) { return dmat2(s) + m * s; }
+
+//@ dbl_loop
+double f(double a) { for (double t = 0; t < 1; t += 0.25) a += t * a; return a; }
+
+//@ dbl_pack
+uvec2 f(double a) { return unpackDouble2x32(a); }
+double g(double a) { return packDouble2x32(unpackDouble2x32(a)) * 2; }
+
+//@ dbl_neg_nested
+double f(double a, float b) { return -(a - -b) * -a + (+a); }
+
+//@ dbl_int64
+double f(int64_t a, double b) { return a * b + double(a); }
+
+//@ dbl_modf
+dvec2 f(double a) { double i; double r = modf(a * 3, i); return dvec2(r, i); }
+float g(double a) { int e; double m = frexp(a, e); return float(ldexp(m, e)) + e; }
+
+//@ dbl_isnan
+bvec2 f(double a) { return bvec2(isnan(a), isinf(a)); }

@@ -69,6 +69,9 @@ inline void O_f(float v) { store_output(v); }
 inline void O_h(::shader_math::hlsl::half v) { store_output(v); }
 #endif
 inline void O_d(double v) { store_output(v); }
+// a double variable between the syntax headers converts explicitly
+template <class Lg>
+void O_d(const ::shader_math::detail::shader_scalar<double, Lg>& v) { store_output(static_cast<double>(v)); }
 inline void O_i(std::int32_t v) { store_output(v); }
 inline void O_u(std::uint32_t v) { store_output(v); }
 inline void O_s(std::int16_t v) { store_output(v); }

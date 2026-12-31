@@ -207,13 +207,17 @@ struct SHADER_MATH_MAY_ALIAS swz_store<3, T, N, glsl::lang_tag, I0, I1, I2> {
 #  undef SM_NGEN3
 #endif
 
-// The float of the opt-in syntax headers (syntax.hpp)
+// The float and double of the opt-in syntax headers (syntax.hpp)
+template <class T, class Lg>
+struct shader_scalar;
 template <class Lg>
-struct shader_float;
+struct shader_value;
 template <class S>
-inline constexpr bool is_shader_float_v = false;
+inline constexpr bool is_shader_scalar_v = false;
+template <class T, class Lg>
+inline constexpr bool is_shader_scalar_v<shader_scalar<T, Lg>> = true;
 template <class Lg>
-inline constexpr bool is_shader_float_v<shader_float<Lg>> = true;
+inline constexpr bool is_shader_scalar_v<shader_value<Lg>> = true;
 
 // Swizzle proxies. They live inside fvec's union; d overlays the register
 // storage. T = element type, N = parent vector width, Lg = language tag,
@@ -350,10 +354,10 @@ struct SHADER_MATH_MAY_ALIAS comp_base<T, N, Lg, I, false>
 #endif
 {
     SHADER_MATH_INLINE const swz<T, N, Lg, I>& self() const { return static_cast<const swz<T, N, Lg, I>&>(*this); }
-    // f(v.x) for an inout / out parameter (or shader_float&, which float is
-    // between the syntax headers)
+    // f(v.x) for an inout / out parameter (or shader_scalar&, which float
+    // and double are between the syntax headers)
     template <class S>
-        requires(std::is_same_v<S, T> || (std::is_same_v<S, shader_float<Lg>> && std::is_same_v<T, float>))
+        requires(std::is_same_v<S, T> || std::is_same_v<S, shader_scalar<T, Lg>>)
     SHADER_MATH_INLINE operator S&() & {
         return reinterpret_cast<S&>(static_cast<swz<T, N, Lg, I>&>(*this).d[I]);
     }

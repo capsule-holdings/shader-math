@@ -258,6 +258,42 @@ float bool_components(bool3 b, bool2x2 m, float s, int i) {
     return s < b[1] || b.y == s || s != s ? -1.0 : r + s * m[0][1] + m._m10 * s;
 }
 
+double times(double a, float b) { return a * b; }
+struct Orbit {
+    float64_t r;
+    double3 p;
+};
+void grow(inout double a, out double b, float k) {
+    a *= k;
+    b = a + 0.5;
+}
+double doubles(double a, float b, double3 v, int i) {
+    Orbit o;
+    o.r = a;
+    o.p = v * a;
+    double sum = b;            // all the digits of a stay from here on
+    sum += o.r * b + b * a - b / a + a * 2.0 + i * a;
+    sum += v.x * v.y * b + v[1] * b - (-v.z) * b;
+    sum += dot(v, v) * b + max(a, b) * b + abs(a) * b;
+    sum += i > 0 ? a : 1.0;
+    sum += i > 0 ? a * b : 1.0;
+    sum += i > 0 ? a * b : a;
+    sum += i > 0 ? a * b : 0;
+    double c;
+    grow(o.r, c, b);
+    grow(o.p.x, o.p.y, b);
+    return -sum + c * o.r + o.p.x + (a * b > b && a != b ? 1.0 : 0.0) + (a.xxx + v * 0.0).y;
+}
+#if defined(SHADER_MATH_HAS_HALF)
+// the operators for double components leave the others alone
+half half_elements(half2x3 m, half3 v, half h) { return m._21 - h + (h - m._11) + v.x * v[1]; }
+double half_and_double(half h, double3 v, double2x3 m, float b) { return (h * v.y) * b - (m._21 / h) * b; }
+#endif
+float narrowed(double a) {
+    float f = a;
+    f += a;
+    return f + double3(a).x * a;
+}
 #include <shader_math/syntax_end.hpp>
 
 // float stays the C++ float: overloads of float and float3 take a literal
@@ -373,13 +409,85 @@ mat3 rotation(float a) {
     return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0) * a;
 }
 
+double times(double a, float b) { return a * b; }
+struct Orbit {
+    float64_t r;
+    dvec3 p;
+};
+void grow(inout double a, out double b, float k) {
+    a *= k;
+    b = a + 0.5;
+}
+double doubles(double a, float b, dvec3 v, int i) {
+    Orbit o;
+    o.r = a;
+    o.p = v * a;
+    double sum = b;            // all the digits of a stay from here on
+    sum += o.r * b + b * a - b / a + a * 2.0 + i * a;
+    sum += v.x * v.y * b + v[1] * b - (-v.z) * b;
+    sum += dot(v, v) * b + max(a, b) * b + abs(a) * b;
+    sum += i > 0 ? a : 1.0;
+    sum += i > 0 ? a * b : 1.0;
+    sum += i > 0 ? a * b : a;
+    sum += i > 0 ? a * b : 0;
+    double c;
+    grow(o.r, c, b);
+    grow(o.p.x, o.p.y, b);
+    return -sum + c * o.r + o.p.x + (a * b > b && a != b ? 1.0 : 0.0) + (a.xxx + v * 0.0).y;
+}
+#if defined(SHADER_MATH_HAS_HALF)
+double half_and_double(shader_math::glsl::float16_t h, dvec3 v, float b) { return (h * v.y) * b - (v.x / h) * b; }
+#endif
 #include <shader_math/syntax_end.hpp>
 }  // namespace glsl_code
 
 // every word is back
 static_assert(std::is_same_v<float, decltype(1.0f)>);
 
+// what doubles() computes, in C++ doubles
+double plain_doubles(double a, double b, double x, double y, double z, int i) {
+    double sum = b;
+    sum += a * b + b * a - b / a + a * 2.0 + i * a;
+    sum += x * y * b + y * b + z * b;
+    sum += (x * x + y * y + z * z) * b + (a > b ? a : b) * b + (a < 0 ? -a : a) * b;
+    sum += i > 0 ? a : 1.0;
+    sum += i > 0 ? a * b : 1.0;
+    sum += i > 0 ? a * b : a;
+    sum += i > 0 ? a * b : 0;
+    const double r = a * b, c = r + 0.5;
+    return -sum + c * r + x * a * b + (a * b > b && a != b ? 1.0 : 0.0) + a;
+}
+
 void test_syntax() {
+    {
+        const double a = 1.1234567890123, x = 0.1234567890123, y = 2.3456789012345, z = 3.1415926535898;
+        const float b = 0.3f;
+        const auto near = [](double u, double v) { return (u > v ? u - v : v - u) < 1e-13; };
+        // a C++ caller gets a double back
+        double r = hlsl_code::times(a, b);
+        CHECK(r == a * static_cast<double>(b));
+        r = glsl_code::times(a, b);
+        CHECK(r == a * static_cast<double>(b));
+        for (int i = 0; i < 2; ++i) {
+            r = plain_doubles(a, static_cast<double>(b), x, y, z, i);
+            CHECK(near(hlsl_code::doubles(a, b, shader_math::hlsl::double3(x, y, z), i), r));
+            CHECK(near(glsl_code::doubles(a, b, shader_math::glsl::dvec3(x, y, z), i), r));
+        }
+#if defined(SHADER_MATH_HAS_HALF)
+        using shader_math::hlsl::half;
+        const half h = half(0.5f);
+        const float e = static_cast<float>(hlsl_code::half_elements(shader_math::hlsl::half2x3(half(3.0f)),
+                                                                    shader_math::hlsl::half3(half(2.0f)), h));
+        CHECK(e == 4.0f);
+        const double b2 = static_cast<double>(b), expected = 0.5 * y * b2 - x / 0.5 * b2;
+        r = hlsl_code::half_and_double(h, shader_math::hlsl::double3(x, y, z), shader_math::hlsl::double2x3(x), b);
+        CHECK(near(r, expected));
+        r = glsl_code::half_and_double(shader_math::glsl::float16_t(0.5f), shader_math::glsl::dvec3(x, y, z), b);
+        CHECK(near(r, expected));
+#endif
+        const float n = hlsl_code::narrowed(0.5);
+        CHECK(n == 1.25f);
+    }
     {
         using namespace shader_math::hlsl;
         namespace c = hlsl_code;
