@@ -1214,6 +1214,20 @@ SM_GLSL_HALF_COMPOUND(*)
 SM_GLSL_HALF_COMPOUND(/)
 #undef SM_GLSL_HALF_COMPOUND
 #endif
+// i += iv.x: the number on the left takes the operator above (enable_if: see below)
+#define SM_GLSL_INT_COMPOUND(sym)                                                        \
+    template <class A, class B, class = std::enable_if_t<std::is_class_v<B>>>            \
+        requires(detail::is_int_elem_v<A> && detail::GlslIntOp<A, B> &&                  \
+                 std::is_same_v<detail::gshort_t<A, B>, A>)                              \
+    SHADER_MATH_INLINE A& operator sym##=(A& a, const B& b) {                            \
+        return a = a sym b;                                                              \
+    }
+SM_GLSL_INT_COMPOUND(+)
+SM_GLSL_INT_COMPOUND(-)
+SM_GLSL_INT_COMPOUND(*)
+SM_GLSL_INT_COMPOUND(/)
+SM_GLSL_INT_COMPOUND(%)
+#undef SM_GLSL_INT_COMPOUND
 template <class A>
     requires(detail::GlslShortComponent<A> || detail::GlslIntOp<A, A>)
 SHADER_MATH_INLINE auto operator-(const A& a) {

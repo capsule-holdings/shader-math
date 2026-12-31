@@ -53,12 +53,20 @@ struct scalar_lang<shader_float<Lg>> {
     using type = Lg;
 };
 
+// HLSL: a component of a bool vector (b.x, b[i]), which counts as 0 or 1
+template <class S>
+inline constexpr bool is_bool_comp_v = false;
+template <>
+inline constexpr bool is_bool_comp_v<bref<hlsl::lang_tag>> = true;
+template <int N, int I>
+inline constexpr bool is_bool_comp_v<bswz<N, I, hlsl::lang_tag>> = true;
 // a scalar operand next to a shader_float: a number or a component
 template <class S, class Lg>
 concept ShaderOperand =
-    !is_shader_float_v<S> && CvtScalar<S, float> &&
-    (std::is_arithmetic_v<S> || is_half_elem_v<S> || std::is_same_v<typename scalar_lang<S>::type, Lg>) &&
-    (!is_glsl_v<Lg> || !std::is_same_v<typename scalar_value<S>::type, bool>);
+    (!is_shader_float_v<S> && CvtScalar<S, float> &&
+     (std::is_arithmetic_v<S> || is_half_elem_v<S> || std::is_same_v<typename scalar_lang<S>::type, Lg>) &&
+     (!is_glsl_v<Lg> || !std::is_same_v<typename scalar_value<S>::type, bool>)) ||
+    (!is_glsl_v<Lg> && is_bool_comp_v<S>);
 // a component of a double vector is a double; a plain double is a literal
 template <class S, class Lg>
 using shader_result_t =

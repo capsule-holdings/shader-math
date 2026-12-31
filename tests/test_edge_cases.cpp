@@ -161,6 +161,30 @@ void test_int_components() {
         CHECK(b.y / b.x == 0xFFFFFFFFu && b.y % b.x == 0xFFFFFFFFu && b.x - 1u == 0xFFFFFFFFu);
         static_assert(std::is_same_v<decltype(a.x + 1), int> && std::is_same_v<decltype(a.x * b.y), uint> &&
                       std::is_same_v<decltype(a.x << 1u), int> && std::is_same_v<decltype(a.x * 2.0f), float>);
+        // a number on the left of a component
+        int i = big;
+        i += a.w;
+        CHECK(i == big - 1);
+        i -= a.x;
+        CHECK(i == -2);
+        i = small;
+        i /= a.w;
+        CHECK(i == small);
+        i %= a.w;
+        CHECK(i == 0);
+        i = big;
+        i *= n.x;
+        CHECK(i == big - 32);
+        i /= a.z;
+        CHECK(i == -1);
+        uint j = 7u;
+        j += a.w;
+        CHECK(j == 6u);
+        j %= b.x;
+        CHECK(j == 0xFFFFFFFFu);
+        float g = 1.5f;
+        g += n.x;
+        CHECK(g == 34.5f);
         vec2 f(1.5f, 2.0f);
         f.x /= 2.0f;
         f.y++;

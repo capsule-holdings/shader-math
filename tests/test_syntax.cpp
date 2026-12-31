@@ -227,6 +227,14 @@ float added(float s) { return add(s, s * 2.0) + add(dot(s, s), s); }
 
 float mixed_types(float s, double3 d, uint3 u) { return float(s * d.x) + u.y * s; }
 
+// a component of a bool vector counts as 0 or 1
+float bool_components(bool3 b, bool2x2 m, float s, int i) {
+    float r = b[0] * s + b.y * s + (s - b[i]) + s / b.x;
+    r += b[0];
+    r *= b.z;
+    return s < b[1] || b.y == s || s != s ? -1.0 : r + s * m[0][1] + m._m10 * s;
+}
+
 #include <shader_math/syntax_end.hpp>
 
 // float stays the C++ float: overloads of float and float3 take a literal
@@ -362,6 +370,9 @@ void test_syntax() {
         CHECK(static_cast<float>(c::first(float4(7.0f, 1.0f, 2.0f, 3.0f))) == 7.0f);
         CHECK(c::truncated(2.75f) == 4);
         CHECK(static_cast<float>(c::mixed_types(2.0f, double3(0.5, 0.0, 0.0), uint3(1u, 3u, 0u))) == 7.0f);
+        // (3 + 0 + 2 + 3 + 1) * 1 + 3 + 0
+        CHECK(static_cast<float>(c::bool_components(bool3(true, false, true), bool2x2(false, true, false, true), 3.0f,
+                                                    2)) == 12.0f);
         const float3x3 m(1, 0, 0, 0, 1, 0, 0, 0, 1);
         CHECK(all(isfinite(c::matrices(m, v, 2.0f))));
         CHECK(static_cast<float>(c::control(1.5f, 0.5f, 3, v)) > 0.0f);

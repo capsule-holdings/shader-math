@@ -120,7 +120,7 @@ matrices is HLSL only (GLSL functions take only genType).
 | `round` | `round` / `roundEven` | ○ / ○ | .5 rounds to even (same as DXC; GLSL `round` has an implementation-defined direction, so it is made the same as `roundEven`). An unqualified scalar `round(s)` is ambiguous with libc++ / MSVC (△; write `hlsl::round(s)`) |
 | `frac` | `fract` | ○ / ○ | |
 | `fmod` (trunc-based, sign of x) | `mod` (floor-based, sign of y) | ○ / ○ | The meanings differ. `fmod(-7, 3) = -1`, `mod(-7, 3) = 2` |
-| `min` `max` `clamp` | Same names | ○ / ○ | A NaN operand is ignored (the D3D rule). Of two operands that compare equal, the two zeros, the second is returned. Same on all backends |
+| `min` `max` `clamp` | Same names | ○ / ○ | A NaN operand is ignored (the D3D rule). Of two operands that compare equal, the two zeros, the second is returned. Same on all backends, except that clang for ARM may return the other zero when one operand is a constant zero (it turns `a < 0.0f ? a : 0.0f` into `fminnm`) |
 | `saturate` | − | ○ / − | In GLSL, use `clamp(x, 0.0, 1.0)` |
 | `lerp` (`a + t*(b - a)`) | `mix` (`x*(1 - a) + y*a`) | ○ / ○ | They differ only in rounding |
 | − | `mix(x, y, bvec)` | − / ○ | y for true components. x and y are vectors of any type, bvecs included; a scalar is an error, as in GLSL |
