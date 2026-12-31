@@ -17,7 +17,7 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | Concept | HLSL | GLSL | shader-math | Notes |
 | --- | --- | --- | --- | --- |
 | float vector | `float2` to `float4` | `vec2` to `vec4` | ○ / ○ | `hlsl::float3` and `glsl::vec3` are distinct types. Conversion is explicit (`glsl::vec3(f)`) |
-| Template syntax | `vector<float, 3>` | − | ○ | `hlsl::vector<T = float, N = 4>`. `vector` without `<>` is △ (accepted by clang and gcc 14, rejected by gcc 13). `vector<bool, 3>` does not compile: write `bool3` |
+| Template syntax | `vector<float, 3>` | − | ○ | `hlsl::vector<T = float, N = 4>`. `vector` without `<>` is △ (accepted by clang and gcc 14, rejected by gcc 13). `vector<bool, 3>` is `bool3` |
 | half vector | `half2` to `half4` (when 16-bit types are enabled) | `f16vec2` to `f16vec4` (`GL_EXT_shader_explicit_arithmetic_types`) | ○ / ○ | Requires `_Float16` usable in C++ ("Types" in the README) |
 | half scalar | `half` | `float16_t` | ○ / △ | On ARM this is ambiguous with `::float16_t` from `arm_neon.h`, so write `glsl::float16_t` |
 | double vector | `double1` to `double4` | `dvec2` to `dvec4`, `f64vec2` to `f64vec4` | ○ / ○ | `sizeof(double3) == 32` (4 lanes). Distinct per language, explicit conversion across languages |

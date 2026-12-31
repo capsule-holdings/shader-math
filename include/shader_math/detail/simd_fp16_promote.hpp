@@ -147,6 +147,9 @@ struct hops {
     template <int I>
     static SHADER_MATH_INLINE hreg bcast(hreg v) { return splat(v.h[I]); }
 
+    // a float rounded to half
+    static SHADER_MATH_INLINE freg rounded(freg f) { return widen(narrow(f)); }
+
     static SHADER_MATH_INLINE hreg add(hreg a, hreg b) {
         return narrow(ops::add(widen(a), widen(b)));
     }
@@ -159,15 +162,15 @@ struct hops {
     static SHADER_MATH_INLINE hreg div(hreg a, hreg b) {
         return narrow(ops::div(widen(a), widen(b)));
     }
-    static SHADER_MATH_INLINE hreg neg(hreg a) { return narrow(ops::neg(widen(a))); }
     static SHADER_MATH_INLINE hreg fmadd(hreg a, hreg b, hreg c) {
         return narrow(ops::fmadd(widen(a), widen(b), widen(c)));
     }
 
-#if defined(SHADER_MATH_ISA_SSE2) && !defined(SHADER_MATH_HAS_F16C)
+#if defined(SHADER_MATH_ISA_SSE2)
     // the sum of the first N lanes, four in pairs, (x + y) + (z + w); every
-    // addition rounds to half. In registers: compilers without half
-    // arithmetic call a library function for each scalar conversion.
+    // addition rounds to half. In registers: without F16C, compilers call a
+    // library function for each scalar conversion, and with it gcc adds in
+    // float and rounds once (-fexcess-precision=fast), unlike clang and ARM.
     template <int N>
     static SHADER_MATH_INLINE half_t sum_lanes(hreg a) {
         const freg f = widen(a);
@@ -183,7 +186,6 @@ struct hops {
     static SHADER_MATH_INLINE hreg name(hreg a) {                  \
         return narrow(ops::fn(widen(a)));                          \
     }
-    SHADER_MATH_HP_UNARY(abs, abs)
     SHADER_MATH_HP_UNARY(sqrt, sqrt)
     SHADER_MATH_HP_UNARY(rnd_floor, rnd_floor)
     SHADER_MATH_HP_UNARY(rnd_ceil, rnd_ceil)
@@ -197,10 +199,28 @@ struct hops {
     static SHADER_MATH_INLINE hreg max(hreg a, hreg b) {
         return narrow(ops::max(widen(a), widen(b)));
     }
+#if defined(SHADER_MATH_ISA_SSE2)
+    // on the bits, without a conversion
+    static SHADER_MATH_INLINE __m128i load(const hreg& a) { return _mm_loadl_epi64(reinterpret_cast<const __m128i*>(a.h)); }
+    static SHADER_MATH_INLINE hreg from_bits(__m128i v) {
+        hreg r;
+        _mm_storel_epi64(reinterpret_cast<__m128i*>(r.h), v);
+        return r;
+    }
+    static SHADER_MATH_INLINE hreg sel(mreg m, hreg a, hreg b) {
+        const __m128i m32 = _mm_castps_si128(m), m16 = _mm_packs_epi32(m32, m32);
+        return from_bits(_mm_or_si128(_mm_and_si128(m16, load(a)), _mm_andnot_si128(m16, load(b))));
+    }
+    static SHADER_MATH_INLINE hreg neg(hreg a) { return from_bits(_mm_xor_si128(load(a), _mm_set1_epi16(INT16_MIN))); }
+    static SHADER_MATH_INLINE hreg abs(hreg a) { return from_bits(_mm_and_si128(load(a), _mm_set1_epi16(INT16_MAX))); }
+#else
     // m ? a : b with the shared 32-bit mask (selection is exact via f32)
     static SHADER_MATH_INLINE hreg sel(mreg m, hreg a, hreg b) {
         return narrow(ops::sel(m, widen(a), widen(b)));
     }
+    static SHADER_MATH_INLINE hreg neg(hreg a) { return narrow(ops::neg(widen(a))); }
+    static SHADER_MATH_INLINE hreg abs(hreg a) { return narrow(ops::abs(widen(a))); }
+#endif
 
     // Comparisons via f32 are exact for every pair of half values.
     static SHADER_MATH_INLINE mreg cmp_eq(hreg a, hreg b) { return ops::cmp_eq(widen(a), widen(b)); }

@@ -368,15 +368,80 @@ struct wide_ops {
     static SHADER_MATH_INLINE mreg cmp_ge(reg a, reg b) { return mask(a, b, [](T x, T y) { return x >= y; }); }
 
     static SHADER_MATH_INLINE freg to_f32(reg a) {
+        // gcc's vectorizer converts the low 32 bits alone of an unsigned x whose
+        // last bit it knows, as in float4(u << 3)
+#if defined(SHADER_MATH_ISA_SSE2) && defined(__GNUC__) && !defined(__clang__)
+        if constexpr (!is_signed) return _mm_movelh_ps(to_f32(load2(a.v)), to_f32(load2(a.v + 2)));
+#else
+        if constexpr (!is_signed)
+            for (T& x : a.v) opaque(x);
+#endif
         return ops::set(static_cast<float>(a.v[0]), static_cast<float>(a.v[1]),
                         static_cast<float>(a.v[2]), static_cast<float>(a.v[3]));
     }
+#if defined(SHADER_MATH_ISA_SSE2) && defined(__GNUC__) && !defined(__clang__)
+    static SHADER_MATH_INLINE __m128i load2(const T* p) { return _mm_loadu_si128(reinterpret_cast<const __m128i*>(p)); }
+    // Two unsigned lanes to float, without gcc's conversion. Through double: where that is not exact, from 2^53 on, the last
+    // 11 bits are first made one that says whether any was set. The double is
+    // exact then, and rounds to the float that the integer would.
+    static SHADER_MATH_INLINE __m128 to_f32(__m128i v) {
+        const auto from_u32 = [](__m128i x) {
+            return _mm_add_pd(_mm_cvtepi32_pd(_mm_xor_si128(x, _mm_set1_epi32(INT32_MIN))), _mm_set1_pd(2147483648.0));
+        };
+        const __m128i low = _mm_set1_epi64x(0x7ff);
+        const __m128i sticky = _mm_andnot_si128(low, _mm_or_si128(v, _mm_add_epi64(_mm_and_si128(v, low), low)));
+        const __m128i exact = _mm_shuffle_epi32(_mm_cmpeq_epi32(_mm_srli_epi64(v, 53), _mm_setzero_si128()),
+                                                _MM_SHUFFLE(2, 2, 0, 0));
+        const __m128i x = _mm_or_si128(_mm_and_si128(exact, v), _mm_andnot_si128(exact, sticky));
+        const __m128d hi = from_u32(_mm_shuffle_epi32(x, _MM_SHUFFLE(3, 3, 3, 1)));
+        const __m128d lo = from_u32(_mm_shuffle_epi32(x, _MM_SHUFFLE(3, 3, 2, 0)));
+        return _mm_cvtpd_ps(_mm_add_pd(_mm_mul_pd(hi, _mm_set1_pd(4294967296.0)), lo));
+    }
+#endif
+#if defined(SHADER_MATH_ISA_SSE2) && (defined(__x86_64__) || defined(_M_X64))
+    // int_lane::f2int on two lanes; nothing out of range is converted, whose
+    // result a compiler that folds constants gets wrong
+    static SHADER_MATH_INLINE __m128i from_f64(__m128d v) {
+        const auto cut = [](__m128d x) {
+            return _mm_unpacklo_epi64(_mm_cvtsi64_si128(_mm_cvttsd_si64(x)),
+                                      _mm_cvtsi64_si128(_mm_cvttsd_si64(_mm_unpackhi_pd(x, x))));
+        };
+        const __m128d two63 = _mm_set1_pd(9223372036854775808.0);
+        if constexpr (is_signed) {
+            const __m128d big = _mm_cmpge_pd(v, two63);
+            // 0 for a NaN and for the big lanes, at least -2^63 for the others
+            const __m128d x = _mm_max_pd(_mm_andnot_pd(big, _mm_and_pd(v, _mm_cmpord_pd(v, v))),
+                                         _mm_set1_pd(-9223372036854775808.0));
+            return _mm_or_si128(cut(x), _mm_srli_epi64(_mm_castpd_si128(big), 1));  // 0 | INT64_MAX
+        } else {
+            const __m128d p = _mm_max_pd(v, _mm_setzero_pd());  // 0 for a NaN
+            const __m128d over = _mm_cmpge_pd(p, _mm_set1_pd(18446744073709551616.0));
+            const __m128d x = _mm_andnot_pd(over, p), big = _mm_cmpge_pd(x, two63);
+            const __m128i r = _mm_xor_si128(cut(_mm_sub_pd(x, _mm_and_pd(big, two63))),
+                                            _mm_slli_epi64(_mm_castpd_si128(big), 63));
+            return _mm_or_si128(r, _mm_castpd_si128(over));
+        }
+    }
+    static SHADER_MATH_INLINE reg from_f64(const double* p) {
+        return from_f64(_mm_loadu_pd(p), _mm_loadu_pd(p + 2));
+    }
+    static SHADER_MATH_INLINE reg from_f64(__m128d a, __m128d b) {
+        reg r;
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(r.v), from_f64(a));
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(r.v + 2), from_f64(b));
+        return r;
+    }
+    static SHADER_MATH_INLINE reg from_f32(freg f) {
+        return from_f64(_mm_cvtps_pd(f), _mm_cvtps_pd(_mm_movehl_ps(f, f)));
+    }
+#else
     static SHADER_MATH_INLINE reg from_f32(freg f) {
         float in[4];
         ops::store4(f, in);
         return {{int_lane::f2int<T>(in[0]), int_lane::f2int<T>(in[1]), int_lane::f2int<T>(in[2]),
                  int_lane::f2int<T>(in[3])}};
     }
+#endif
     static SHADER_MATH_INLINE reg from_mask(mreg m) {
         return {{ops::lane_b(m, 0) ? t(~U(0)) : T(0), ops::lane_b(m, 1) ? t(~U(0)) : T(0),
                  ops::lane_b(m, 2) ? t(~U(0)) : T(0), ops::lane_b(m, 3) ? t(~U(0)) : T(0)}};

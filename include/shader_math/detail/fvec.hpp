@@ -130,10 +130,10 @@ struct fvec : fvec_store<N, T, Lg> {
     // with any element type), a constructor in GLSL (vec3(v4)). Separate
     // overloads for vectors and swizzles, which do not deduce as an fvec.
     template <int N2, class U>
-        requires(!is_glsl_v<Lg> && (N2 > N) && arg_elem_v<U, T, Lg>)
+        requires(!is_glsl_v<Lg> && (N2 > N) && !std::is_same_v<U, bool> && arg_elem_v<U, T, Lg>)
     SHADER_MATH_INLINE fvec(const fvec<N2, U, Lg>& o) : store_t(cut(o)) {}
     template <int N2, class U>
-        requires(is_glsl_v<Lg> && (N2 > N) && CvtScalar<U, T>)
+        requires(is_glsl_v<Lg> && (N2 > N) && !std::is_same_v<U, bool> && CvtScalar<U, T>)
     SHADER_MATH_INLINE explicit fvec(const fvec<N2, U, Lg>& o) : store_t(cut(o)) {}
     template <class U, int M, int... Is>
         requires(!is_glsl_v<Lg> && (static_cast<int>(sizeof...(Is)) > N) && arg_elem_v<U, T, Lg>)
@@ -151,10 +151,10 @@ struct fvec : fvec_store<N, T, Lg> {
     // constructors rather than explicit(cond): Apple Clang 21 crashes deducing
     // `vector r = v;` through the alias template with a conditional explicit.
     template <class U, class Lg2>
-        requires(std::is_same_v<Lg2, Lg> && implicit_elem_v<U, T, Lg>)
+        requires(std::is_same_v<Lg2, Lg> && !std::is_same_v<U, bool> && implicit_elem_v<U, T, Lg>)
     SHADER_MATH_INLINE fvec(const fvec<N, U, Lg2>& o) : store_t(convert(o)) {}
     template <class U, class Lg2>
-        requires((!std::is_same_v<U, T> || !std::is_same_v<Lg2, Lg>) &&
+        requires((!std::is_same_v<U, T> || !std::is_same_v<Lg2, Lg>) && !std::is_same_v<U, bool> &&
                  !(std::is_same_v<Lg2, Lg> && implicit_elem_v<U, T, Lg>))
     SHADER_MATH_INLINE explicit fvec(const fvec<N, U, Lg2>& o) : store_t(convert(o)) {}
     // conversion from a bool vector: 1 where true, 0 where false; implicit in
@@ -264,6 +264,9 @@ private:
         } else if constexpr (std::is_same_v<U, double> && is_int32_elem_v<T> &&
                              requires { vops<U>::template to_i32<T>(o.q_); }) {
             return vops<U>::template to_i32<T>(o.q_);
+        } else if constexpr (std::is_same_v<U, double> && is_int_elem_v<T> && sizeof(T) == 8 &&
+                             requires { ops_t::from_f64(o.q_.v); }) {
+            return ops_t::from_f64(o.q_.v);
         } else {
             return ops_t::set(elem_cast<T>(o[0]), elem_cast<T>(o[1]),
                               N > 2 ? elem_cast<T>(o[2]) : T(0.0f),

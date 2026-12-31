@@ -10,12 +10,12 @@ template struct fvec<4, float, hlsl::lang_tag>;
 template struct fvec<2, float, glsl::lang_tag>;
 template struct fvec<3, float, glsl::lang_tag>;
 template struct fvec<4, float, glsl::lang_tag>;
-template struct bvec<2, hlsl::lang_tag>;
-template struct bvec<3, hlsl::lang_tag>;
-template struct bvec<4, hlsl::lang_tag>;
-template struct bvec<2, glsl::lang_tag>;
-template struct bvec<3, glsl::lang_tag>;
-template struct bvec<4, glsl::lang_tag>;
+template struct fvec<2, bool, hlsl::lang_tag>;
+template struct fvec<3, bool, hlsl::lang_tag>;
+template struct fvec<4, bool, hlsl::lang_tag>;
+template struct fvec<2, bool, glsl::lang_tag>;
+template struct fvec<3, bool, glsl::lang_tag>;
+template struct fvec<4, bool, glsl::lang_tag>;
 }  // namespace detail
 
 namespace hlsl {

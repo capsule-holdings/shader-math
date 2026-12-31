@@ -25,6 +25,15 @@
 namespace shader_math {
 namespace detail {
 
+// Hides a value from gcc's optimizer, where a rule of it is wrong; the uses say
+// which.
+template <class T>
+SHADER_MATH_INLINE void opaque([[maybe_unused]] T& x) {
+#if defined(__GNUC__) && !defined(__clang__)
+    __asm__("" : "+m"(x));
+#endif
+}
+
 struct int_lane {
     // x / 0 and x % 0 give all bits set (D3D's udiv)
     static SHADER_MATH_INLINE std::uint32_t udiv(std::uint32_t a, std::uint32_t b) {
@@ -137,7 +146,7 @@ struct int_lane {
     template <class U>
         requires std::is_unsigned_v<U>
     static SHADER_MATH_INLINE std::int32_t msb(U x) {
-        return x != 0u ? std::numeric_limits<U>::digits - 1 - std::countl_zero(x) : -1;
+        return std::numeric_limits<U>::digits - 1 - std::countl_zero(x);  // of 0: all the digits
     }
     // signed: the highest bit that differs from the sign bit (-1 for 0 and -1)
     template <class S>
@@ -145,7 +154,7 @@ struct int_lane {
     static SHADER_MATH_INLINE std::int32_t msb_s(S x) {
         using U = std::make_unsigned_t<S>;
         const auto u = static_cast<U>(x);
-        return msb(x < 0 ? static_cast<U>(~u) : u);
+        return msb(static_cast<U>(u ^ static_cast<U>(x >> std::numeric_limits<S>::digits)));
     }
     template <class U>
         requires std::is_unsigned_v<U>
