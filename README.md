@@ -438,7 +438,7 @@ The target is `shader_math::shader_math` with every method.
 include(FetchContent)
 FetchContent_Declare(shader_math
     GIT_REPOSITORY https://github.com/capsule-holdings/shader-math.git
-    GIT_TAG v0.8.0)
+    GIT_TAG v0.8.1)
 FetchContent_MakeAvailable(shader_math)
 
 # B) Installed package
