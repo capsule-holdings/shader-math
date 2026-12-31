@@ -260,6 +260,8 @@ class Rule:
                 return "smoothstep needs lo < hi"
         for a, b in [*self.args("fmod", e, t, i, inp), *self.binary("%", e, t, i, inp)]:
             k = "h" if self.kinds & FMAX.keys() == {"h"} else kind
+            if a is None or b is None:
+                continue  # an operand that is an expression: compared
             if kind in FMAX and not (finite(a, b) and b != 0 and abs(a / b) < 0.1 / EPS[k]):
                 return "the reference's a - b * trunc(a / b) is not fmod for huge or infinite quotients"
         if calls("lit", e) and (i == 2 or any(map(isnan, every))):
@@ -366,6 +368,8 @@ class Rule:
             return math.prod([mags[k]] * min(t.outer, t.inner))
         if calls("length normalize distance", e) and not calls("dot cross reflect refract", e):
             return max(mags)
+        if not (calls(SUMS, e) or calls("normalize pow exp", e) or "*" in e or "/" in e):
+            return 2 * sum(mags)  # additions only: f(a) + g(b), each argument at most twice
         s = math.prod(mags)
         # an argument used twice, as in mad(h, h, 0.5), or squared
         s *= math.prod(m for m, (_, n) in zip(mags, self.c.params) if len(re.findall(rf"\b{n}\b", e)) > 1)
@@ -447,6 +451,8 @@ class Rule:
             return d <= 500 * eps * max(1.0, abs(r))
         for a, b in [*self.args("fmod", e, t, i, inp), *self.binary("%", e, t, i, inp)]:
             # a quotient next to an integer can round to it
+            if a is None or b is None:
+                continue
             return min(d, abs(d - abs(b))) <= 4 * eps * max(abs(a), abs(b))
         return False
 

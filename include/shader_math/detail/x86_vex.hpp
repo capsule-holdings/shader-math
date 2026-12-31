@@ -58,6 +58,78 @@ SHADER_MATH_INLINE __m128i srav(__m128i a, __m128i n) { return _mm_srav_epi32(a,
 #  endif
 #endif
 
+#if defined(SHADER_MATH_HAS_FMA) && defined(__AVX2__)
+// four doubles, and four int32 beside them (simd_math.hpp)
+#  define SHADER_MATH_HAS_D256 1
+#  if defined(__GNUC__) && !defined(__clang__)
+using d256 = double __attribute__((__vector_size__(32), __may_alias__));
+using l256 = long long __attribute__((__vector_size__(32), __may_alias__));
+using i256 = int __attribute__((__vector_size__(32), __may_alias__));
+SHADER_MATH_INLINE d256 d_splat(double s) { return d256{s, s, s, s}; }
+SHADER_MATH_INLINE d256 d_add(d256 a, d256 b) { return a + b; }
+SHADER_MATH_INLINE d256 d_sub(d256 a, d256 b) { return a - b; }
+SHADER_MATH_INLINE d256 d_mul(d256 a, d256 b) { return a * b; }
+SHADER_MATH_INLINE d256 d_div(d256 a, d256 b) { return a / b; }
+SHADER_MATH_INLINE d256 d_sqrt(d256 a) { return __builtin_ia32_sqrtpd256(a); }
+SHADER_MATH_INLINE d256 d_min(d256 a, d256 b) { return __builtin_ia32_minpd256(a, b); }
+SHADER_MATH_INLINE d256 d_max(d256 a, d256 b) { return __builtin_ia32_maxpd256(a, b); }
+SHADER_MATH_INLINE d256 d_fmadd(d256 a, d256 b, d256 c) { return __builtin_ia32_vfmaddpd256(a, b, c); }
+SHADER_MATH_INLINE d256 d_fnmadd(d256 a, d256 b, d256 c) { return __builtin_ia32_vfmaddpd256(-a, b, c); }
+SHADER_MATH_INLINE d256 d_and(d256 a, d256 b) { return reinterpret_cast<d256>(reinterpret_cast<l256>(a) & reinterpret_cast<l256>(b)); }
+SHADER_MATH_INLINE d256 d_or(d256 a, d256 b) { return reinterpret_cast<d256>(reinterpret_cast<l256>(a) | reinterpret_cast<l256>(b)); }
+SHADER_MATH_INLINE d256 d_xor(d256 a, d256 b) { return reinterpret_cast<d256>(reinterpret_cast<l256>(a) ^ reinterpret_cast<l256>(b)); }
+SHADER_MATH_INLINE d256 d_andnot(d256 a, d256 b) { return reinterpret_cast<d256>(~reinterpret_cast<l256>(a) & reinterpret_cast<l256>(b)); }
+SHADER_MATH_INLINE d256 d_lt(d256 a, d256 b) { return __builtin_ia32_cmppd256(a, b, 17); }  // _CMP_LT_OQ
+SHADER_MATH_INLINE d256 d_from_f32(__m128 a) { return __builtin_ia32_cvtps2pd256(a); }
+SHADER_MATH_INLINE __m128 d_to_f32(d256 a) { return __builtin_ia32_cvtpd2ps256(a); }
+SHADER_MATH_INLINE d256 d_from_i32(__m128i a) { return __builtin_ia32_cvtdq2pd256(reinterpret_cast<__v4si>(a)); }
+SHADER_MATH_INLINE __m128i d_nearest(d256 a) { return reinterpret_cast<__m128i>(__builtin_ia32_cvtpd2dq256(a)); }
+// four int32 to 64 bits, shifted left by K
+template <int K>
+SHADER_MATH_INLINE d256 d_bits_shl(__m128i a) {
+    return reinterpret_cast<d256>(reinterpret_cast<l256>(__builtin_ia32_pmovsxdq256(reinterpret_cast<__v4si>(a))) << K);
+}
+SHADER_MATH_INLINE d256 d_sub_hi(d256 a, d256 b) { return reinterpret_cast<d256>(reinterpret_cast<i256>(a) - reinterpret_cast<i256>(b)); }
+// the high halves of the four lanes
+SHADER_MATH_INLINE __m128i d_hi32(d256 a) {
+    const i256 v = reinterpret_cast<i256>(a);
+    return _mm_set_epi32(v[7], v[5], v[3], v[1]);
+}
+#  else
+using d256 = __m256d;
+SHADER_MATH_INLINE d256 d_splat(double s) { return _mm256_set1_pd(s); }
+SHADER_MATH_INLINE d256 d_add(d256 a, d256 b) { return _mm256_add_pd(a, b); }
+SHADER_MATH_INLINE d256 d_sub(d256 a, d256 b) { return _mm256_sub_pd(a, b); }
+SHADER_MATH_INLINE d256 d_mul(d256 a, d256 b) { return _mm256_mul_pd(a, b); }
+SHADER_MATH_INLINE d256 d_div(d256 a, d256 b) { return _mm256_div_pd(a, b); }
+SHADER_MATH_INLINE d256 d_sqrt(d256 a) { return _mm256_sqrt_pd(a); }
+SHADER_MATH_INLINE d256 d_min(d256 a, d256 b) { return _mm256_min_pd(a, b); }
+SHADER_MATH_INLINE d256 d_max(d256 a, d256 b) { return _mm256_max_pd(a, b); }
+SHADER_MATH_INLINE d256 d_fmadd(d256 a, d256 b, d256 c) { return _mm256_fmadd_pd(a, b, c); }
+SHADER_MATH_INLINE d256 d_fnmadd(d256 a, d256 b, d256 c) { return _mm256_fnmadd_pd(a, b, c); }
+SHADER_MATH_INLINE d256 d_and(d256 a, d256 b) { return _mm256_and_pd(a, b); }
+SHADER_MATH_INLINE d256 d_or(d256 a, d256 b) { return _mm256_or_pd(a, b); }
+SHADER_MATH_INLINE d256 d_xor(d256 a, d256 b) { return _mm256_xor_pd(a, b); }
+SHADER_MATH_INLINE d256 d_andnot(d256 a, d256 b) { return _mm256_andnot_pd(a, b); }
+SHADER_MATH_INLINE d256 d_lt(d256 a, d256 b) { return _mm256_cmp_pd(a, b, _CMP_LT_OQ); }
+SHADER_MATH_INLINE d256 d_from_f32(__m128 a) { return _mm256_cvtps_pd(a); }
+SHADER_MATH_INLINE __m128 d_to_f32(d256 a) { return _mm256_cvtpd_ps(a); }
+SHADER_MATH_INLINE d256 d_from_i32(__m128i a) { return _mm256_cvtepi32_pd(a); }
+SHADER_MATH_INLINE __m128i d_nearest(d256 a) { return _mm256_cvtpd_epi32(a); }
+template <int K>
+SHADER_MATH_INLINE d256 d_bits_shl(__m128i a) {
+    return _mm256_castsi256_pd(_mm256_slli_epi64(_mm256_cvtepi32_epi64(a), K));
+}
+SHADER_MATH_INLINE d256 d_sub_hi(d256 a, d256 b) {
+    return _mm256_castsi256_pd(_mm256_sub_epi32(_mm256_castpd_si256(a), _mm256_castpd_si256(b)));
+}
+SHADER_MATH_INLINE __m128i d_hi32(d256 a) {
+    const __m128 lo = _mm_castpd_ps(_mm256_castpd256_pd128(a)), hi = _mm_castpd_ps(_mm256_extractf128_pd(a, 1));
+    return _mm_castps_si128(_mm_shuffle_ps(lo, hi, _MM_SHUFFLE(3, 1, 3, 1)));
+}
+#  endif
+#endif
+
 #if defined(SHADER_MATH_HAS_F16C)
 // four binary16 values in the low 64 bits <-> four floats
 SHADER_MATH_INLINE __m128 half_to_float(__m128i h) {

@@ -261,6 +261,9 @@ private:
             return convert(fvec<N, typename vops<U>::W, Lg2>(vops<U>::widen(o.q_)));
         } else if constexpr (is_int32_elem_v<U> && is_int_elem_v<T> && sizeof(T) == 2) {
             return ops_t::narrow(o.q_);  // modulo 2^16
+        } else if constexpr (std::is_same_v<U, double> && is_int32_elem_v<T> &&
+                             requires { vops<U>::template to_i32<T>(o.q_); }) {
+            return vops<U>::template to_i32<T>(o.q_);
         } else {
             return ops_t::set(elem_cast<T>(o[0]), elem_cast<T>(o[1]),
                               N > 2 ? elem_cast<T>(o[2]) : T(0.0f),

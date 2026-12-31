@@ -26,6 +26,8 @@ SHADER_MATH_INLINE vec_elem_t<A> dot(const A& a0, const B& b0) {
     // four components are added in pairs, as dot_regs (matrix.hpp) does
     if constexpr (n == 4 && requires { vops<T>::sum4(products); }) {
         return vops<T>::sum4(products);
+    } else if constexpr (requires { vops<T>::template sum_lanes<n>(products); }) {
+        return vops<T>::template sum_lanes<n>(products);
     } else {
         T t[4];
         vops<T>::store4(products, t);
