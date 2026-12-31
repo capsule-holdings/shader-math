@@ -332,7 +332,8 @@ void test_det_inverse() {
 template <class X, class Out>
 concept ModfInto = requires(const X& x, Out&& out) { shader_math::hlsl::modf(x, std::forward<Out>(out)); };
 
-// HLSL result types: scalars stay scalars, and two literals are floats
+// HLSL result types, as DXC reports them (-ast-dump): the geometric functions
+// that return a vector give a float1 for scalars, and two literals are floats
 void test_hlsl_types() {
     using namespace shader_math::hlsl;
     volatile float vs = -2.0f;
@@ -340,15 +341,16 @@ void test_hlsl_types() {
     const float1 o(s);
     const float3 v(1.0f, 2.0f, 3.0f);
     const bool3 b(true, false, true);
-    static_assert(std::is_same_v<decltype(normalize(s)), float>);
-    static_assert(std::is_same_v<decltype(reflect(s, s)), float>);
-    static_assert(std::is_same_v<decltype(refract(s, s, s)), float>);
-    static_assert(std::is_same_v<decltype(faceforward(s, s, s)), float>);
+    static_assert(std::is_same_v<decltype(normalize(s)), float1>);
+    static_assert(std::is_same_v<decltype(reflect(s, s)), float1>);
+    static_assert(std::is_same_v<decltype(refract(s, s, s)), float1>);
+    static_assert(std::is_same_v<decltype(faceforward(s, s, s)), float1>);
+    static_assert(std::is_same_v<decltype(length(s)), float> && std::is_same_v<decltype(distance(s, s)), float>);
     static_assert(std::is_same_v<decltype(normalize(o)), float1>);
     static_assert(std::is_same_v<decltype(reflect(o, s)), float1>);
     static_assert(std::is_same_v<decltype(refract(o, o, s)), float1>);
     static_assert(std::is_same_v<decltype(o + o), float1> && std::is_same_v<decltype(o + v), float3>);
-    CHECK(normalize(s) == -1.0f && reflect(s, 1.0f) == 2.0f && faceforward(s, 1.0f, 1.0f) == 2.0f);
+    CHECK(float(normalize(s)) == -1.0f && float(reflect(s, 1.0f)) == 2.0f && float(faceforward(s, 1.0f, 1.0f)) == 2.0f);
     CHECK(float(normalize(o)) == -1.0f);
     static_assert(std::is_same_v<decltype(select(b, 1.0, 0.0)), float3>);
     static_assert(std::is_same_v<decltype(select(true, 1.0, 0.0)), float>);

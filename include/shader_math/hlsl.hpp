@@ -1456,8 +1456,8 @@ SHADER_MATH_INLINE auto dot(const As&... as)
         using E = detail::hfloat_t<As...>;                                               \
         constexpr int shape = detail::hfn_shape<As...>();                                \
         constexpr int n = detail::hcols_v<shape>;                                        \
-        /* plain scalars give a scalar (normalize(s) is a float), float1 a float1 */     \
-        if constexpr (n == 1 && (scalar_result || (detail::hplain_v<As> && ...)))        \
+        /* a scalar is a vector of one component: normalize(s) is a float1, as DXC has it */ \
+        if constexpr (n == 1 && scalar_result)                                           \
             return detail::core::name(detail::hat<E>(as, 0)...);                         \
         else if constexpr (n == 1)                                                       \
             return vector<E, 1>(detail::core::name(detail::hat<E>(as, 0)...));           \
@@ -1480,9 +1480,7 @@ SHADER_MATH_INLINE auto refract(const A& i, const B& n, const S& eta) {
     using E = detail::hfloat_t<A, B, S>;
     constexpr int shape = detail::hfn_shape<A, B>();
     constexpr int width = detail::hcols_v<shape>;
-    if constexpr (width == 1 && detail::hplain_v<A> && detail::hplain_v<B>)
-        return detail::core::refract(detail::hat<E>(i, 0), detail::hat<E>(n, 0), detail::hat<E>(eta, 0));
-    else if constexpr (width == 1)
+    if constexpr (width == 1)
         return vector<E, 1>(detail::core::refract(detail::hat<E>(i, 0), detail::hat<E>(n, 0),
                                                   detail::hat<E>(eta, 0)));
     else
