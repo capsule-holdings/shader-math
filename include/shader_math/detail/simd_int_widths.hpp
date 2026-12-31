@@ -194,8 +194,29 @@ struct narrow_ops {
     SM_NARROW_BIN(band)
     SM_NARROW_BIN(bor)
     SM_NARROW_BIN(bxor)
+#if defined(SHADER_MATH_ISA_NEON)
+    // on the 16-bit lanes themselves: MSVC for ARM64 gets the signed minimum or
+    // maximum of the widened lanes wrong once it is narrowed again
+    static SHADER_MATH_INLINE reg min(reg a, reg b) {
+        reg r;
+        if constexpr (is_signed)
+            vst1_s16(r.v, vmin_s16(vld1_s16(a.v), vld1_s16(b.v)));
+        else
+            vst1_u16(r.v, vmin_u16(vld1_u16(a.v), vld1_u16(b.v)));
+        return r;
+    }
+    static SHADER_MATH_INLINE reg max(reg a, reg b) {
+        reg r;
+        if constexpr (is_signed)
+            vst1_s16(r.v, vmax_s16(vld1_s16(a.v), vld1_s16(b.v)));
+        else
+            vst1_u16(r.v, vmax_u16(vld1_u16(a.v), vld1_u16(b.v)));
+        return r;
+    }
+#else
     SM_NARROW_BIN(min)
     SM_NARROW_BIN(max)
+#endif
 #undef SM_NARROW_BIN
     static SHADER_MATH_INLINE reg neg(reg a) { return narrow(WO::neg(widen(a))); }
     static SHADER_MATH_INLINE reg bnot(reg a) { return narrow(WO::bnot(widen(a))); }

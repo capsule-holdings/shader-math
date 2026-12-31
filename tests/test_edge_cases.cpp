@@ -4,6 +4,7 @@
 // of their range, and components assigned from the vector they are part of.
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 #include <utility>
@@ -451,13 +452,17 @@ void test_int16_ends() {
     const int16_t4 a = int16_t4(a4), b = int16_t4(b4);
     const uint16_t4 ua = uint16_t4(a), ub = uint16_t4(b);
     const auto is = [](const auto& v, int x, int y, int z, int w) {
-        return int(v[0]) == x && int(v[1]) == y && int(v[2]) == z && int(v[3]) == w;
+        const bool ok = int(v[0]) == x && int(v[1]) == y && int(v[2]) == z && int(v[3]) == w;
+        if (!ok)
+            std::printf("  got %d %d %d %d, expected %d %d %d %d\n", int(v[0]), int(v[1]), int(v[2]), int(v[3]), x, y, z, w);
+        return ok;
     };
     CHECK(is(a / b, -32768, -1, -3, 0) && is(a % b, 0, -1, 1, -7));
     CHECK(is(ua / ub, 0, 65535, 0, 1) && is(ua % ub, 32768, 65535, 7, 32761));
     CHECK(is(a + b, 32767, 32767, 5, 32761) && is(a - b, -32767, 32767, 9, 32761));
     CHECK(is(a * b, -32768, 0, -14, -32768));
-    CHECK(is(min(a, b), -32768, 0, -2, -32768) && is(max(a, b), -1, 32767, 7, -7));
+    CHECK(is(min(a, b), -32768, 0, -2, -32768));
+    CHECK(is(max(a, b), -1, 32767, 7, -7));
     CHECK(is(min(ua, ub), 32768, 0, 7, 32768) && is(max(ua, ub), 65535, 32767, 65534, 65529));
     CHECK(is(abs(a), -32768, 32767, 7, 7) && is(-a, -32768, -32767, -7, 7) && is(~a, 32767, -32768, -8, 6));
     CHECK(is(a < b, 1, 0, 0, 0) && is(ua < ub, 1, 0, 1, 0) && is(a >= b, 0, 1, 1, 1) && is(ua <= ub, 1, 0, 1, 0));
