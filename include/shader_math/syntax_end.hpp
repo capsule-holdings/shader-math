@@ -36,6 +36,7 @@
 #pragma pop_macro("SHADER_MATH_INOUT_TYPE")
 
 #if SHADER_MATH_SYNTAX_ACTIVE == 1
+#include <shader_math/detail/hlsl_constructors.hpp>
 #undef vector
 #undef matrix
 #undef row_major
@@ -89,6 +90,7 @@
 #pragma pop_macro("forcecase")
 #pragma pop_macro("allow_uav_condition")
 #else
+#include <shader_math/detail/glsl_constructors.hpp>
 #undef highp
 #undef mediump
 #undef lowp

@@ -21,6 +21,7 @@
 //   dot, length, distance      what they give is that float, too
 //   double                     a class like float, so that d * s is a double
 //   int, bool                  the same types under another name
+//   vec3(a, b, c)              vec3{a, b, c}, which goes from left to right
 //
 // `inout Light l` for a struct of the shader needs its name first, right after
 // begin or after the struct: struct Light; SHADER_MATH_INOUT_TYPE(Light);
@@ -236,3 +237,5 @@ using namespace ::shader_math::detail::glsl_inout;
 #define SM_SYNTAX_CAT2(a, b) a##b
 #define SM_SYNTAX_CAT(a, b) SM_SYNTAX_CAT2(a, b)
 #define precision using SM_SYNTAX_CAT(sm_precision_, __COUNTER__) [[maybe_unused]] =
+
+#include <shader_math/detail/glsl_constructors.hpp>

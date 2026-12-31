@@ -1411,3 +1411,244 @@ double f(double x, float y) { A a; a.s = x; double p = a.add(y); return p * a.ad
 
 //@ dbl_int64
 double f(int64_t a, double b) { return a * b + (double)a; }
+
+//@ shader_sdf_scene
+float box(float3 p, float3 b) { float3 q = abs(p) - b; return length(max(q, 0)) + min(max(q.x, max(q.y, q.z)), 0); }
+float torus(float3 p, float2 t) { return length(float2(length(p.xz) - t.x, p.y)) - t.y; }
+float blend(float a, float b, float k) { float h = saturate(.5 + .5 * (b - a) / k); return lerp(b, a, h) - k * h * (1 - h); }
+float2 scene(float3 p) {
+    float2 r = float2(box(p, float3(.5, .25, 1)), 1);
+    float t = torus(p - float3(1, 0, 0), float2(1, .2));
+    if (t < r.x) r = float2(t, 2);
+    r.x = blend(r.x, length(p) - .7, .3);
+    return r;
+}
+float3 grad(float3 p) {
+    const float2 e = float2(.01, 0);
+    return float3(scene(p + e.xyy).x - scene(p - e.xyy).x, scene(p + e.yxy).x - scene(p - e.yxy).x, scene(p + e.yyx).x - scene(p - e.yyx).x);
+}
+
+//@ shader_march
+float map(float3 p) { p.xz = abs(p.xz) - .5; return min(length(p) - .4, p.y + 1); }
+float4 march(float3 ro, float2 uv) {
+    float3 rd = normalize(float3(uv, 1.5));
+    float t = 0; int i;
+    [loop] for (i = 0; i < 24; ++i) { float d = map(ro + rd * t); if (d < 1e-3 || t > 20) break; t += d * .5; }
+    return float4(ro + t * rd, i < 24 ? 1 : 0);
+}
+
+//@ shader_hsv
+float3 rgb2hsv(float3 c) {
+    c = saturate(abs(c));
+    float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), d = mx - mn;
+    float h = 0;
+    if (d > 0) {
+        if (mx == c.r) h = (c.g - c.b) / d + (c.g < c.b ? 6 : 0);
+        else if (mx == c.g) h = (c.b - c.r) / d + 2;
+        else h = (c.r - c.g) / d + 4;
+    }
+    return float3(h / 6, mx > 0 ? d / mx : 0, mx);
+}
+float3 hsv2rgb(float3 c) { float3 k = saturate(abs(fmod(c.x * 6 + float3(0, 4, 2) + 24, 6) - 3) - 1); return c.z * lerp(1, k, c.y); }
+
+//@ shader_ycocg
+float3 to_y(float3 c) { return float3(dot(c, float3(1, 2, 1) / 4), dot(c, float3(.5, 0, -.5)), dot(c, float3(-1, 2, -1) * .25)); }
+float3 from_y(float3 c) { float t = c.x - c.z; return float3(t + c.y, c.x + c.z, t - c.y); }
+float3 trip(float3 c) { return from_y(to_y(c)); }
+
+//@ shader_cbrt_lab
+float cbrt_(float x) { return sign(x) * pow(abs(x), 1.0 / 3.0); }
+float3 lab(float3 c) {
+    static const float3x3 A = { .41, .54, .05, .21, .68, .11, .09, .28, .63 };
+    float3 l = mul(A, c);
+    [unroll] for (int i = 0; i < 3; i++) l[i] = cbrt_(l[i]);
+    return mul(float3x3(.2, .8, 0, 2, -2.4, .4, 0, .8, -.8), l);
+}
+
+//@ shader_palette
+#define TAU 6.2831853
+float3 pal(float t) { return .5 + .5 * cos(TAU * (t * float3(1, .7, .4) + float3(0, .15, .2))); }
+
+//@ shader_int_noise
+uint h1(uint n) { n = (n << 13U) ^ n; return n * (n * n * 15731U + 789221U) + 1376312589U; }
+float value(int2 p) { return float(h1(p.x + p.y * 57) & 0x7fffffffU) / float(0x7fffffff); }
+float noise2(float2 x) {
+    int2 i = floor(x); float2 f = frac(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return lerp(lerp(value(i), value(i + int2(1, 0)), f.x), lerp(value(i + int2(0, 1)), value(i + 1), f.x), f.y);
+}
+float fbm(float2 p) { float s = 0, a = .5; for (int i = 0; i < 4; i++, a *= .5, p = mul(float2x2(.8, .6, -.6, .8), p) * 2.) s += a * noise2(p); return s; }
+
+//@ shader_voronoi
+float2 cell(int2 c) { uint n = (uint)c.x * 374761393u + (uint)c.y * 668265263u; n = (n ^ (n >> 13)) * 1274126177u; return float2(n & 0xffff, n >> 16) / 65535.; }
+float voro(float2 x) {
+    int2 n = (int2)floor(x); float2 f = x - n; float m = 8;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { int2 g = int2(i, j); float2 r = g + cell(n + g) - f; m = min(m, dot(r, r)); }
+    return sqrt(m);
+}
+
+//@ shader_bayer
+float bayer(uint2 p) { static const uint M[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } }; p &= 3; return (M[p.y][p.x] + .5) / 16; }
+uint bayer_bits(uint2 p) { uint v = 0; for (uint i = 0; i < 3; ++i) { uint2 b = (p >> i) & 1; v |= ((b.x ^ b.y) << (2 * (2 - i) + 1)) | (b.y << (2 * (2 - i))); } return v; }
+
+//@ shader_literals
+float lits(float x) { return 1.*x + .5 + 1.e1 + 5e-1f + 1E+1 + 0x10 + 010 + 3U + 2l + +x - -x - +-x; }
+uint ulits(uint x) { return x + 0xFFFFFFFF + 0xffu + (~0u >> 28) + (-1u & 7) + 4294967295u; }
+int ilits(int x) { return - -x + ~x + !x + -(-3) + (x, 4) + 'a'; }
+
+//@ shader_init_flat
+float4 flat(float2 a, float b) { float4 r = { a, b, 1 }; float2 q[2] = { float2(a.x, b), a.yx }; float2x2 m = { a, b, 2 }; return r + float4(q[0], q[1]) + float4(m[0], m[1]); }
+
+//@ shader_init_struct
+struct P { float3 a; float b; int2 c; };
+P mk(float3 a, int k) { P p = { a.zyx, a.x, { k, 7 } }; return p; }
+float use(float3 a, int k) { P q[2] = { mk(a, k), mk(a * 2, k + 1) }; return dot(q[1].a, q[0].a) + q[1].b * q[1].c.x + q[0].c.y; }
+
+//@ shader_casts
+float3 c1(float4x4 m, float4 v) { return (float3)mul(m, v) + mul((float3x3)m, (float3)v) + (float3)m[2]; }
+int2 c2(float4 v) { return (int2)v.zw + (int2)(v.x * 3) + int2(v.xy) * (int)v.z; }
+float c3(float3 v) { return (float)v + (float)(int)v.y + (int)(uint)abs(v.z) + (bool)v.x; }
+float2x3 c4(float4x4 m) { float2x3 r = (float2x3)m; float2x3 o = (float2x3)1; r[1] = o[0] + r[0]; return r; }
+
+//@ shader_chain_side
+float3 s1(float3 a, float3 b) { float3 c, d; c = d = a + b; c.xy = d.yz = b.zx; return c * d; }
+int s2(int a) { int b = a++ * 2; int c = --b; c += b -= a; return a + b * 3 + c * 5; }
+float s3(float a) { float b; float c = (b = a * 2) + b; return c; }
+int s4(int i) { int a[4] = { 1, 2, 3, 4 }; int k = abs(i) % 3; a[k++] = 9; a[k] += a[k - 1]; return a[0] + a[1] * 10 + a[2] * 100 + a[3] * 1000; }
+float2 s5(float2 v) { v.x += v.y *= 2; v.yx *= v; (v += 1).x; return v; }
+
+//@ shader_golf
+float4 g1(float2 u) { float4 o = 0; float i = 0; for (; i++ < 5.; o += (cos(i + u.x + float4(0, 1, 2, 3)) + 1.) / i); return o / 5.; }
+float4 g2(float2 u, float t) { float2 p = (u + u - float2(3, 2)) / 2.; float d = length(p), l = 0; float i; for (; l < 3; l++) { i = l * .4; p = frac(p * 1.5) - .5; d += abs(sin(length(p) * exp(-i) * 4. + t)) * .1; } return d * float4(p, i = 2, i); }
+
+//@ shader_bool_vec_sel
+float4 bs(float4 a, float4 b) { bool4 k = a > b; return k * a + !k * b - (a == b) + (k.xyzw != k.wzyx) * 2; }
+float cnt(float4 a) { return dot(a > 0, 1) + dot(float4(a < 1), a); }
+int cnti(int3 a) { return (a.x > 0) + (a.y > 0) * 2 + (a.z > 0) * 4 << 1; }
+
+//@ shader_mat_diag
+float tr(float4x4 m) { return m._m00 + m._11 + dot(float3(m._m11, m._22, m[3][3]), 1); }
+float4x4 look(float3 e, float3 f) { f = normalize(f); float3 r = normalize(cross(float3(0, 1, .1), f)), u = cross(f, r); return transpose(float4x4(float4(r, -dot(r, e)), float4(u, -dot(u, e)), float4(f, -dot(f, e)), 0, 0, 0, 1)); }
+
+//@ shader_mat_param_ops
+float3x3 skew(float3 v) { return float3x3(0, -v.z, v.y, v.z, 0, -v.x, -v.y, v.x, 0); }
+float3x3 rodr(float3 k, float a) { float3x3 K = skew(normalize(k)), I = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }; return I + sin(a) * K + (1 - cos(a)) * mul(K, K); }
+
+//@ shader_stack
+struct Stack { int d[8]; int n; void push(int v) { d[n++] = v; } int pop() { return d[--n]; } bool any_left() { return n > 0; } };
+int walk(int a) { Stack s; s.n = 0; s.push(a); int r = 0; while (s.any_left()) { int v = s.pop(); r += v; if (r < 40 && s.n < 6 && abs(v) > 1) { s.push(v / 2); s.push(v - v / 2); } } return r; }
+
+//@ shader_ray_struct
+struct Ray { float3 o, d; float3 at(float t) { return o + d * t; } };
+struct Hit { float t; float3 n; bool ok; };
+Hit sph(Ray r, float4 s) { Hit h = (Hit)0; float3 oc = r.o - s.xyz; float b = dot(oc, r.d), c = dot(oc, oc) - s.w * s.w, k = b * b - c; if (k >= 0) { h.t = -b - sqrt(k); h.ok = h.t > 0; h.n = (r.at(h.t) - s.xyz) / s.w; } return h; }
+float4 shade(float3 o, float2 uv) { Ray r = { o, normalize(float3(uv, 1)) }; Hit h = sph(r, float4(0, 0, 4, 5)); return h.ok ? float4(h.n * .5 + .5, h.t) : 0; }
+
+//@ shader_bit_reverse
+uint rev(uint b) { b = b << 16 | b >> 16; b = (b & 0x00FF00FFu) << 8 | (b & 0xFF00FF00u) >> 8; b = (b & 0x0F0F0F0Fu) << 4 | (b & 0xF0F0F0F0u) >> 4; b = (b & 0x33333333u) << 2 | (b & 0xCCCCCCCCu) >> 2; return (b & 0x55555555u) << 1 | (b & 0xAAAAAAAAu) >> 1; }
+float2 ham(uint i, uint n) { n = (n & 63) + 1; return float2(float(i % n) / float(n), float(rev(i)) * 2.3283064365386963e-10); }
+
+//@ shader_half_pack
+float2 hu(uint u) { return f16tof32(uint2(u & 0x7bff, u >> 16 & 0x3bff)); }
+
+//@ shader_mixed_minmax
+float mm1(float x, int i, uint u) { return max(x, i) + min(u & 15, x) + clamp(x, 0, i & 3) + max(i & 7, u & 7); }
+float3 mm2(float3 v, int i) { return max(v, i) + min(0, v) + clamp(v, -1, 1.5) + pow(abs(v), 2) + lerp(v, 0, .5) + smoothstep(0, 1, v) + step(0, v); }
+int3 mm3(int3 a, uint3 b) { return max(a, 0) + min(a, 5) + clamp(a, -2, 2) + (int3)min(b, 3u) + abs(a) * sign(a); }
+
+//@ shader_scope
+static int g_count = 3;
+int gc(int a) { int g_count = a; { int g_count = 5; a += g_count; } for (int g = 0; g < 2; g++) a += g_count; return a + g_count; }
+
+//@ shader_uv_ops
+float2 rotuv(float2 uv, float a) { float s, c; sincos(a, s, c); return mul(uv - .5, float2x2(c, -s, s, c)) + .5; }
+float4 st(float2 uv, float4 m) { return float4(uv * m.xy + m.zw, uv.yx * float2(1, -1) + float2(0, 1)); }
+
+//@ shader_smooth_ops
+float mx2(float2 v) { return max(v.x, v.y); }
+float mx3(float3 v) { return max(mx2(v.xy), v.z); }
+float mx4(float4 v) { return max(mx2(v.xy), mx2(v.zw)); }
+float3 heat(float t) { t = saturate(t); return saturate(float3(1.5 - abs(4 * t - 3), 1.5 - abs(4 * t - 2), 1.5 - abs(4 * t - 1))); }
+
+//@ shader_quat_basis
+float3 rotq(float4 q, float3 v) { return v + 2 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+float4 qmul(float4 a, float4 b) { return float4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }
+float4 qconj(float4 q) { return q * float2(-1, 1).xxxy; }
+float3x3 qmat(float4 q) { float3 x = rotq(q, float3(1, 0, 0)), y = rotq(q, float3(0, 1, 0)); return float3x3(x, y, cross(x, y)); }
+
+//@ shader_nested_index
+float ni(float4 v, int i) { int k[4] = { 3, 1, 0, 2 }; float a[4] = { v.x, v.y, v.z, v.w }; return a[k[i & 3]] + v[k[k[i & 3]]]; }
+
+//@ shader_while_assign
+int wa(uint n) { int c = 0; uint m = n & 0xffff; while (m) { m &= m - 1; c++; } do c--; while (c > 5); return c; }
+int gcd(int a, int b) { a = abs(a); b = abs(b); while (b) { int t = a % b; a = b; b = t; } return a; }
+
+//@ shader_vec_cond
+float vc(float3 v) { if (any(v > 2)) return 1; if (all(abs(v) < 1)) return 2; if (!any(v)) return 3; return all(v.xy) ? 4 : 5; }
+
+//@ shader_multi_ret
+void mr(float3 v, out float a, out float2 b, out int c) { a = v.x, b = v.yz; c = int(v.z); b.x += a; a = c * b.y; }
+
+//@ shader_int_vec_ops
+int3 iv1(int3 a, int k) { return (a << 1) + (a >> 1) - (a & k) + (a | 3) ^ a.zxy; }
+int3 iv2(int3 a) { a.x++; a.yz -= 1; a.zy <<= 1; a.x |= a.y; a %= 7; a /= 2; return -a; }
+uint2 iv3(uint2 a, int s) { a ^= a.yx >> 3; a += s; a <<= uint2(1, 2); a >>= s & 3; return a / 3 % 1000; }
+
+//@ shader_half_struct
+struct H { half3 n; half r; };
+float4 hs(float3 n, float r) { H h; h.n = (half3)n; h.r = r; h.n *= h.r; h.n.x += 1; h.r = dot(h.n, h.n); return float4(h.n, h.r); }
+
+//@ shader_arr_struct_mat
+struct Bone { float3x4 m; float w; };
+float3 sk(float3 p, float3x4 a, float w) { Bone b[2]; b[0].m = a; b[0].w = w; b[1].m = a * 2; b[1].w = 1 - w; float3 r = 0; for (uint i = 0; i < 2; i++) r += mul(b[i].m, float4(p, 1)) * b[i].w; b[0].m[1][2] = 5; return r + b[0].m[1].xyz + b[1].m[2].w; }
+
+//@ shader_ref_kind
+float rk(float3 a) { float3 v[3] = { a, a.yzx, a.zxy }; float s = 0; for (int i = 0; i < 3; i++) { float3 t = v[i]; v[(i + 1) % 3] += t; s += t[i] * v[i].x; v[i].zx = t.xy; } return s + v[0].z - v[2].x; }
+
+//@ shader_logic_mix
+bool lm(int a, float b, bool c) { return a && b > 0 || !c && a != 3 && !(a & 1); }
+int lm2(int a, int b) { return a > b ? a < 0 ? -a : a : b == 0 ? 7 : b; }
+int lm3(int a, int b) { return (a > b) == (b > 0) ? a & b | 1 : a ^ b & 6; }
+
+//@ shader_fmod_trunc
+float2 ft(float2 v) { float2 w; return fmod(v, 1) + trunc(v) - frac(v) + v % 2 + (v - floor(v / 2) * 2) + modf(v, w); }
+
+//@ shader_ldexp
+float lx(float a, int b) { return ldexp(a, b & 7) + exp2(b & 3) + log2(abs(a) + 1) + log10(abs(a) + 1) + rcp(abs(a) + 1); }
+
+//@ order_rng_args
+float rnd(inout uint s) { s = s * 1664525u + 1013904223u; return (s >> 8) / 16777216.0; }
+float3 r3(uint s) { return float3(rnd(s), rnd(s), rnd(s)); }
+float2 r2(uint s) { float2 u = float2(rnd(s), rnd(s)); return u; }
+float3x3 rmm(uint s) { return float3x3(rnd(s), rnd(s), rnd(s), rnd(s), rnd(s), rnd(s), rnd(s), rnd(s), rnd(s)); }
+float3 rl(uint s) { float3 v = { rnd(s), rnd(s), rnd(s) }; return v; }
+
+//@ order_assign_order
+int ord(int i) { int a[4] = { 1, 2, 3, 4 }; i = 0; a[i++] = i; a[i] = i++ + a[i]; return a[0] + 10 * a[1] + 100 * a[2] + 1000 * a[3] + 10000 * i; }
+float3 ord2(float3 v) { int i = 0; v[i++] = v[i]; v[i] += v[++i]; return v + i; }
+
+//@ order_compound_alias
+float bump(inout float3 v) { v = v.yzx + 1; return v.x; }
+float3 ca1(float3 v) { v *= bump(v); return v; }
+float3 ca2(float3 v) { v.x += bump(v); return v; }
+float3 ca3(float3 v) { v.yz -= bump(v); return v; }
+float ca4(float s) { s += (s = 3) * s; return s; }
+
+//@ order_ternary_alias
+float bump(inout float3 v) { v = v.yzx + 1; return v.x; }
+float ta1(float3 v) { float r = v.x > 0 ? v.y : bump(v); return r + v.x; }
+float ta2(float3 v) { return (v.x > 0 ? bump(v) : v.z) * v.x; }
+
+//@ order_alias_args
+float bump(inout float3 v) { v = v.yzx + 1; return v.x; }
+float3 aa2(float3 v) { return float3(v.x, bump(v), v.x); }
+
+//@ order_struct_arg_order
+struct S { float a; float3 b; };
+float nx(inout float s) { s = s * .5 + 1; return s; }
+S mk(float s) { S r; r.a = nx(s); r.b = nx(s); return r; }
+
+//@ order_logic_side
+bool nxb(inout int s) { s++; return s > 2; }
+int ls(int s) { bool k = nxb(s) & nxb(s); k = k | nxb(s); return k ? s : -s; }
+int ls2(int3 s) { bool3 k = bool3(nxb(s.x), nxb(s.y), nxb(s.x)); return dot(s, k); }

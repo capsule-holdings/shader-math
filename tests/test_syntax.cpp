@@ -289,6 +289,12 @@ double doubles(double a, float b, double3 v, int i) {
 half half_elements(half2x3 m, half3 v, half h) { return m._21 - h + (h - m._11) + v.x * v[1]; }
 double half_and_double(half h, double3 v, double2x3 m, float b) { return (h * v.y) * b - (m._21 / h) * b; }
 #endif
+float next(inout float s) {
+    s = s * 2.0 + 1.0;
+    return s;
+}
+float3 in_order(float s) { return float3(next(s), next(s), next(s)); }
+float2x2 in_order_matrix(float s) { return float2x2(next(s), next(s), next(s), next(s)); }
 float narrowed(double a) {
     float f = a;
     f += a;
@@ -438,6 +444,12 @@ double doubles(double a, float b, dvec3 v, int i) {
 #if defined(SHADER_MATH_HAS_HALF)
 double half_and_double(shader_math::glsl::float16_t h, dvec3 v, float b) { return (h * v.y) * b - (v.x / h) * b; }
 #endif
+float next(inout float s) {
+    s = s * 2.0 + 1.0;
+    return s;
+}
+vec3 in_order(float s) { return vec3(next(s), next(s), next(s)); }
+mat2 in_order_matrix(float s) { return mat2(next(s), next(s), next(s), next(s)); }
 #include <shader_math/syntax_end.hpp>
 }  // namespace glsl_code
 
@@ -485,6 +497,11 @@ void test_syntax() {
         r = glsl_code::half_and_double(shader_math::glsl::float16_t(0.5f), shader_math::glsl::dvec3(x, y, z), b);
         CHECK(near(r, expected));
 #endif
+        // from left to right with every compiler
+        CHECK(all(hlsl_code::in_order(0.0f) == shader_math::hlsl::float3(1.0f, 3.0f, 7.0f)));
+        CHECK(glsl_code::in_order(0.0f) == shader_math::glsl::vec3(1.0f, 3.0f, 7.0f));
+        CHECK(all(hlsl_code::in_order_matrix(0.0f)[1] == shader_math::hlsl::float2(7.0f, 15.0f)));
+        CHECK(glsl_code::in_order_matrix(0.0f)[1] == shader_math::glsl::vec2(7.0f, 15.0f));
         const float n = hlsl_code::narrowed(0.5);
         CHECK(n == 1.25f);
     }

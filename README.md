@@ -225,6 +225,11 @@ void bend(inout float3 p, float t) {
 - `c ? s : 1.0` and `c ? s : dot(a, b)` work, but next to a half, a `uint` or a vector C++ finds no common type: write
   `c ? s : float(u)`, `c ? float3(s) : v`, `c ? v.xy : float2(0)`. The same holds next to a C++ `float`, which is what `1.0f`, `v.x * v.y` and HLSL's
   `floor` `ceil` `round` `trunc` are: `c ? s : float(1.0f)`
+- C++ leaves the order open in which it evaluates the arguments of a function and the two sides of an operator: g++ and MSVC can start
+  on the right. This matters when one of them changes a variable that another one uses. `float3(rand(seed), rand(seed), rand(seed))`
+  goes from left to right as in a shader (between the headers the constructors are macros for `float3{...}`). For
+  `f(rand(seed), rand(seed))`, `rand(seed) - rand(seed)`, `s * next(s)` and `v.x * next(v)`, which give another value without an error,
+  put the calls in statements of their own: `float a = rand(seed); float b = rand(seed);`
 - `int i = s;` needs `int(s)`
 - With a double, `c ? d : 1.0` and `c ? d * s : 1.0` work. Write `c ? f(x) : double(1.0)` for a function `f` of the shader that returns a
   double, and in HLSL `c ? d : double(s)`, because both convert to each other there

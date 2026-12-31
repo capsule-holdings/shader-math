@@ -24,6 +24,7 @@
 //   vector<float, 3>             float3, and matrix<float, 3, 3> float3x3
 //   double                       a class like float, so that d * s is a double
 //   int, bool                    the same types under another name
+//   float3(a, b, c)              float3{a, b, c}, which goes from left to right
 //
 // `inout Light l` for a struct of the shader needs its name first, right after
 // begin or after the struct: struct Light; SHADER_MATH_INOUT_TYPE(Light);
@@ -219,3 +220,5 @@ namespace sm_hlsl_unsigned = ::shader_math::detail::syntax_names::sm_hlsl_unsign
 #define unorm
 #define snorm
 #define this (*this)
+
+#include <shader_math/detail/hlsl_constructors.hpp>

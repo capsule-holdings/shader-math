@@ -221,6 +221,10 @@ void bend(inout float3 p, float t) {
 - `c ? s : 1.0` と `c ? s : dot(a, b)` は書けるが、相手が half、`uint`、ベクトルのときは、C++ では共通の型が決まらない。
   `c ? s : float(u)`、`c ? float3(s) : v`、`c ? v.xy : float2(0)` と書く。相手が C++ の `float` のときも同じで、`1.0f`、`v.x * v.y`、HLSL の
   `floor` `ceil` `round` `trunc` の結果がこれに当たる。`c ? s : float(1.0f)` と書く
+- 関数の引数と演算子の左右を計算する順は、C++ では決まっておらず、g++ と MSVC は右から計算することがある。片方が書き換える変数を
+  もう片方が使うときに、結果が変わる。`float3(rand(seed), rand(seed), rand(seed))` は、シェーダーと同じく左から計算する（ヘッダーの間では、
+  コンストラクタが `float3{...}` になるマクロだから）。`f(rand(seed), rand(seed))`、`rand(seed) - rand(seed)`、`s * next(s)`、`v.x * next(v)` は、
+  エラーにならずに値が変わるので、`float a = rand(seed); float b = rand(seed);` のように文を分ける
 - `int i = s;` は `int(s)` と書く
 - double では、`c ? d : 1.0` と `c ? d * s : 1.0` は書ける。double を返すシェーダーの関数 `f` は `c ? f(x) : double(1.0)` と書く。HLSL の
   `c ? d : s` は、互いに変換できて型が決まらないので `c ? d : double(s)` と書く

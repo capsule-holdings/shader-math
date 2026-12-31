@@ -180,10 +180,10 @@ on x64 and ARM, clang for `x86-64-v2`, the sanitizers, MSVC on x64 and ARM64, an
 
 ### Whole functions
 
-`tests/values/functions.hlsl` and `functions.glsl` hold about 700 small groups of declarations written as in a shader: structs and their
+`tests/values/functions.hlsl` and `functions.glsl` hold about 780 small groups of declarations written as in a shader: structs and their
 methods, arrays, `out` parameters, overloads, templates, namespaces, macros and loops. `function_cases.py` gives each group to DXC or
 glslang and, between the opt-in syntax headers, to a C++ compiler. It calls each function whose parameters can be filled from numbers
-(about 960) with the same 12 sets of arguments on both sides, and compares the result and the `out` parameters. The arguments are
+(about 1150) with the same 12 sets of arguments on both sides, and compares the result and the `out` parameters. The arguments are
 ordinary values: the edge values are in `run.py`, one operation at a time. A function that indexes an array gets 0 and 1 for its integers.
 
 ```bash
