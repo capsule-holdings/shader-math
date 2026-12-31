@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798693775721,
+  "lastUpdate": 1798693777917,
   "repoUrl": "https://github.com/capsule-holdings/shader-math",
   "entries": {
     "linux-x64-gcc": [
@@ -63519,6 +63519,220 @@ window.BENCHMARK_DATA = {
           {
             "name": "half4 a * b + c [scalar]",
             "value": 6.539,
+            "unit": "ns/elem"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "1418865+emuesuenu@users.noreply.github.com",
+            "name": "Hidenori Kondo",
+            "username": "emuesuenu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c608eab97b05b2e707a7403d4d5a336abeb22b14",
+          "message": "Speed up 16-bit integers, conversions and AVX2 math on x86, and tighten the checks (#188)\n\n## Why\n\nWhat the second pass (#185) left open: x86 paths that worked lane by lane, and checks that were looser than they could be.\n\n\n## What\n\n**x86**\n- 16-bit integers use SSE2's own 16-bit lanes, and `/` and `%` divide in `float`, which holds every quotient of 16-bit integers.\n- `double` to `int` / `uint` vectors in registers (also on AArch64).\n- `dot` of `half` without F16C adds in registers in place of library calls, and rounds after every addition.\n- `sin`, `exp`, `pow` and the other packed functions compute all four lanes at once with AVX2 and FMA. gcc gets builtins, so that it does not have to read `<immintrin.h>`.\n\n**Checks**\n- CI runs the conformance cases between the opt-in headers for shader syntax, with a baseline of its own.\n- Sums without a product get a tolerance that grows with the sum of the arguments, not with their product.\n\n## Speed\n\nInstructions from clang's output (`-O2`), and times under emulation with g++, so only good for comparing the two columns:\n\n| x86 | instructions | time |\n|---|---|---|\n| `int16_t4 / int16_t4` (SSE2) | 54 to 26 | about 3.5x faster |\n| `int16_t4 + int16_t4` | 14 to 9 | the same |\n| `dot(half4, half4)` without F16C | 101 and 7 calls to 160 | about 3x faster |\n| `int4(double4)` | 58 and 12 branches to 23 | the same |\n| `sin(float4)` / `exp(float4)` (AVX2) | 101 / 60 to 72 / 38 | not measured |\n\n`int4(double4)` on AArch64: 19 instructions to 7.\n\n## Results that change\n\n`dot` of `half` on x86 without F16C can differ in the last bit. The rest give the same results as before.\n\n## Checks run\n\n- The 17 packed functions: bit-identical between the 128-bit and the 256-bit code (6 million values each)\n- 16-bit operations against plain integers (24 million lanes) and `double` to integer against the scalar conversion (32 million): no difference\n- Unit tests: Apple Clang (NEON, scalar, ASan/UBSan), g++ 14 on x86 (SSE2, FMA, AVX2+FMA+F16C, scalar with FMA)\n- Stored GPU values and random cases: all match, on the Mac and on x86\n- Conformance in all three modes; the syntax baseline also with g++ 13 and 14\n- Front-end cost: up to 2.5 % over 0.8.0\n- Not run locally: MSVC, clang on Linux, the new CI step\n\n## Tried and left out\n\nA 4x4 `determinant` in registers: no faster.",
+          "timestamp": "2026-12-31T13:55:10+09:00",
+          "tree_id": "96ea624b8ebd589f5b4335067aebacf35a0ca0bf",
+          "url": "https://github.com/capsule-holdings/shader-math/commit/c608eab97b05b2e707a7403d4d5a336abeb22b14"
+        },
+        "date": 1798693777430,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hlsl mul(float4x4, float4x4) [NEON]",
+            "value": 3.064,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [NEON]",
+            "value": 3.147,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [NEON]",
+            "value": 1.499,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [NEON]",
+            "value": 2.766,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [NEON]",
+            "value": 19.656,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [NEON]",
+            "value": 31.976,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [NEON]",
+            "value": 0.844,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [NEON]",
+            "value": 5.523,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [NEON]",
+            "value": 23.393,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [NEON]",
+            "value": 0.418,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [NEON]",
+            "value": 0.557,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [NEON]",
+            "value": 0.696,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [NEON]",
+            "value": 14.436,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [NEON]",
+            "value": 13.564,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [NEON]",
+            "value": 18.065,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [NEON]",
+            "value": 39.564,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [NEON]",
+            "value": 32.313,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [NEON]",
+            "value": 19.809,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [NEON]",
+            "value": 2.727,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4x4) [scalar]",
+            "value": 21.893,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [scalar]",
+            "value": 9.463,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [scalar]",
+            "value": 1.898,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [scalar]",
+            "value": 5.393,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [scalar]",
+            "value": 14.152,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [scalar]",
+            "value": 33.409,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [scalar]",
+            "value": 1.414,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [scalar]",
+            "value": 3.604,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [scalar]",
+            "value": 23.129,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [scalar]",
+            "value": 0.418,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [scalar]",
+            "value": 0.557,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [scalar]",
+            "value": 0.834,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [scalar]",
+            "value": 15.666,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [scalar]",
+            "value": 16.528,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [scalar]",
+            "value": 19.049,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [scalar]",
+            "value": 39.783,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [scalar]",
+            "value": 101.156,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [scalar]",
+            "value": 20.247,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [scalar]",
+            "value": 6.537,
             "unit": "ns/elem"
           }
         ]
