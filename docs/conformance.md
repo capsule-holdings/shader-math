@@ -178,6 +178,28 @@ changes it: with an optimizing clang, and with gcc when it fuses a product and a
 `--special --syntax`; `-DSHADER_MATH_RANDOM_FUNCTIONS_OPT` sets the optimization level. Eight CI jobs run it: gcc on ARM, the scalar backend
 on x64 and ARM, clang for `x86-64-v2`, the sanitizers, MSVC on x64 and ARM64, and gcc 10.
 
+### Whole functions
+
+`tests/values/functions.hlsl` and `functions.glsl` hold about 290 small groups of declarations written as in a shader: structs and their
+methods, arrays, `out` parameters, overloads, templates, namespaces, macros and loops. `function_cases.py` gives each group to DXC or
+glslang and, between the opt-in syntax headers, to a C++ compiler. It calls each function whose parameters can be filled from numbers
+(about 400) with the same 12 sets of arguments on both sides, and compares the result and the `out` parameters. The arguments are
+ordinary values: the edge values are in `run.py`, one operation at a time. A function that indexes an array gets 0 and 1 for its integers.
+
+```bash
+# next to the compiler
+python3 tests/values/function_cases.py --lang hlsl --dxc <path to dxc> --runner build/dxc_interop_values_check_runner --cxx g++
+# next to the stored values
+python3 tests/values/function_cases.py --lang hlsl --stored-refs --cxx g++ --opt=-O2
+```
+
+The interop jobs run the first form, and `-DSHADER_MATH_STORED_VALUES=ON` adds the second at each optimization level
+(`ctest -R functions`). `tests/values/function_refs` holds lavapipe's values. After changing a group, write them again
+with `--save-ref tests/values/function_refs/hlsl.txt.xz`; the check stops when they are of an older text.
+A new group has to compile on both sides, and its results have to be defined by the language: no global that keeps its value
+between two calls, no `pow` of a negative number, no `out` parameter left unwritten. What shader-math cannot take is in the
+corpus above, not here.
+
 ### The values of a real GPU
 
 `tests/values/gpu` holds what an NVIDIA Tesla T4 computed for these cases on three routes: HLSL through DXIL and D3D12,

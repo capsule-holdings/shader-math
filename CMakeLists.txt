@@ -291,12 +291,19 @@ if(SHADER_MATH_BUILD_TESTS)
                          --cxx ${CMAKE_CXX_COMPILER} --seeds 1,2 ${ARGN} --
                          "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>"
                  COMMAND_EXPAND_LISTS)
+        # whole functions (functions.hlsl, functions.glsl)
+        add_test(NAME ${name}_functions
+                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/function_cases.py
+                         --lang ${lang} --runner $<TARGET_FILE:${name}_runner>
+                         --cxx ${CMAKE_CXX_COMPILER} ${ARGN} --
+                         "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>"
+                 COMMAND_EXPAND_LISTS)
         # they use every CPU by themselves
-        set_tests_properties(${name} ${name}_random PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON)
+        set_tests_properties(${name} ${name}_random ${name}_functions PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON)
     endfunction()
 
     # The same comparisons with the stored values of a GPU (gpu/) and of
-    # lavapipe (random_refs/), for the platforms without the shader compilers.
+    # lavapipe (random_refs/, function_refs/), for the platforms without the shader compilers.
     if(SHADER_MATH_STORED_VALUES OR SHADER_MATH_RANDOM_FUNCTIONS)
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
         # the flags and options of this build, such as -march
@@ -333,6 +340,12 @@ if(SHADER_MATH_BUILD_TESTS)
                     # they use every CPU by themselves
                     set_tests_properties(${name} ${name}_random PROPERTIES RUN_SERIAL ON)
                 endforeach()
+                add_test(NAME stored_values_${lang}${suffix}_functions
+                         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/values/function_cases.py
+                                 --lang ${lang} --cxx ${CMAKE_CXX_COMPILER} --opt=${level} --stored-refs --
+                                 "-I$<JOIN:$<TARGET_PROPERTY:shader_math_tests,INCLUDE_DIRECTORIES>,;-I>" ${SM_VALUE_FLAGS}
+                         COMMAND_EXPAND_LISTS)
+                set_tests_properties(stored_values_${lang}${suffix}_functions PROPERTIES RUN_SERIAL ON)
             endforeach()
         endforeach()
     endif()
@@ -618,7 +631,7 @@ if(SHADER_MATH_BUILD_TESTS)
                              $<TARGET_FILE:shader_math_dxc_cpp_matrix_swizzle>
                              dxc ${SM_DXC_MATRIX_SWIZZLE_SPV})
             shader_math_value_test(dxc_interop_values_check hlsl --dxc ${DXC_EXECUTABLE})
-            set_tests_properties(dxc_interop_values_check dxc_interop_values_check_random PROPERTIES
+            set_tests_properties(dxc_interop_values_check dxc_interop_values_check_random dxc_interop_values_check_functions PROPERTIES
                                  ENVIRONMENT "LD_LIBRARY_PATH=${SM_DXC_ROOT}/lib")
             set_tests_properties(dxc_interop_check dxc_interop_half_check
                                  dxc_interop_matrix_swizzle_check PROPERTIES
