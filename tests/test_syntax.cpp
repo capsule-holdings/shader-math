@@ -21,7 +21,7 @@ struct Light {
 // interpolation qualifiers are nothing here
 struct Varyings {
     linear float3 normal;
-    sample float depth;
+    noperspective float depth;
     nointerpolation centroid float3 flat_color;
 };
 
@@ -31,6 +31,26 @@ float3 desaturate(float3 c, float k) {
     return lerp(c, luma.xxx, k);
 }
 float3 gray(float s, float3 c) { return s.xxx * c + (s * 2.0 + 1.0).xxx - s.rrr; }
+// `sample` is a name in HLSL, not only a qualifier
+float3 sample(float2 xi, out float pdf) {
+    pdf = xi.x * 0.5;
+    return float3(xi, 1);
+}
+interface Shape {
+    float area(float k);
+};
+struct Square : Shape {
+    float side;
+    float area(float k) { return side * side * k; }
+};
+float2 sampled(float2 xi) {
+    float pdf;
+    float3 sample2 = sample(xi, pdf) * 2;
+    Square q;
+    q.side = pdf;
+    float3 sample = sample2 / pdf;
+    return float2(sample.z, q.area(4.0));
+}
 float2 wrap(float s, float t) {
     float r = s % t;
     s %= 2.0;
@@ -367,6 +387,7 @@ void test_syntax() {
         CHECK(all(c::desaturate(v, 1.0f) == float3(dot(v, float3(0.2126f, 0.7152f, 0.0722f)))));
         CHECK(all(c::gray(2.0f, v) == float3(5.0f, 7.0f, 9.0f)));
         CHECK(all(c::wrap(5.5f, 4.0f) == float2(2.0f, 2.0f)));
+        CHECK(all(c::sampled(float2(1.0f, 2.0f)) == float2(4.0f, 1.0f)));
         CHECK(c::double_left(0.0f) == 16777217.0);
         float3 p = v;
         decltype(c::first(float4(0.0f))) len;

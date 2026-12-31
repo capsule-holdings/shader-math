@@ -201,7 +201,7 @@ void bend(inout float3 p, float t) {
 
 | シェーダーのコード | ヘッダーの間での扱い |
 | --- | --- |
-| `s.xxx`、HLSL の `s % t`、GLSL の `float(v)` | `float` が、これらを持つクラスになる。関数と演算子は `v.x` と同じように受け取る |
+| `s.xxx`、HLSL の `s % t`、GLSL の `float(v)` | `float` が、これらを持つクラスになる。関数と演算子は `v.x` と同じように受け取る。`half` には無い |
 | `in float3 c` | `in` は無視する |
 | `inout float3 p`、`out float s` | 参照になる。1 成分は `f(v.x)` と渡せる。スウィズルと `v[i]` は `f(ext::ref(v.xyz))` と書く。`inout float a[3]` はコンパイルエラー |
 | シェーダーの構造体の `inout Ray r` | 関数の前に `struct Ray; SHADER_MATH_INOUT_TYPE(Ray);` が要る。無いとコンパイルエラー |
@@ -209,6 +209,7 @@ void bend(inout float3 p, float t) {
 | HLSL の `[unroll]` `[loop]` `[branch]` `[flatten]` `[fastopt]` `[forcecase]` `[numthreads(8, 8, 1)]` | 無視する。`[unroll(4)]` はコンパイルエラー |
 | HLSL の `cbuffer C { ... }`、`tbuffer` | メンバーは変数になる。`: register(b0)` はコンパイルエラー |
 | HLSL の `float f = v;`、`float f = m;` | HLSL と同じく最初の成分。スウィズルからは `float(v.xy)` と書く |
+| HLSL の `interface I { ... };` | 構造体になる。`struct S : I` は書けるが、型 `I` の引数を通したメソッドの呼び出しはできない |
 | HLSL の `this.a` | `(*this).a` になる。C++ の `this->a` はコンパイルエラー |
 | GLSL の `bool(v)`、構造体の `a == b` | 最初の成分。構造体はメンバーごとに比べる（15 個まで、配列を含むものは不可） |
 | GLSL の `new`、`delete`、`signed`、`char` などの変数名 | 普通の名前になる（一覧は `glsl_syntax_begin.hpp`）。begin と end の間の C++ のコードでは、これらのキーワードを使えない |
@@ -228,10 +229,17 @@ void bend(inout float3 p, float t) {
   ヘッダーの間で宣言した変数が要る
 - `dot`、`length`、`distance` という名前の自分の関数は、ヘッダーの間では宣言できない（この名前は、呼び出しにシェーダーの型を与えるマクロに
   なっている）。同じ名前のメンバーや変数は使える
+- 関数テンプレートの `inout T a` はコンパイルエラーになる（`inout` の後の型は、ライブラリが用意した名前に限られる）。`T& a` と書く
+- 補間の修飾子 `sample` はコンパイルエラーになる。HLSL では `sample` が普通の名前だから（`float3 sample(...)`）。修飾子として使う
+  シェーダーでは、begin の後に `#define sample` と書く
 - HLSL の属性の名前（`loop`、`branch`、`flatten`、`unroll`、`fastopt`、`forcecase`）は、ヘッダーの間では変数名にできない
 - GLSL のグローバルな `out` 変数（`out vec4 fragColor;`）はコンパイルできない。`out` は参照になるため。`in` と `uniform` の変数は書ける
 - `out` と `inout` の引数は参照で、最後に書き戻すコピーではない。`out` の引数に書いたあとで `inout` の引数を読む関数は、呼び出し側が
   両方に同じ変数を渡していると、新しい値を読む（`in` の引数はコピー）
+
+これらのヘッダーの有無によらず、関数テンプレートは成分やスウィズルから型を推論できない。`template <typename T> T sq(T x)` は
+`sq<float>(v.x)`、`sq<float2>(v.xy)` と書く（HLSL でも通る）。構造体の中の浮動小数点の定数（`static const float K = 2.0;`）は、
+C++ の `static constexpr float` にするか、構造体の外に置く。
 
 HLSL の `and(a, b)` / `or(a, b)` にはこれらのヘッダーは要らず、プログラム全体に次のコンパイラの指定が要る（gcc / clang）:
 `-fno-operator-names -DSHADER_MATH_NO_OPERATOR_NAMES`。GLSL の `not(b)` もこのとき本物の関数になり、

@@ -205,7 +205,7 @@ void bend(inout float3 p, float t) {
 
 | Shader code | Between the headers |
 | --- | --- |
-| `s.xxx`, HLSL `s % t`, GLSL `float(v)` | `float` is a class that has them. Functions and operators take it as they take `v.x` |
+| `s.xxx`, HLSL `s % t`, GLSL `float(v)` | `float` is a class that has them. Functions and operators take it as they take `v.x`. `half` has none |
 | `in float3 c` | `in` is nothing |
 | `inout float3 p`, `out float s` | A reference. `f(v.x)` works for a component, a swizzle or `v[i]` needs `f(ext::ref(v.xyz))`, and `inout float a[3]` does not compile |
 | `inout Ray r` with a struct of the shader | Needs `struct Ray; SHADER_MATH_INOUT_TYPE(Ray);` before the function; without it, it does not compile |
@@ -213,6 +213,7 @@ void bend(inout float3 p, float t) {
 | HLSL `[unroll]` `[loop]` `[branch]` `[flatten]` `[fastopt]` `[forcecase]` `[numthreads(8, 8, 1)]` | Ignored. `[unroll(4)]` does not compile |
 | HLSL `cbuffer C { ... }`, `tbuffer` | Its members are variables. `: register(b0)` does not compile |
 | HLSL `float f = v;`, `float f = m;` | The first component, as in HLSL. From a swizzle write `float(v.xy)` |
+| HLSL `interface I { ... };` | A struct: `struct S : I` works, calling a method through a parameter of type `I` does not |
 | HLSL `this.a` | `(*this).a`. The C++ `this->a` does not compile |
 | GLSL `bool(v)`, `a == b` with structs | The first component; member by member, up to 15 members and no arrays |
 | GLSL variables named `new`, `delete`, `signed`, `char`, ... | Ordinary names (listed in `glsl_syntax_begin.hpp`), so C++ code between the headers cannot use the keywords |
@@ -232,10 +233,17 @@ void bend(inout float3 p, float t) {
   parameter, which needs a variable declared between the headers
 - A function of your own named `dot`, `length` or `distance` cannot be declared between the headers (the names are macros there
   that give the calls their shader type); a member or a variable of that name can
+- `inout T a` in a function template does not compile (the types after `inout` are names of the library); write `T& a`
+- The interpolation qualifier `sample` does not compile, because `sample` is an ordinary name in HLSL (`float3 sample(...)`). Write
+  `#define sample` after `begin` if a shader uses the qualifier
 - HLSL's attribute names (`loop`, `branch`, `flatten`, `unroll`, `fastopt`, `forcecase`) cannot name a variable between the headers
 - A GLSL `out` variable at global scope (`out vec4 fragColor;`) does not compile: `out` makes a reference. `in` and `uniform` ones do
 - `out` and `inout` arguments are references, not copies written back at the end: a function that reads an `inout` argument after it
   wrote an `out` one sees the new value where the caller passed the same variable for both. (`in` arguments are copies.)
+
+With and without these headers, a function template cannot deduce its type from a component or a swizzle: for
+`template <typename T> T sq(T x)`, write `sq<float>(v.x)` and `sq<float2>(v.xy)`, which HLSL takes too. A constant of a
+floating-point type in a struct (`static const float K = 2.0;`) needs C++'s `static constexpr float`, or a place outside the struct.
 
 HLSL `and(a, b)` / `or(a, b)` do not need these headers but two compiler options for the whole program (gcc / clang):
 `-fno-operator-names -DSHADER_MATH_NO_OPERATOR_NAMES`. GLSL `not(b)` is a real function then, and `!b` with a vector

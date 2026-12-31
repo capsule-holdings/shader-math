@@ -42,7 +42,7 @@
 #undef noperspective
 #undef centroid
 #undef linear
-#undef sample
+#undef interface
 #undef globallycoherent
 #undef groupshared
 #undef unsigned
@@ -68,7 +68,7 @@
 #pragma pop_macro("noperspective")
 #pragma pop_macro("centroid")
 #pragma pop_macro("linear")
-#pragma pop_macro("sample")
+#pragma pop_macro("interface")
 #pragma pop_macro("globallycoherent")
 #pragma pop_macro("groupshared")
 #pragma pop_macro("unsigned")

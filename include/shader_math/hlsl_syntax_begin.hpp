@@ -12,11 +12,12 @@
 //   in                           nothing
 //   inout float3 p, out float s  float3& p, float& s
 //   precise row_major column_major uniform groupshared globallycoherent
-//   nointerpolation noperspective centroid linear sample
+//   nointerpolation noperspective centroid linear
 //   unorm snorm export           nothing
 //   [unroll] [loop] [branch] [flatten] [fastopt] [forcecase]
 //   [allow_uav_condition] [numthreads(8, 8, 1)]
 //                                an empty attribute (not [unroll(4)])
+//   interface I { ... };         a struct
 //   cbuffer C { float4 a; }      variables (not with : register(b0)), also tbuffer
 //   this.a                       (*this).a, so this->a does not work
 //   dot, length, distance        what they give is that float, too
@@ -28,6 +29,9 @@
 // With SHADER_MATH_SYNTAX_PLAIN_FLOAT defined before the include, float stays
 // the C++ float (no s.xxx), for code that calls overloads F(float) and
 // F(float3) with literals.
+//
+// The qualifier `sample` is not among them, because HLSL allows the name for
+// variables and functions. Shaders that use it need #define sample.
 //
 // No #pragma once: it can be used several times in one file.
 #if !defined(SHADER_MATH_SYNTAX)
@@ -75,7 +79,7 @@
 #pragma push_macro("noperspective")
 #pragma push_macro("centroid")
 #pragma push_macro("linear")
-#pragma push_macro("sample")
+#pragma push_macro("interface")
 #pragma push_macro("globallycoherent")
 #pragma push_macro("groupshared")
 #pragma push_macro("unsigned")
@@ -115,7 +119,7 @@
 #undef noperspective
 #undef centroid
 #undef linear
-#undef sample
+#undef interface
 #undef globallycoherent
 #undef groupshared
 #undef unsigned
@@ -182,7 +186,7 @@ namespace sm_hlsl_unsigned = ::shader_math::detail::syntax_names::sm_hlsl_unsign
 #define noperspective
 #define centroid
 #define linear
-#define sample
+#define interface struct
 #define globallycoherent
 #define groupshared
 #define unsigned sm_hlsl_unsigned::
