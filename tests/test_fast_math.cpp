@@ -48,6 +48,8 @@ void test_hlsl() {
     const float3 y3(zs[0], zs[0], zs[2]), x3(zs[0], zs[1], zs[0]);
     const float3 t3 = shader_math::hlsl::atan2(y3, x3);
     const float2 t2 = shader_math::hlsl::atan2(y3.xy, x3.xy);
+    // (on the bits: near_to takes a NaN for near under fast-math)
+    CHECK(!any(shader_math::hlsl::isnan(t3)) && !any(shader_math::hlsl::isnan(t2)));
     CHECK(near_to(t3.x, 1.5707964f) && near_to(t3.y, 3.1415927f) && near_to(t3.z, 1.5707964f));
     CHECK(near_to(t2.x, 1.5707964f) && near_to(t2.y, 3.1415927f));
 

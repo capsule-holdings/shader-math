@@ -200,6 +200,9 @@ template <class U, class V>
 SHADER_MATH_INLINE U bitcast_lane(const V& v) {
     U u;
     std::memcpy(&u, &v, sizeof(u));
+#if defined(SHADER_MATH_ISA_SCALAR)
+    if constexpr (std::is_floating_point_v<U>) opaque(u);
+#endif
     return u;
 }
 
