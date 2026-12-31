@@ -1652,3 +1652,35 @@ S mk(float s) { S r; r.a = nx(s); r.b = nx(s); return r; }
 bool nxb(inout int s) { s++; return s > 2; }
 int ls(int s) { bool k = nxb(s) & nxb(s); k = k | nxb(s); return k ? s : -s; }
 int ls2(int3 s) { bool3 k = bool3(nxb(s.x), nxb(s.y), nxb(s.x)); return dot(s, k); }
+
+//@ dblfn_comps
+double f1(double3 v, float s) { return max(v.x, v.y) * s; }
+double f2(double3 v, float s) { return min(v.x, v.y) * s + clamp(v.x, v.y, v.z + 9) / (s * s + 1); }
+double f3(double3 v, float s) { return abs(v.x) * s - rcp(v.y) * s + saturate(v.z) * s; }
+double f4(double3 v, float s) { return mad(v.x, v.y, v.z) * s + fma(v.x, v.y, v.z) * s; }
+double f5(double3 v, float s, bool b) { return select(b, v.x, v.y) * s + max(v.x, 0.5) * s; }
+double f6(double3 v, float s) { return max(v[0], v[1]) * s + max(v[2], s) * s; }
+double f7(double3 v, float s) { return mul(v, v) * s; }
+double f8(double2x2 m, float s) { return max(m._11, m._12) * s + abs(m._21) * s + max(m._22, s); }
+
+//@ dblfn_values
+double f1(double d, float s) { return abs(d * s) * s; }
+double f2(double d, float s) { return max(d * s, 1.0) * s + min(d * s, s) * s; }
+double f3(double d, float s) { return clamp(d * s, -1.0, 2.0) * s + saturate(d * s) * s; }
+double f4(double d, float s) { return mad(d * s, d, s) * s + fma(d * s, d, d) * s + fma(d, d, d) * s; }
+double f5(double d, float s) { return max(abs(d + s), abs(d - s)) * s + rcp(d * d + 1) * s; }
+float f6(double d, float s) { return sqrt(d * d) * s + step(d * s, 1) + sign(d * s) + lerp(d * d, d, s) + floor(d * s); }
+double f7(double3 v, float s) { return abs(v.x * v.y) * s + max(v.x + v.y, v.z * s) * s; }
+
+//@ dblfn_const
+static const double3 K = { 0.1L, 0.7L, 1.3L };
+double f1(float s) { return max(K.x, K.y) * s + abs(K.z) * s; }
+double f2(const double3 v, float s) { return max(v.x, v.y) * s + clamp(v.x, v.y, v.z) * s; }
+
+//@ dblfn_ternary
+double f1(double3 v, float s, bool c) { double r = c ? max(v.x, v.y) : 1.0; return r * s; }
+double f2(double3 v, float s, bool c) { double r = c ? abs(v.x) : max(v.y, v.z); return r * s; }
+double f3(double3 v, float s, bool c) { double r = max(v.x, v.y); if (c) r = min(v.x, 1.0); r += abs(v.z); return r * s; }
+float f4(double3 v, float s) { float f = max(v.x, v.y); f += abs(v.z); int i = (int)max(v.x, v.y); return f * s + i; }
+double3 f5(double3 v, float s) { return v * max(v.x, v.y) + double3(abs(v.x), max(v.y, v.z), s) * abs(v.z); }
+bool f6(double3 v, float s) { return max(v.x, v.y) > s || abs(v.z) < 1.0; }

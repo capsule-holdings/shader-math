@@ -228,8 +228,8 @@ void bend(inout float3 p, float t) {
 - `int i = s;` は `int(s)` と書く
 - double では、`c ? d : 1.0` と `c ? d * s : 1.0` は書ける。double を返すシェーダーの関数 `f` は `c ? f(x) : double(1.0)` と書く。HLSL の
   `c ? d : s` は、互いに変換できて型が決まらないので `c ? d : double(s)` と書く
-- 結果が C++ の `double` になる式は、`float` の隣ではリテラルとみなす。`determinant(m)`、double ベクトルの成分だけを渡した関数
-  （`max(v.x, v.y)`）、`v[0] * v[1]`、`const` のベクトルの `v[0]` がこれに当たる。`double(determinant(m)) * s` と書く
+- C++ が普通の `double` にする式は、`float` の隣ではリテラルとみなす。`v[0] * v[1]`、`abs(v[0])`、`const` のベクトルの `v[0]`、
+  `(c ? d : 1.0) * s` がこれに当たる。`v.x * v.y` か `double(v[0])` と書くか、`double r = c ? d : 1.0;` のように変数に入れる
 - C++ のコードは、シェーダーの関数から `double` を受け取れる（`double r = f(x);`）。メンバーや変数からは `static_cast<double>(o.r)` と書く
 - `vector<float, 3>` と `matrix<float, 3, 3>` は `float3`、`float3x3` と同じ型になる。ただし `vector<T, 3>` を引数に取る関数テンプレートでは、
   `T` が推論されない

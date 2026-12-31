@@ -582,6 +582,144 @@ SHADER_MATH_INLINE auto sm_syntax_length(const V& v) {
 }
 }  // namespace detail::syntax_names
 
+// Functions of the components of double vectors alone, max(v.x, v.y), give a
+// plain double, which would be a literal next to a float, and so do those of a
+// shader_value, for which the overloads above are no exact match. Between the
+// headers these come first: such arguments and v[i] (an lvalue, so no literal)
+// become a shader_double. A using-directive brings them, so that a shader can
+// use their names for its own variables and functions.
+namespace detail {
+template <class A, class Lg>
+concept ValueArg = std::is_same_v<std::remove_cvref_t<A>, shader_value<Lg>>;
+template <class A, class Lg>
+concept DoubleArg = ValueArg<A, Lg> || std::is_same_v<A, double&> ||
+                    (syntax_names::DoubleComp<std::remove_cvref_t<A>> &&
+                     std::is_same_v<typename scalar_lang<std::remove_cvref_t<A>>::type, Lg>);
+template <class Lg, class... As>
+concept ScalarFnArgs =
+    ((is_shader_scalar_v<std::remove_cvref_t<As>> || ShaderOperand<std::remove_cvref_t<As>, Lg>) && ...);
+template <class Lg, class... As>
+concept DoubleFnArgs = (DoubleArg<As, Lg> || ...) && ScalarFnArgs<Lg, As...>;
+template <class Lg, class... As>
+concept ValueFnArgs = (ValueArg<As, Lg> || ...) && ScalarFnArgs<Lg, As...>;
+template <class A>
+constexpr auto double_value(const A& a) {
+    return shader_double<typename scalar_lang<A>::type>(static_cast<double>(a));
+}
+// A is what A&& deduces
+template <class Lg, class A>
+constexpr decltype(auto) double_arg(const std::remove_reference_t<A>& a) {
+    if constexpr (DoubleArg<A, Lg>)
+        return shader_double<Lg>(static_cast<double>(a));
+    else
+        return (a);
+}
+// a double that is no literal, or a vector or matrix of doubles
+template <class A>
+inline constexpr bool has_doubles_v =
+    std::is_same_v<A, double&> || (!std::is_arithmetic_v<std::remove_cvref_t<A>> &&
+                                   (std::is_same_v<typename scalar_value<std::remove_cvref_t<A>>::type, double> ||
+                                    std::is_same_v<num_elem_t<std::remove_cvref_t<A>>, double>));
+}  // namespace detail
+// The first takes every call with an argument that is not const, the others the
+// const ones, for which the overloads of the language are as good as A&&.
+#define SM_DOUBLE_FN1_IF(name, cond)                    \
+    template <class A>                                  \
+        requires cond<lang_tag, A>                      \
+    SHADER_MATH_INLINE auto name(A&& a) {               \
+        return SM_NS::name(double_arg<lang_tag, A>(a)); \
+    }
+#define SM_DOUBLE_FN1(name)                                              \
+    SM_DOUBLE_FN1_IF(name, DoubleFnArgs)                                 \
+    template <int N, int I>                                              \
+    SHADER_MATH_INLINE auto name(const swz<double, N, lang_tag, I>& a) { \
+        return SM_NS::name(double_value(a));                             \
+    }
+#define SM_DOUBLE_FN2_IF(name, cond)                                                \
+    template <class A, class B>                                                     \
+        requires cond<lang_tag, A, B>                                               \
+    SHADER_MATH_INLINE auto name(A&& a, B&& b) {                                    \
+        return SM_NS::name(double_arg<lang_tag, A>(a), double_arg<lang_tag, B>(b)); \
+    }
+#define SM_DOUBLE_FN2(name)                                              \
+    SM_DOUBLE_FN2_IF(name, DoubleFnArgs)                                 \
+    template <int N, int I, int M, int J>                                \
+    SHADER_MATH_INLINE auto name(const swz<double, N, lang_tag, I>& a,   \
+                                 const swz<double, M, lang_tag, J>& b) { \
+        return SM_NS::name(double_value(a), double_value(b));            \
+    }
+#define SM_DOUBLE_FN3_IF(name, cond)                                                                            \
+    template <class A, class B, class C>                                                                        \
+        requires cond<lang_tag, A, B, C>                                                                        \
+    SHADER_MATH_INLINE auto name(A&& a, B&& b, C&& c) {                                                         \
+        return SM_NS::name(double_arg<lang_tag, A>(a), double_arg<lang_tag, B>(b), double_arg<lang_tag, C>(c)); \
+    }
+#define SM_DOUBLE_FN3(name)                                                    \
+    SM_DOUBLE_FN3_IF(name, DoubleFnArgs)                                       \
+    template <int N, int I, int M, int J, int L, int K>                        \
+    SHADER_MATH_INLINE auto name(const swz<double, N, lang_tag, I>& a,         \
+                                 const swz<double, M, lang_tag, J>& b,         \
+                                 const swz<double, L, lang_tag, K>& c) {       \
+        return SM_NS::name(double_value(a), double_value(b), double_value(c)); \
+    }
+// what gives a plain double for other arguments, one of them no literal
+#define SM_DOUBLE_RESULT(name) SM_DOUBLE_RESULT_IF(name, has_doubles_v<As> || ...)
+#define SM_DOUBLE_RESULT_IF(name, ...)                      \
+    template <class... As>                                  \
+        requires((__VA_ARGS__) && requires(As&&... as) {    \
+            { SM_NS::name(as...) } -> std::same_as<double>; \
+        })                                                  \
+    SHADER_MATH_INLINE auto name(As&&... as) {              \
+        return shader_result<lang_tag>(SM_NS::name(as...)); \
+    }
+#define SM_VALUE_FN1(name) SM_DOUBLE_FN1_IF(name, ValueFnArgs)
+#define SM_VALUE_FN2(name) SM_DOUBLE_FN2_IF(name, ValueFnArgs)
+#define SM_VALUE_FN3(name) SM_DOUBLE_FN3_IF(name, ValueFnArgs)
+namespace detail::hlsl_double_fns {
+#define SM_NS ::shader_math::hlsl
+using lang_tag = hlsl::lang_tag;
+SM_DOUBLE_FN1(abs) SM_DOUBLE_FN1(rcp) SM_DOUBLE_FN1(saturate)
+SM_DOUBLE_FN2(max) SM_DOUBLE_FN2(min)
+SM_DOUBLE_FN3(clamp) SM_DOUBLE_FN3(mad)
+// a float in HLSL
+SM_VALUE_FN1(acos) SM_VALUE_FN1(asin) SM_VALUE_FN1(atan) SM_VALUE_FN1(cos) SM_VALUE_FN1(cosh)
+SM_VALUE_FN1(degrees) SM_VALUE_FN1(exp) SM_VALUE_FN1(exp2) SM_VALUE_FN1(frac) SM_VALUE_FN1(log)
+SM_VALUE_FN1(log10) SM_VALUE_FN1(log2) SM_VALUE_FN1(radians) SM_VALUE_FN1(rsqrt) SM_VALUE_FN1(sin)
+SM_VALUE_FN1(sinh) SM_VALUE_FN1(sqrt) SM_VALUE_FN1(tan) SM_VALUE_FN1(tanh)
+SM_VALUE_FN2(atan2) SM_VALUE_FN2(fmod) SM_VALUE_FN2(ldexp) SM_VALUE_FN2(pow) SM_VALUE_FN2(step)
+SM_VALUE_FN3(lerp) SM_VALUE_FN3(smoothstep)
+SM_DOUBLE_RESULT_IF(asdouble, sizeof...(As) == 2)
+SM_DOUBLE_RESULT(fma) SM_DOUBLE_RESULT(mul) SM_DOUBLE_RESULT(select)
+#undef SM_NS
+}  // namespace detail::hlsl_double_fns
+namespace detail::glsl_double_fns {
+#define SM_NS ::shader_math::glsl
+using lang_tag = glsl::lang_tag;
+SM_DOUBLE_FN1(abs) SM_DOUBLE_FN1(ceil) SM_DOUBLE_FN1(floor) SM_DOUBLE_FN1(fract)
+SM_DOUBLE_FN1(inversesqrt) SM_DOUBLE_FN1(round) SM_DOUBLE_FN1(roundEven) SM_DOUBLE_FN1(sign)
+SM_DOUBLE_FN1(sqrt) SM_DOUBLE_FN1(trunc)
+SM_DOUBLE_FN2(max) SM_DOUBLE_FN2(min) SM_DOUBLE_FN2(mod) SM_DOUBLE_FN2(step)
+SM_DOUBLE_FN3(clamp) SM_DOUBLE_FN3(fma) SM_DOUBLE_FN3(mix) SM_DOUBLE_FN3(smoothstep)
+SM_DOUBLE_RESULT(mix)
+SM_DOUBLE_RESULT_IF(packDouble2x32, sizeof...(As) == 1)
+template <int N>
+SHADER_MATH_INLINE auto determinant(const glsl::matrix<N, N, double>& m) {
+    return shader_result<lang_tag>(glsl::determinant(m));
+}
+#undef SM_NS
+}  // namespace detail::glsl_double_fns
+#undef SM_DOUBLE_FN1
+#undef SM_DOUBLE_FN2
+#undef SM_DOUBLE_FN3
+#undef SM_DOUBLE_RESULT
+#undef SM_DOUBLE_RESULT_IF
+#undef SM_DOUBLE_FN1_IF
+#undef SM_VALUE_FN1
+#undef SM_DOUBLE_FN2_IF
+#undef SM_VALUE_FN2
+#undef SM_DOUBLE_FN3_IF
+#undef SM_VALUE_FN3
+
 #define SM_IO(T) using T = SM_NS::T&;
 #define SM_IO_VEC(T) SM_IO(T##1) SM_IO(T##2) SM_IO(T##3) SM_IO(T##4)
 #define SM_IO_ROW(T) SM_IO(T##x1) SM_IO(T##x2) SM_IO(T##x3) SM_IO(T##x4)

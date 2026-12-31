@@ -167,6 +167,10 @@ using namespace ::shader_math::detail::hlsl_inout;
 }
 namespace sm_hlsl_unsigned = ::shader_math::detail::syntax_names::sm_hlsl_unsigned;
 
+#if !defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)
+using namespace ::shader_math::detail::hlsl_double_fns;
+#endif
+
 #if defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)
 #  define float sm_plain_float
 #  define double sm_double

@@ -168,6 +168,10 @@ namespace sm_glsl_inout {
 using namespace ::shader_math::detail::glsl_inout;
 }
 
+#if !defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)
+using namespace ::shader_math::detail::glsl_double_fns;
+#endif
+
 #if defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)
 #  define float sm_plain_float
 #  define double sm_double

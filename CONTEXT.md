@@ -179,7 +179,9 @@ A three-layer approach: concepts + not declaring the overloads + the equivalent 
   functions and `dot` / `length` / `distance` give is a `shader_float` again, except HLSL's `floor` `ceil` `round` `trunc`: a C++ float,
   for `int i = floor(s)`. `double` is the same class with another element type (`shader_scalar<T, Lg>`): with the C++ type, `d * s` was a
   float. A variable of it converts to a C++ double only as an rvalue, for `c ? d : 1.0`, and an operator's result is a `shader_value`,
-  which a literal does not convert to, for `c ? d * s : 1.0`. The constructors are function-like macros for
+  which a literal does not convert to, for `c ? d * s : 1.0`. Functions that would give a C++
+  double (`max(v.x, v.y)`, `abs(d * s)`) have overloads in `detail::hlsl_double_fns` / `glsl_double_fns`, which only the begin headers
+  bring in (by a using-directive, so a shader can still name its own things `max`). The constructors are function-like macros for
   `T{...}` (`detail/*_constructors.hpp`), the only way to a fixed order of evaluation in C++. HLSL's `float f = v` is implicit from a vector or a matrix, which excludes `c ? v : s`. From a swizzle it would
   make `f(v.xyz)` ambiguous for a function overloaded for `float` and `float3`
 - `float2 a = v.xyz` is an error in HLSL for the same reason (`detail::CutProxy`): C++ cannot rank the exact conversion of a

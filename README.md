@@ -233,8 +233,8 @@ void bend(inout float3 p, float t) {
 - `int i = s;` needs `int(s)`
 - With a double, `c ? d : 1.0` and `c ? d * s : 1.0` work. Write `c ? f(x) : double(1.0)` for a function `f` of the shader that returns a
   double, and in HLSL `c ? d : double(s)`, because both convert to each other there
-- A result that is a plain C++ `double` counts as a literal next to a `float`: `determinant(m)`, a function of the components of double
-  vectors only (`max(v.x, v.y)`), `v[0] * v[1]`, and `v[0]` of a `const` vector. Write `double(determinant(m)) * s`
+- What C++ makes a plain `double` counts as a literal next to a `float`: `v[0] * v[1]`, `abs(v[0])`, `v[0]` of a `const` vector, and
+  `(c ? d : 1.0) * s`. Write `v.x * v.y`, or `double(v[0])`, or put the value in a variable: `double r = c ? d : 1.0;`
 - C++ code gets a `double` from a shader function (`double r = f(x);`). From a member or a variable it takes `static_cast<double>(o.r)`
 - `vector<float, 3>` and `matrix<float, 3, 3>` are `float3` and `float3x3`, but a function template with a `vector<T, 3>` parameter does
   not deduce `T`

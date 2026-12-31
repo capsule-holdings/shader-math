@@ -289,6 +289,15 @@ double doubles(double a, float b, double3 v, int i) {
 half half_elements(half2x3 m, half3 v, half h) { return m._21 - h + (h - m._11) + v.x * v[1]; }
 double half_and_double(half h, double3 v, double2x3 m, float b) { return (h * v.y) * b - (m._21 / h) * b; }
 #endif
+// these would be C++ doubles, and s a float
+double of_functions(double a, float b, double3 v) {
+    return max(v.x, v.y) * b + abs(v.z) * b + abs(a * b) * b + max(a * b, 1.0) * b + clamp(v.x, 0.0, 1.0) * b +
+           max(v[0], v[1]) * b;
+}
+double user_names(double3 v) {  // its own variables may have the names
+    double max = v.x, abs = v.y;
+    return max * abs;
+}
 float next(inout float s) {
     s = s * 2.0 + 1.0;
     return s;
@@ -444,6 +453,16 @@ double doubles(double a, float b, dvec3 v, int i) {
 #if defined(SHADER_MATH_HAS_HALF)
 double half_and_double(shader_math::glsl::float16_t h, dvec3 v, float b) { return (h * v.y) * b - (v.x / h) * b; }
 #endif
+// these would be C++ doubles, and s a float
+double of_functions(double a, float b, dvec3 v) {
+    return max(v.x, v.y) * b + abs(v.z) * b + abs(a * b) * b + max(a * b, 1.0) * b + clamp(v.x, 0.0, 1.0) * b +
+           max(v[0], v[1]) * b;
+}
+double user_names(dvec3 v) {  // its own variables may have the names
+    double max = v.x, abs = v.y;
+    return max * abs;
+}
+double det(dmat2 m, float b) { return determinant(m) * b; }
 float next(inout float s) {
     s = s * 2.0 + 1.0;
     return s;
@@ -497,6 +516,15 @@ void test_syntax() {
         r = glsl_code::half_and_double(shader_math::glsl::float16_t(0.5f), shader_math::glsl::dvec3(x, y, z), b);
         CHECK(near(r, expected));
 #endif
+        {
+            const double f = static_cast<double>(b), p = a * f;
+            const double e = y * f + z * f + p * f + (p > 1.0 ? p : 1.0) * f + x * f + y * f;
+            CHECK(near(hlsl_code::of_functions(a, b, shader_math::hlsl::double3(x, y, z)), e));
+            CHECK(near(glsl_code::of_functions(a, b, shader_math::glsl::dvec3(x, y, z)), e));
+            CHECK(near(hlsl_code::user_names(shader_math::hlsl::double3(x, y, z)), x * y));
+            CHECK(near(glsl_code::user_names(shader_math::glsl::dvec3(x, y, z)), x * y));
+            CHECK(near(glsl_code::det(shader_math::glsl::dmat2(x, y, z, a), b), (x * a - y * z) * f));
+        }
         // from left to right with every compiler
         CHECK(all(hlsl_code::in_order(0.0f) == shader_math::hlsl::float3(1.0f, 3.0f, 7.0f)));
         CHECK(glsl_code::in_order(0.0f) == shader_math::glsl::vec3(1.0f, 3.0f, 7.0f));

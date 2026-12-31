@@ -1163,3 +1163,39 @@ vec3 aa2(vec3 v) { return vec3(v.x, bump(v), v.x); }
 struct S { float a; vec3 b; };
 float nx(inout float s) { s = s * .5 + 1.; return s; }
 S mk(float s) { return S(nx(s), vec3(nx(s), nx(s), 1)); }
+
+//@ dblfn_comps
+double f1(dvec3 v, float s) { return max(v.x, v.y) * s; }
+double f2(dvec3 v, float s) { return min(v.x, v.y) * s + clamp(v.x, v.y, v.z + 9.) / (s * s + 1.); }
+double f3(dvec3 v, float s) { return abs(v.x) * s + sign(v.y) * s + floor(v.x) * s + ceil(v.y) * s + trunc(v.z) * s; }
+double f4(dvec3 v, float s) { return fract(v.x) * s + sqrt(v.x * v.x) * s + roundEven(v.z) * s; }
+double f5(dvec3 v, float s, bool b) { return fma(v.x, v.y, v.z) * s + max(v.x, 0.5) * s + mix(v.x, v.y, b) * s; }
+double f6(dvec3 v, float s) { return max(v[0], v[1]) * s + max(v[2], s) * s; }
+double f7(dvec3 v, float s) { return mod(v.x, 1.5) * s + mix(v.x, v.y, v.z) * s + step(v.x, v.y) * s + smoothstep(v.x, v.x + 2., v.y) * s; }
+double f8(dmat2 m, float s) { return determinant(m) * s + s / determinant(m * 2.); }
+double f9(dmat3 m, float s) { return determinant(m) * s + determinant(m) * determinant(m); }
+
+//@ dblfn_values
+double f1(double d, float s) { return abs(d * s) * s; }
+double f2(double d, float s) { return max(d * s, 1.0) * s + min(d * s, s) * s; }
+double f3(double d, float s) { return clamp(d * s, -1.0, 2.0) * s + fract(d * s) * s + floor(d + s) * s; }
+double f4(double d, float s) { return fma(d * s, d, s) * s + mix(d * s, d, 0.5) * s + mod(d * s, 1.0) * s; }
+double f5(double d, float s) { return max(abs(d + s), abs(d - s)) * s + sign(d * s) * s + sqrt(d * d + 1.) * s; }
+double f7(dvec3 v, float s) { return abs(v.x * v.y) * s + max(v.x + v.y, v.z * s) * s; }
+
+//@ dblfn_const
+const dvec3 K = dvec3(1, 2, 4) / 3.0;
+double f1(float s) { return max(K.x, K.y) * s + abs(K.z) * s; }
+double f2(const dvec3 v, float s) { return max(v.x, v.y) * s + clamp(v.x, v.y, v.z) * s; }
+double f3(const dmat2 m, float s) { return determinant(m) * s; }
+
+//@ dblfn_ternary
+double f1(dvec3 v, float s, bool c) { double r = c ? max(v.x, v.y) : 1.0; return r * s; }
+double f2(dvec3 v, float s, bool c) { double r = c ? abs(v.x) : max(v.y, v.z); return r * s; }
+double f3(dvec3 v, float s, bool c) { double r = max(v.x, v.y); if (c) r = min(v.x, 1.0); r += abs(v.z); return r * s; }
+float f4(dvec3 v, float s) { float f = float(max(v.x, v.y)); f += float(abs(v.z)); int i = int(max(v.x, v.y)); return f * s + float(i); }
+dvec3 f5(dvec3 v, float s) { return v * max(v.x, v.y) + dvec3(abs(v.x), max(v.y, v.z), s) * abs(v.z); }
+bool f6(dvec3 v, float s) { return max(v.x, v.y) > s || abs(v.z) < 1.0; }
+
+//@ dblfn_pack
+double f1(uvec2 u, float s) { u.y = (u.y & 0xfffffu) | 0x3ff00000u; return packDouble2x32(u) * s; }
