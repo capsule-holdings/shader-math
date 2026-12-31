@@ -443,6 +443,27 @@ void test_negated() {
     CHECK(shader_math::glsl::vec3(in[0], in[1], in[3]) != -shader_math::glsl::vec3(in[0], in[1], in[3]));
 }
 
+// 16-bit integers at the ends of their range
+void test_int16_ends() {
+    using namespace shader_math::hlsl;
+    volatile int va[4] = {-32768, 32767, 7, -7}, vb[4] = {-1, 0, -2, -32768};
+    const int4 a4(va[0], va[1], va[2], va[3]), b4(vb[0], vb[1], vb[2], vb[3]);
+    const int16_t4 a = int16_t4(a4), b = int16_t4(b4);
+    const uint16_t4 ua = uint16_t4(a), ub = uint16_t4(b);
+    const auto is = [](const auto& v, int x, int y, int z, int w) {
+        return int(v[0]) == x && int(v[1]) == y && int(v[2]) == z && int(v[3]) == w;
+    };
+    CHECK(is(a / b, -32768, -1, -3, 0) && is(a % b, 0, -1, 1, -7));
+    CHECK(is(ua / ub, 0, 65535, 0, 1) && is(ua % ub, 32768, 65535, 7, 32761));
+    CHECK(is(a + b, 32767, 32767, 5, 32761) && is(a - b, -32767, 32767, 9, 32761));
+    CHECK(is(a * b, -32768, 0, -14, -32768));
+    CHECK(is(min(a, b), -32768, 0, -2, -32768) && is(max(a, b), -1, 32767, 7, -7));
+    CHECK(is(min(ua, ub), 32768, 0, 7, 32768) && is(max(ua, ub), 65535, 32767, 65534, 65529));
+    CHECK(is(abs(a), -32768, 32767, 7, 7) && is(-a, -32768, -32767, -7, 7) && is(~a, 32767, -32768, -8, 6));
+    CHECK(is(a < b, 1, 0, 0, 0) && is(ua < ub, 1, 0, 1, 0) && is(a >= b, 0, 1, 1, 1) && is(ua <= ub, 1, 0, 1, 0));
+    CHECK(is(select(a < b, a, b), -32768, 0, -2, -32768));
+}
+
 void test_glsl_scalars() {
     using namespace shader_math::glsl;
     // integer literals with a 16-bit suffix: more digits than any integer holds are none
@@ -490,6 +511,7 @@ void test_glsl_scalars() {
 
 void test_edge_cases() {
     test_negated();
+    test_int16_ends();
     test_hlsl_types();
     test_wide_and_division();
     test_det_inverse();

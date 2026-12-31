@@ -164,6 +164,21 @@ struct hops {
         return narrow(ops::fmadd(widen(a), widen(b), widen(c)));
     }
 
+#if defined(SHADER_MATH_ISA_SSE2) && !defined(SHADER_MATH_HAS_F16C)
+    // the sum of the first N lanes, four in pairs, (x + y) + (z + w); every
+    // addition rounds to half. In registers: compilers without half
+    // arithmetic call a library function for each scalar conversion.
+    template <int N>
+    static SHADER_MATH_INLINE half_t sum_lanes(hreg a) {
+        const freg f = widen(a);
+        const hreg pairs = narrow(ops::add(f, ops::swap_pairs(f)));  // x + y in lanes 0, 1; z + w in 2, 3
+        if constexpr (N == 2)
+            return pairs.h[0];
+        else
+            return narrow(ops::add(widen(pairs), ops::swap_halves(N == 3 ? f : widen(pairs)))).h[0];
+    }
+#endif
+
 #define SHADER_MATH_HP_UNARY(name, fn)                             \
     static SHADER_MATH_INLINE hreg name(hreg a) {                  \
         return narrow(ops::fn(widen(a)));                          \

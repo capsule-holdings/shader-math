@@ -102,6 +102,86 @@ struct narrow_ops {
         return splat(r.v[I]);
     }
 
+#if defined(SHADER_MATH_ISA_SSE2)
+    // SSE2 has 16-bit lanes of its own; the four are in the low half
+    static SHADER_MATH_INLINE __m128i ld(reg r) { return _mm_loadl_epi64(reinterpret_cast<const __m128i*>(r.v)); }
+    static SHADER_MATH_INLINE reg st(__m128i v) {
+        reg r;
+        _mm_storel_epi64(reinterpret_cast<__m128i*>(r.v), v);
+        return r;
+    }
+    // a > b as a 32-bit mask; widened unsigned lanes compare as signed ones
+    static SHADER_MATH_INLINE __m128i gt(reg a, reg b) {
+        if constexpr (is_signed) {
+            const __m128i m = _mm_cmpgt_epi16(ld(a), ld(b));
+            return _mm_unpacklo_epi16(m, m);
+        } else {
+            return _mm_cmpgt_epi32(widen(a), widen(b));
+        }
+    }
+    static SHADER_MATH_INLINE mreg wide_mask(__m128i m) { return _mm_castsi128_ps(_mm_unpacklo_epi16(m, m)); }
+    static SHADER_MATH_INLINE __m128i flip(__m128i m) { return _mm_xor_si128(m, _mm_set1_epi32(-1)); }
+
+    static SHADER_MATH_INLINE reg add(reg a, reg b) { return st(_mm_add_epi16(ld(a), ld(b))); }
+    static SHADER_MATH_INLINE reg sub(reg a, reg b) { return st(_mm_sub_epi16(ld(a), ld(b))); }
+    static SHADER_MATH_INLINE reg mul(reg a, reg b) { return st(_mm_mullo_epi16(ld(a), ld(b))); }
+    static SHADER_MATH_INLINE reg band(reg a, reg b) { return st(_mm_and_si128(ld(a), ld(b))); }
+    static SHADER_MATH_INLINE reg bor(reg a, reg b) { return st(_mm_or_si128(ld(a), ld(b))); }
+    static SHADER_MATH_INLINE reg bxor(reg a, reg b) { return st(_mm_xor_si128(ld(a), ld(b))); }
+    static SHADER_MATH_INLINE reg min(reg a, reg b) {
+        if constexpr (is_signed)
+            return st(_mm_min_epi16(ld(a), ld(b)));
+        else
+            return st(_mm_sub_epi16(ld(a), _mm_subs_epu16(ld(a), ld(b))));
+    }
+    static SHADER_MATH_INLINE reg max(reg a, reg b) {
+        if constexpr (is_signed)
+            return st(_mm_max_epi16(ld(a), ld(b)));
+        else
+            return st(_mm_add_epi16(ld(b), _mm_subs_epu16(ld(a), ld(b))));
+    }
+    static SHADER_MATH_INLINE reg neg(reg a) { return st(_mm_sub_epi16(_mm_setzero_si128(), ld(a))); }
+    static SHADER_MATH_INLINE reg bnot(reg a) { return st(flip(ld(a))); }
+    static SHADER_MATH_INLINE reg abs(reg a) {
+        if constexpr (is_signed)
+            return st(_mm_max_epi16(ld(a), _mm_sub_epi16(_mm_setzero_si128(), ld(a))));
+        else
+            return a;
+    }
+    static SHADER_MATH_INLINE reg sel(mreg m, reg a, reg b) {
+        const __m128i m32 = _mm_srai_epi32(_mm_castps_si128(m), 31);  // the sign, as lane_b reads it
+        const __m128i m16 = _mm_packs_epi32(m32, m32);
+        return st(_mm_or_si128(_mm_and_si128(m16, ld(a)), _mm_andnot_si128(m16, ld(b))));
+    }
+    static SHADER_MATH_INLINE mreg cmp_eq(reg a, reg b) { return wide_mask(_mm_cmpeq_epi16(ld(a), ld(b))); }
+    static SHADER_MATH_INLINE mreg cmp_ne(reg a, reg b) { return wide_mask(flip(_mm_cmpeq_epi16(ld(a), ld(b)))); }
+    static SHADER_MATH_INLINE mreg cmp_lt(reg a, reg b) { return _mm_castsi128_ps(gt(b, a)); }
+    static SHADER_MATH_INLINE mreg cmp_le(reg a, reg b) { return _mm_castsi128_ps(flip(gt(a, b))); }
+    static SHADER_MATH_INLINE mreg cmp_gt(reg a, reg b) { return _mm_castsi128_ps(gt(a, b)); }
+    static SHADER_MATH_INLINE mreg cmp_ge(reg a, reg b) { return _mm_castsi128_ps(flip(gt(b, a))); }
+
+    // Floats hold every quotient of 16-bit integers: the next one is at least
+    // 2^-16 away in proportion, so scaling a up by 2^-20 changes no result,
+    // and keeps exact quotients exact where the compiler multiplies by the
+    // reciprocal (-ffast-math). x / 0 is all bits set, as for 32 bits.
+    static SHADER_MATH_INLINE ireg quotient(ireg a, ireg b, ireg by_zero) {
+        const __m128 x = _mm_mul_ps(_mm_cvtepi32_ps(a), _mm_set1_ps(1.0f + 0x1p-20f));
+        return _mm_cvttps_epi32(_mm_div_ps(x, _mm_cvtepi32_ps(_mm_sub_epi32(b, by_zero))));
+    }
+    static SHADER_MATH_INLINE reg div(reg a, reg b) {
+        const ireg x = widen(a), y = widen(b);
+        if (WO::known(y)) return narrow(WO::div(x, y));
+        const ireg by_zero = _mm_cmpeq_epi32(y, _mm_setzero_si128());
+        return narrow(_mm_or_si128(quotient(x, y, by_zero), by_zero));
+    }
+    static SHADER_MATH_INLINE reg rem(reg a, reg b) {
+        const ireg x = widen(a), y = widen(b);
+        if (WO::known(y)) return narrow(WO::rem(x, y));
+        const ireg by_zero = _mm_cmpeq_epi32(y, _mm_setzero_si128());
+        const reg q = narrow(quotient(x, y, by_zero));
+        return bor(sub(a, mul(q, b)), narrow(by_zero));
+    }
+#else
 #define SM_NARROW_BIN(name)                                          \
     static SHADER_MATH_INLINE reg name(reg a, reg b) {               \
         return narrow(WO::name(widen(a), widen(b)));                 \
@@ -120,13 +200,6 @@ struct narrow_ops {
     static SHADER_MATH_INLINE reg neg(reg a) { return narrow(WO::neg(widen(a))); }
     static SHADER_MATH_INLINE reg bnot(reg a) { return narrow(WO::bnot(widen(a))); }
     static SHADER_MATH_INLINE reg abs(reg a) { return narrow(WO::abs(widen(a))); }
-    // the count modulo 16
-    static SHADER_MATH_INLINE reg shl(reg a, reg n) {
-        return narrow(WO::shl(widen(a), WO::band(widen(n), WO::splat(W(15)))));
-    }
-    static SHADER_MATH_INLINE reg shr(reg a, reg n) {
-        return narrow(WO::shr(widen(a), WO::band(widen(n), WO::splat(W(15)))));
-    }
     static SHADER_MATH_INLINE reg sel(mreg m, reg a, reg b) {
         return narrow(WO::sel(m, widen(a), widen(b)));
     }
@@ -137,6 +210,14 @@ struct narrow_ops {
     static SHADER_MATH_INLINE mreg cmp_le(reg a, reg b) { return WO::cmp_le(widen(a), widen(b)); }
     static SHADER_MATH_INLINE mreg cmp_gt(reg a, reg b) { return WO::cmp_gt(widen(a), widen(b)); }
     static SHADER_MATH_INLINE mreg cmp_ge(reg a, reg b) { return WO::cmp_ge(widen(a), widen(b)); }
+#endif
+    // the count modulo 16
+    static SHADER_MATH_INLINE reg shl(reg a, reg n) {
+        return narrow(WO::shl(widen(a), WO::band(widen(n), WO::splat(W(15)))));
+    }
+    static SHADER_MATH_INLINE reg shr(reg a, reg n) {
+        return narrow(WO::shr(widen(a), WO::band(widen(n), WO::splat(W(15)))));
+    }
 
     static SHADER_MATH_INLINE freg to_f32(reg a) { return WO::to_f32(widen(a)); }
     // saturates to the 16-bit range (the 32-bit conversion saturates to its own)

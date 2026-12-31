@@ -39,6 +39,42 @@ struct dops {
         return splat(r.v[I]);
     }
 
+#if defined(SHADER_MATH_ISA_NEON)
+    // int_lane::f2int on four lanes: toward zero, NaN is 0, saturated
+    template <class T>
+    static SHADER_MATH_INLINE ireg to_i32(dreg a) {
+        const float64x2_t lo = vld1q_f64(a.v), hi = vld1q_f64(a.v + 2);
+        if constexpr (std::is_signed_v<T>)
+            return vcombine_s32(vqmovn_s64(vcvtq_s64_f64(lo)), vqmovn_s64(vcvtq_s64_f64(hi)));
+        else
+            return vreinterpretq_s32_u32(vcombine_u32(vqmovn_u64(vcvtq_u64_f64(lo)), vqmovn_u64(vcvtq_u64_f64(hi))));
+    }
+#elif defined(SHADER_MATH_ISA_SSE2)
+    // int_lane::f2int on four lanes: toward zero, NaN is 0, saturated. Limited
+    // to the range first: nothing out of int's range is converted, which a
+    // compiler that folds constants would be free to turn into anything.
+    template <class T>
+    static SHADER_MATH_INLINE ireg to_i32(dreg a) {
+        const auto half = [](const double* p) {
+            const __m128d v = _mm_loadu_pd(p);
+            const __m128d x = _mm_and_pd(v, _mm_cmpord_pd(v, v));
+            if constexpr (std::is_signed_v<T>) {
+                return _mm_cvttpd_epi32(
+                    _mm_min_pd(_mm_max_pd(x, _mm_set1_pd(-2147483648.0)), _mm_set1_pd(2147483647.0)));
+            } else {
+                // from 2^31 on, after a shift by 2^31 that is taken back in the sign bit
+                const __m128d two31 = _mm_set1_pd(2147483648.0);
+                const __m128d c = _mm_min_pd(_mm_max_pd(x, _mm_setzero_pd()), _mm_set1_pd(4294967295.0));
+                const __m128d big = _mm_cmpge_pd(c, two31);
+                const __m128i r = _mm_cvttpd_epi32(_mm_sub_pd(c, _mm_and_pd(big, two31)));
+                const __m128i flip = _mm_shuffle_epi32(_mm_castpd_si128(big), _MM_SHUFFLE(3, 3, 2, 0));
+                return _mm_xor_si128(r, _mm_and_si128(flip, _mm_set_epi32(0, 0, INT32_MIN, INT32_MIN)));
+            }
+        };
+        return _mm_unpacklo_epi64(half(a.v), half(a.v + 2));
+    }
+#endif
+
     static SHADER_MATH_INLINE dreg add(dreg a, dreg b) {
         return {{a.v[0] + b.v[0], a.v[1] + b.v[1], a.v[2] + b.v[2], a.v[3] + b.v[3]}};
     }

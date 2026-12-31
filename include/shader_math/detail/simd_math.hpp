@@ -70,6 +70,43 @@ SHADER_MATH_INLINE d2 lo_half(freg v) { return vcvt_f64_f32(vget_low_f32(v)); }
 SHADER_MATH_INLINE d2 hi_half(freg v) { return vcvt_high_f64_f32(v); }
 SHADER_MATH_INLINE freg join(d2 lo, d2 hi) { return vcvt_high_f32_f64(vcvt_f32_f64(lo), hi); }
 
+#elif defined(SHADER_MATH_HAS_D256)  // AVX2 with FMA: all four lanes at once
+
+using d2 = vex::d256;
+using m2 = vex::d256;
+using i2 = __m128i;
+
+SHADER_MATH_INLINE d2 splat(double s) { return vex::d_splat(s); }
+SHADER_MATH_INLINE d2 add(d2 a, d2 b) { return vex::d_add(a, b); }
+SHADER_MATH_INLINE d2 sub(d2 a, d2 b) { return vex::d_sub(a, b); }
+SHADER_MATH_INLINE d2 mul(d2 a, d2 b) { return vex::d_mul(a, b); }
+SHADER_MATH_INLINE d2 div(d2 a, d2 b) { return vex::d_div(a, b); }
+SHADER_MATH_INLINE d2 sqrt(d2 a) { return vex::d_sqrt(a); }
+SHADER_MATH_INLINE d2 abs(d2 a) { return vex::d_andnot(splat(-0.0), a); }
+SHADER_MATH_INLINE d2 madd(d2 a, d2 b, d2 c) { return vex::d_fmadd(a, b, c); }
+SHADER_MATH_INLINE d2 nmadd(d2 a, d2 b, d2 c) { return vex::d_fnmadd(a, b, c); }
+// the second operand where one is NaN, as below
+SHADER_MATH_INLINE d2 clamp(d2 a, double lo, double hi) {
+    return vex::d_min(splat(hi), vex::d_max(splat(lo), a));
+}
+SHADER_MATH_INLINE m2 lt(d2 a, d2 b) { return vex::d_lt(a, b); }
+SHADER_MATH_INLINE d2 sel(m2 m, d2 a, d2 b) { return vex::d_or(vex::d_and(m, a), vex::d_andnot(m, b)); }
+SHADER_MATH_INLINE d2 flip(d2 a, d2 s) { return vex::d_xor(a, vex::d_and(s, splat(-0.0))); }
+SHADER_MATH_INLINE i2 nearest(d2 a) { return vex::d_nearest(a); }
+SHADER_MATH_INLINE d2 to_d2(i2 n) { return vex::d_from_i32(n); }
+SHADER_MATH_INLINE i2 plus(i2 n, int k) { return _mm_add_epi32(n, _mm_set1_epi32(k)); }
+SHADER_MATH_INLINE m2 odd(i2 n) {
+    return vex::d_bits_shl<0>(_mm_sub_epi32(_mm_setzero_si128(), _mm_and_si128(n, _mm_set1_epi32(1))));
+}
+SHADER_MATH_INLINE d2 bit1_sign(i2 n) { return vex::d_bits_shl<62>(_mm_and_si128(n, _mm_set1_epi32(2))); }
+SHADER_MATH_INLINE d2 pow2(i2 n) { return vex::d_bits_shl<52>(_mm_add_epi32(n, _mm_set1_epi32(1023))); }
+SHADER_MATH_INLINE void split(d2 a, d2& m, d2& e) {
+    // on the high half of each lane, as below
+    const __m128i k = _mm_srai_epi32(_mm_sub_epi32(vex::d_hi32(a), _mm_set1_epi32(0x3FE6A09E)), 20);
+    m = vex::d_sub_hi(a, vex::d_bits_shl<52>(k));
+    e = vex::d_from_i32(k);
+}
+
 #else  // SSE2
 
 using d2 = __m128d;
@@ -139,7 +176,7 @@ SHADER_MATH_INLINE freg join(d2 lo, d2 hi) { return _mm_movelh_ps(_mm_cvtpd_ps(l
 
 #endif
 
-// ---- functions of two lanes ------------------------------------------------
+// ---- functions of two lanes (four with AVX2) ------------------------------------------------
 inline constexpr double pi = 3.141592653589793;
 inline constexpr double ln2 = 0.6931471805599453;
 inline constexpr double log2_e = 1.4426950408889634;
@@ -311,12 +348,21 @@ SHADER_MATH_INLINE d2 atanh(d2 x) {
 // ---- on a float register ---------------------------------------------------
 // Not forced inline: a call costs little next to the work, and keeps the
 // caller small.
+#if defined(SHADER_MATH_HAS_D256)
+#  define SM_SIMD_MATH1(name) \
+    inline freg name##_regs(freg v) { return vex::d_to_f32(name(vex::d_from_f32(v))); }
+#  define SM_SIMD_MATH2(name)                                                        \
+    inline freg name##_regs(freg a, freg b) {                                        \
+        return vex::d_to_f32(name(vex::d_from_f32(a), vex::d_from_f32(b)));          \
+    }
+#else
 #define SM_SIMD_MATH1(name) \
     inline freg name##_regs(freg v) { return join(name(lo_half(v)), name(hi_half(v))); }
 #define SM_SIMD_MATH2(name)                                                          \
     inline freg name##_regs(freg a, freg b) {                                        \
         return join(name(lo_half(a), lo_half(b)), name(hi_half(a), hi_half(b)));     \
     }
+#endif
 SM_SIMD_MATH1(exp)
 SM_SIMD_MATH1(exp2)
 SM_SIMD_MATH1(log)
@@ -339,11 +385,18 @@ SM_SIMD_MATH2(atan2)
 #undef SM_SIMD_MATH1
 #undef SM_SIMD_MATH2
 inline void sincos_regs(freg v, freg& s, freg& c) {
+#if defined(SHADER_MATH_HAS_D256)
+    d2 s4, c4;
+    sincos(vex::d_from_f32(v), s4, c4);
+    s = vex::d_to_f32(s4);
+    c = vex::d_to_f32(c4);
+#else
     d2 s0, c0, s1, c1;
     sincos(lo_half(v), s0, c0);
     sincos(hi_half(v), s1, c1);
     s = join(s0, s1);
     c = join(c0, c1);
+#endif
 }
 
 }  // namespace simd_math
