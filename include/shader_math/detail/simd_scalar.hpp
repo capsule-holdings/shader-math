@@ -15,6 +15,29 @@
 namespace shader_math {
 namespace detail {
 
+// Hides from the optimizer where a value comes from. Compilers rewrite the
+// lanes of this backend by rules that do not hold for them:
+// - gcc vectorizes them, and then x == (x ^ c) turns into c == 0 for floats
+//   too (simd_sse2.hpp, neg);
+// - gcc 14 takes a negation that is cut to 16 bits for one of shorts, which
+//   cannot overflow;
+// - MSVC for ARM64 gets (x & c) < x wrong (after_and).
+template <class T>
+SHADER_MATH_INLINE void opaque([[maybe_unused]] T& x) {
+#if defined(__GNUC__) && !defined(__clang__)
+    __asm__("" : "+m"(x));
+#endif
+}
+template <class T>
+SHADER_MATH_INLINE T after_and(T x) {
+#if defined(_MSC_VER) && !defined(__clang__) && defined(_M_ARM64)
+    volatile T hidden = x;
+    return hidden;
+#else
+    return x;
+#endif
+}
+
 struct alignas(16) freg {
     float f[4];
 };
@@ -220,7 +243,7 @@ struct int_ops {
     SM_SCALAR_IMAP2(add, x + y)
     SM_SCALAR_IMAP2(sub, x - y)
     SM_SCALAR_IMAP2(mul, x * y)
-    SM_SCALAR_IMAP2(band, x & y)
+    SM_SCALAR_IMAP2(band, after_and(x & y))
     SM_SCALAR_IMAP2(bor, x | y)
     SM_SCALAR_IMAP2(bxor, x ^ y)
     SM_SCALAR_IMAP2(shl, int_lane::shl(x, y))
@@ -291,6 +314,7 @@ struct int_ops {
     static SHADER_MATH_INLINE freg bits_to_f32(ireg a) {
         freg r;
         std::memcpy(&r, &a, sizeof(r));
+        for (float& f : r.f) opaque(f);
         return r;
     }
     static SHADER_MATH_INLINE ireg bits_from_f32(freg v) {

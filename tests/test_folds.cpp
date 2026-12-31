@@ -96,19 +96,27 @@ template <class V, class F>
 void check(const Inputs& in, const char* type, const char* text, std::uint64_t expected, F) {
     // through pointers that the compiler does not know, so that nothing is inlined here
     auto* volatile value = &computed<V, F>;
-    Hash h;
-    for (int k = 0; k < 300; ++k) h.lanes(value(input<V>(in, k, false), input<V>(in, k, true)));
+    Hash h, part[6];
+    const auto add = [&](int i, const auto& v) {
+        h.lanes(v);
+        part[i].lanes(v);
+    };
+    for (int k = 0; k < 300; ++k) add(0, value(input<V>(in, k, false), input<V>(in, k, true)));
     if constexpr (!std::is_same_v<decltype(F{}(std::declval<V>(), std::declval<V>())), bool4>) {
         using Compare = bool4 (*)(const V&, const V&);
         static volatile const Compare compare[] = {&compared<V, F, 0>, &compared<V, F, 1>, &compared<V, F, 2>,
                                                    &compared<V, F, 3>, &compared<V, F, 4>};
         for (int op = 0; op < 5; ++op) {
             const Compare c = compare[op];
-            for (int k = 0; k < 300; ++k) h.lanes(c(input<V>(in, k, false), input<V>(in, k, true)));
+            for (int k = 0; k < 300; ++k) add(op + 1, c(input<V>(in, k, false), input<V>(in, k, true)));
         }
     }
-    if (h.value != expected)
-        std::printf("  FOLD(%s, 0x%016llX, %s)\n", type, static_cast<unsigned long long>(h.value), text);
+    if (h.value != expected) {
+        std::printf("  FOLD(%s, 0x%016llX, %s)\n   value, == v, != v, < v, == -v, == w:", type,
+                    static_cast<unsigned long long>(h.value), text);
+        for (const Hash& p : part) std::printf(" %08llX", static_cast<unsigned long long>(p.value & 0xFFFFFFFFu));
+        std::printf("\n");
+    }
     CHECK(h.value == expected);
 }
 
@@ -160,6 +168,10 @@ void test_float4(const Inputs& in) {
 }
 
 void test_int4(const Inputs& in) {
+    FOLD(int4, 0xBE5D62C7A32DBE24, v+1)
+    FOLD(int4, 0xE418F29EDA26D5DE, v-1)
+    FOLD(int4, 0xFD9E608D90F701C3, v*2)
+    FOLD(int4, 0x6BCDD38E03187B8A, abs(v))
     FOLD(int4, 0xAE38223B0DD33074, v)
     FOLD(int4, 0xAE38223B0DD33074, -(-v))
     FOLD(int4, 0x6BCDD38E03187B8A, abs(-v))
