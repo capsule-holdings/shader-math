@@ -161,9 +161,17 @@ concept ScalarCall = !std::is_void_v<scalar_call_t<S...>> &&
 // ... with a float / double / half element (the floating-point functions)
 template <class... S>
 concept FloatScalarCall = ScalarCall<S...> && !is_int_elem_v<scalar_call_t<S...>>;
+// A 64-bit integer next to a floating-point number: a double in GLSL
+template <class T>
+inline constexpr bool is_int64_v = is_int_elem_v<T> && sizeof(T) == 8;
+template <class... S>
+inline constexpr bool int64_with_float_v =
+    (is_int64_v<typename scalar_value<std::remove_cvref_t<S>>::type> || ...) &&
+    !(is_int_elem_v<typename scalar_value<std::remove_cvref_t<S>>::type> && ...);
 // ... of a function of Lg that is not pow or atan (see half_ambiguous_v)
 template <class Lg, class... S>
-concept FnScalars = !(is_glsl_v<Lg> || (is_glsl_proxy_v<S> || ...)) || !half_ambiguous_v<S...>;
+concept FnScalars = !(is_glsl_v<Lg> || (is_glsl_proxy_v<S> || ...)) ||
+                    (!half_ambiguous_v<S...> && !int64_with_float_v<S...>);
 // Scalar call that keeps double in GLSL / plain-double calls, while HLSL
 // double proxies defer to hlsl's float-lowering overloads.
 template <class... S>

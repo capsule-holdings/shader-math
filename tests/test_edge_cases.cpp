@@ -638,9 +638,89 @@ void check_wide_conversions() {
     CHECK(wrong == 0);
 }
 
+// Differences found by comparing random calls with DXC and glslang
+template <class X, class Y>
+concept can_max = requires(X x, Y y) { shader_math::glsl::max(x, y); };
+template <class X, class S>
+concept can_mix = requires(X x, S s) { shader_math::glsl::mix(x, x, s); };
+void test_random_calls() {
+    {
+        using namespace shader_math::hlsl;
+        // a bool component from the first component of a vector or matrix
+        bool4 b(false, true, false, true);
+        const float3 v(2.0f, 0.0f, 0.0f), w(0.0f, 1.0f, 1.0f);
+        b.x = v;
+        b.y = w;
+        CHECK(all(b == bool4(true, false, false, true)));
+        b.z = v.xy;
+        b.w = bool2(false, true);
+        CHECK(all(b == bool4(true, false, true, false)));
+        b[1] = int3(4, 0, 0);
+        b[0] = float2x2(0.0f, 1.0f, 1.0f, 1.0f);
+        CHECK(all(b == bool4(false, true, true, false)));
+        bool2x2 m(false, false, false, false);
+        m[1].x = v;
+        m[0][1] = v;
+        m._m11 = v;
+        CHECK(!m._m00 && m._m01 && m._m10 && m._m11);
+    }
+    {
+        using namespace shader_math::glsl;
+        // bvec from a list that ends in a matrix, cut short
+        const mat2 m(0.0f, 2.0f, 0.0f, 3.0f);
+        CHECK(bvec4(1.0f, m) == bvec4(true, false, true, false));
+        CHECK(bvec3(bvec2(false, true), m) == bvec3(false, true, false));
+        CHECK(bvec2(0, m) == bvec2(false, false));
+
+        // a 64-bit integer next to a float: double, as with vectors
+        const vec2 v(0.5f, 3.0f);
+        const float f = 0.5f;
+        const std::int64_t l = 16777217;  // not a float
+        const i64vec2 lv(l);
+        CHECK(max(v.x, l) == 16777217.0);
+        CHECK(max(f, l) == 16777217.0);
+        CHECK(max(lv.x, f) == 16777217.0);
+        CHECK(clamp(l, v.x, v.y) == 3.0);
+        CHECK(mod(l, 2.0f) == 1.0);
+        CHECK(mix(f, l, true) == 16777217.0);
+        static_assert(std::is_same_v<decltype(max(v.x, l)), double>);
+        static_assert(std::is_same_v<decltype(max(lv.x, l)), std::int64_t>);
+
+        // only a bool selects; the interpolating mix takes the others
+        const ivec2 i(4, 8);
+        CHECK(mix(i.x, i.y, 0.5f) == 6.0f);
+        CHECK(mix(i.x, i.y, true) == 8);
+        CHECK(mix(v.x, v.y, bvec2(false, true).x) == 0.5f);
+        CHECK(mix(f, 2.0f, bvec2(false, true).y) == 2.0f);
+        CHECK(mix(true, false, true) == false);
+#if defined(SHADER_MATH_HAS_HALF)
+        // half converts to bool in C++; glslang computes these in double (see half_ambiguous_v)
+        using half = shader_math::hlsl::half;
+        static_assert(!can_mix<int, half> && can_mix<half, half> && can_mix<half, bool>);
+        static_assert(!can_max<half, float>);
+        // f += h.x
+        const f16vec2 h(half(0.5f), half(4.0f));
+        float a = 1.0f;
+        a += h.x;
+        a *= h.y;
+        CHECK(a == 6.0f);
+        a -= h.x;
+        a /= h.x;
+        CHECK(a == 11.0f);
+        double d = 1.0;
+        d += h.x;
+        CHECK(d == 1.5);
+        vec2 e(1.0f, 2.0f);
+        e[1] *= h.y;
+        CHECK(e.y == 8.0f);
+#endif
+    }
+}
+
 }  // namespace
 
 void test_edge_cases() {
+    test_random_calls();
     test_vector_of_bool();
     test_constant_conversions();
     check_wide_conversions<std::int64_t>();

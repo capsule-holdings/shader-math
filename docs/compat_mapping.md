@@ -228,7 +228,7 @@ constructors (`float[]` with arguments), `1.#INF`, assigning arrays, and `?:` wi
 - GLSL has `float` and `double` overloads of most functions and half converts to both, so glslang finds half next to
   `float` or a `float` literal ambiguous (`max(h, a)`, `dot(a, h)`, `max(h.x, 0.0)`), and shader-math rejects it as well.
   A `double` or a 64-bit integer makes them compute in `double` (`max(a, i64vec3)`), and so does an int next to half
-  (`max(h, ivec3)`), except that shader-math rejects half and `int` scalars alone (`max(h.x, 2)`).
+  (`max(h, ivec3)`), except that shader-math rejects half and integer scalars alone (`max(h.x, 2)`, `mix(i, j, h.x)`).
   `pow` and `atan` have no `double` overload and compute in float; half with a 16-bit integer computes in half.
 
 Differences that appear only in values: in a scalar-only expression, `1.0` is a double in C++, so `s * (1.0 / 3.0)` is

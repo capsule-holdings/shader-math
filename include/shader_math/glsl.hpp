@@ -1000,7 +1000,7 @@ SHADER_MATH_INLINE detail::gvec<2, detail::lazy_t<uint, S>> unpackDouble2x32(con
 }
 
 // scalar arguments (detail::ScalarCall): GLSL-only spellings
-SHADER_MATH_SCALAR_FN3_IF(mix, (detail::FnScalars<lang_tag, A, B, C>))
+SHADER_MATH_SCALAR_FN3_IF(mix, (detail::FnScalars<lang_tag, A, B, C> && !detail::BoolScalar<C>))
 SHADER_MATH_SCALAR_FN1(fract)
 SHADER_MATH_SCALAR_FN1(inversesqrt)
 SHADER_MATH_SCALAR_FN1(roundEven)
@@ -1082,19 +1082,19 @@ SHADER_MATH_INLINE float atan(const A& y, const B& x) {
 }
 SHADER_MATH_SCALAR_FN2_IF(mod, (detail::FnScalars<lang_tag, A, B>))
 SHADER_MATH_SCALAR_FN3_IF(fma, (detail::FnScalars<lang_tag, A, B, C>))
-template <class A, class B>
-    requires(detail::ScalarCall<A, B> && detail::FnScalars<lang_tag, A, B> &&
+// (only a bool selects: a half would convert to it)
+template <class A, class B, class C>
+    requires(detail::BoolScalar<C> && detail::ScalarCall<A, B> && detail::FnScalars<lang_tag, A, B> &&
              !detail::int16_ambiguous_v<A, B> &&
              !std::is_same_v<typename detail::scalar_value<A>::type, bool> &&
              !std::is_same_v<typename detail::scalar_value<B>::type, bool>)
-SHADER_MATH_INLINE auto mix(const A& x, const B& y, bool c) {
+SHADER_MATH_INLINE auto mix(const A& x, const B& y, const C& c) {
     using T = detail::scalar_call_t<A, B>;
     return c ? static_cast<T>(y) : static_cast<T>(x);
 }
-template <class A, class B>
-    requires(std::is_same_v<typename detail::scalar_value<A>::type, bool> &&
-             std::is_same_v<typename detail::scalar_value<B>::type, bool>)
-SHADER_MATH_INLINE bool mix(const A& x, const B& y, bool c) {
+template <class A, class B, class C>
+    requires(detail::BoolScalar<A> && detail::BoolScalar<B> && detail::BoolScalar<C>)
+SHADER_MATH_INLINE bool mix(const A& x, const B& y, const C& c) {
     return c ? y : x;
 }
 
@@ -1208,6 +1208,19 @@ SM_GLSL_SHORT_OP(>=, GlslShortOp, bool)
                  !detail::is_half_elem_v<detail::gshort_t<detail::half_t, B>>)           \
     detail::half_t& operator sym##=(detail::half_t& a, const B& b) = delete;
 // The deleted one: g++ would use its built-in _Float16 operator, which narrows
+// f += h.x: h.x converts to float and to double, which leaves the built-in operators ambiguous
+#define SM_GLSL_WIDER_COMPOUND(sym)                                                      \
+    template <class A, class B, class = std::enable_if_t<std::is_class_v<B>>>            \
+        requires(std::is_floating_point_v<A> && detail::GlslComponent<B> &&              \
+                 detail::is_half_elem_v<detail::num_elem_t<B>>)                          \
+    SHADER_MATH_INLINE A& operator sym##=(A& a, const B& b) {                            \
+        return a = a sym static_cast<A>(b);                                              \
+    }
+SM_GLSL_WIDER_COMPOUND(+)
+SM_GLSL_WIDER_COMPOUND(-)
+SM_GLSL_WIDER_COMPOUND(*)
+SM_GLSL_WIDER_COMPOUND(/)
+#undef SM_GLSL_WIDER_COMPOUND
 SM_GLSL_HALF_COMPOUND(+)
 SM_GLSL_HALF_COMPOUND(-)
 SM_GLSL_HALF_COMPOUND(*)
@@ -1456,10 +1469,12 @@ SHADER_MATH_INLINE auto mix(const A& x, const B& y, const C& c) {
     return detail::core::select_impl(detail::to_bvec(c), detail::gconv<E>(y), detail::gconv<E>(x));
 }
 // ... and of scalars (half next to an int is left out, see above)
-template <class A, class B, class E = detail::gfn_elem_t<detail::gfn::with_ints, A, B>>
-    requires(!detail::VecLike<A> && !detail::VecLike<B> && detail::GlslNumArgs<A, B> && !std::is_void_v<E> &&
-             !detail::ScalarCall<A, B> && !detail::half_ambiguous_v<A, B> && !detail::int16_ambiguous_v<A, B>)
-SHADER_MATH_INLINE E mix(const A& x, const B& y, bool c) {
+template <class A, class B, class C, class E = detail::gfn_elem_t<detail::gfn::with_ints, A, B>>
+    requires(detail::BoolScalar<C> && !detail::VecLike<A> && !detail::VecLike<B> && detail::GlslNumArgs<A, B> &&
+             !std::is_void_v<E> &&
+             !(detail::ScalarCall<A, B> && detail::FnScalars<lang_tag, A, B>) &&
+             !detail::half_ambiguous_v<A, B> && !detail::int16_ambiguous_v<A, B>)
+SHADER_MATH_INLINE E mix(const A& x, const B& y, const C& c) {
     return c ? static_cast<E>(y) : static_cast<E>(x);
 }
 // modf into a swizzle or component
