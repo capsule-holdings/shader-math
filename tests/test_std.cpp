@@ -48,6 +48,15 @@ void test_format() {
     CHECK(std::format("{:.1f}", h::float2x2(1.0f, 2.0f, 3.0f, 4.0f)) ==
           "((1.0, 2.0), (3.0, 4.0))");
     CHECK(std::format("{}", g::mat2(1.0f, 2.0f, 3.0f, 4.0f)) == "((1, 2), (3, 4))");
+    // swizzles, one component, and bool vectors and matrices: as operator<< writes them
+    const h::float4 f4(1.0f, 2.0f, 3.0f, 4.0f);
+    CHECK(std::format("{} {} {:.1f}", f4.zyx, f4.x, f4.xy) == "(3, 2, 1) 1 (1.0, 2.0)");
+    CHECK(std::format("{}", h::bool3(true, false, true)) == "(true, false, true)");
+    CHECK(std::format("{}", h::bool2x2(true, false, false, true)) == "((true, false), (false, true))");
+    CHECK(std::format("{} {}", g::bvec2(true, false), g::vec3(1.0f, 2.0f, 3.0f).bgr) == "(true, false) (3, 2, 1)");
+    float out[3];
+    shader_math::store(f4.zyx, out);
+    CHECK(out[0] == 3.0f && out[1] == 2.0f && out[2] == 1.0f);
 #  if defined(SHADER_MATH_HAS_HALF)
     CHECK(std::format("{}", h::half2(0.5f, 2.0f)) == "(0.5, 2)");
 #  endif
@@ -111,7 +120,7 @@ void test_hash() {
     CHECK(dids.size() == 2);
     CHECK(dids.at(h::double3(1.0, 2.0, 3.0)) == 1);
     CHECK(dids.at(h::double3(1.0 + 1e-12, 2.0, 3.0)) == 2);
-    CHECK(dids.count(h::double3(-0.0 + 1.0, 2.0, 3.0)) == 1);
+    CHECK(dids.count(h::double3(1.0, 2.0, 3.0)) == 1);
     std::unordered_set<shader_math::glsl::dvec2> ds;
     ds.insert(shader_math::glsl::dvec2(0.0, 1.0));
     ds.insert(shader_math::glsl::dvec2(-0.0, 1.0));

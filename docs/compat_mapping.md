@@ -10,14 +10,14 @@ derivatives, and so on are listed under "Out of scope" at the end).
 - Whether something compiles or is an error is checked against DXC (`-HV 2021 -enable-16bit-types`) and glslang
   using the case collection in `tests/conformance/` ([conformance.md](conformance.md)). Agreement of values is checked
   by the comparison harness in `tests/interop/` ([slang_compat.md](slang_compat.md), [glsl_interop.md](glsl_interop.md))
-- Use `using namespace` for only one of the two languages in a given scope (`mul`, `transpose`, and others collide)
+- Use `using namespace` for only one of the two languages in a given scope (`lang_tag` collides, and the library is tested that way)
 
 ## Types
 
 | Concept | HLSL | GLSL | shader-math | Notes |
 | --- | --- | --- | --- | --- |
 | float vector | `float2` to `float4` | `vec2` to `vec4` | ○ / ○ | `hlsl::float3` and `glsl::vec3` are distinct types. Conversion is explicit (`glsl::vec3(f)`) |
-| Template syntax | `vector<float, 3>` | − | ○ | `hlsl::vector<T = float, N = 4>`. `vector` without `<>` is △ (accepted by clang and gcc 14, rejected by gcc 13) |
+| Template syntax | `vector<float, 3>` | − | ○ | `hlsl::vector<T = float, N = 4>`. `vector` without `<>` is △ (accepted by clang and gcc 14, rejected by gcc 13). `vector<bool, 3>` does not compile: write `bool3` |
 | half vector | `half2` to `half4` (when 16-bit types are enabled) | `f16vec2` to `f16vec4` (`GL_EXT_shader_explicit_arithmetic_types`) | ○ / ○ | Requires `_Float16` usable in C++ ("Types" in the README) |
 | half scalar | `half` | `float16_t` | ○ / △ | On ARM this is ambiguous with `::float16_t` from `arm_neon.h`, so write `glsl::float16_t` |
 | double vector | `double1` to `double4` | `dvec2` to `dvec4`, `f64vec2` to `f64vec4` | ○ / ○ | `sizeof(double3) == 32` (4 lanes). Distinct per language, explicit conversion across languages |
@@ -31,7 +31,7 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | half matrix | `halfRxC` | `f16matCxR` | ○ / ○ | |
 | bool matrix | `boolRxC` | − | ○ / − | Result of HLSL matrix comparisons |
 | Matrix template syntax | `matrix<float, R, C>`, `matrix<>` (float4x4) | − | ○ / − | Rows may have braces of their own: `float3x3 m = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}` |
-| Single component | `float1`, `double1`, `int1`, `vector<float, 1>`, etc. | − | ○ / − | A scalar spelled as a vector; scalar results stay scalars (`float1 + float1` is a `float`) |
+| Single component | `float1`, `double1`, `int1`, `vector<float, 1>`, etc. | − | ○ / − | A scalar spelled as a vector; two of them give one again (`float1 + float1` is a `float1`, which converts to `float`) |
 | 1xN, Nx1, 1x1 matrices | `float1x3`, `float3x1`, `float1x1`, etc. | − | ○ / − | `float`, `double`, `half`, `int`, `uint`, `bool` (`matrix<T, R, C>` with R, C ∈ {1..4}) |
 | Language of a type | − | − | `hlsl::lang_tag` / `glsl::lang_tag` | Internal to shader-math. Used so that operators and language-specific functions are found by ADL |
 
@@ -141,10 +141,10 @@ matrices is HLSL only (GLSL functions take only genType).
 | `frexp(x, out e)` (exponent is float) | `frexp(x, out ivec e)` | ○ / ○ | GLSL uses int exponents; works for float, double and half. The mantissa has no sign in HLSL (as in DXIL) and the sign of x in GLSL |
 | `ldexp(x, e)` (exponent is float) | `ldexp(x, ivec e)` | ○ / ○ | Same as above |
 | `isnan` `isinf` | Same names | ○ / ○ | Scalars are also allowed. Under `-ffast-math` they look at the bits (see [Toolchain differences](#toolchain-differences)) |
-| `isfinite` `isnormal` | − | ○ / − | HLSL classifies a `double` after converting it to float, as DXC does (`isfinite(1e200)` is false) |
+| `isfinite` `isnormal` | − | ○ / − | HLSL classifies a `double` after converting it to float, as DXC does (`isfinite(double3(1e200))` is false). An unqualified call on a plain `double` variable is `std::isfinite` |
 | `sincos(x, out s, out c)` | − | ○ / − | |
 | `dot` `cross` `length` `distance` `normalize` `reflect` `refract` `faceforward` | Same names | ○ / ○ | Scalar versions are also allowed. `refract` returns zero on total internal reflection |
-| `transpose` `determinant` | Same names | ○ / ○ | Both products of a 2x2 minor are rounded, so the determinant of a matrix with two equal rows is 0 (where the compiler does not fuse across statements; see "Values") |
+| `transpose` `determinant` | Same names | ○ / ○ | Both products of each 2x2 minor are rounded, and the sums of products once per term where the target has the instruction, whatever the compiler fuses on its own (but see "Values" for gcc) |
 | − (there is no `inverse`) | `inverse` | − / ○ | For HLSL matrices, use the extension `shader_math::ext::inverse(m)` (available only when called qualified). The float 3x3 and 4x4 inverses are the same operations on every backend |
 | − | `matrixCompMult` `outerProduct` | − / ○ | In HLSL, the component-wise product is `*` |
 | `all` `any` (numeric and bool vectors, matrices, scalars) | `all` `any` (bvec only) | ○ / ○ | For numeric values, nonzero is true (NaN is also true). HLSL also accepts a scalar bool (`all(c)`) |
@@ -169,6 +169,7 @@ Differences caused by C++ syntax:
 | Splat | `int3 v = 1;` | `ivec3(1)` | ○ / ○ | Implicit in HLSL only, as for float |
 | Constructors | `int4(v.xy, 2.9, k)` | same | ○ / ○ | Arguments convert; float → int truncates toward zero |
 | float → int conversion | `int3(a)`, `int3 v = a;` | `ivec3(a)` (no implicit form) | ○ / ○ | NaN gives 0 and out-of-range values saturate (both languages leave them undefined) |
+| One component `iv.x = s`, `iv.x += s` | Any scalar | An `int`; `uv.x` also takes an `int`. No `uint`, `float` or `bool` into `iv.x` | ○ / ○ | Between two plain variables (`int k; k += 2u`) C++ converts, where GLSL does not |
 | int → float, int ↔ uint | implicit either way | implicit int → uint, int / uint → float only | ○ / ○ | |
 | bool ↔ int | implicit | constructor only | ○ / ○ | As for bool ↔ float |
 | `+ - * /` | ○ | ○ | ○ / ○ | Wrap around. `x / 0` gives all bits set, `INT_MIN / -1` wraps (undefined in the languages) |
@@ -179,7 +180,7 @@ Differences caused by C++ syntax:
 | Integer scalar operands | `i * 2u` → uint3, `s16 * 2` → int16_t3 | `i * 2u` → uvec3, `s16 * 2` → ivec3 | ○ / ○ | GLSL types every integer; HLSL types `2u` and components, an unsuffixed literal takes the vector's type. An HLSL `int` variable (`s16 * k` is an `int3`) counts as such a literal here. The same for `min` `max` `clamp`, HLSL `select` `mul`, and HLSL's integer matrices (`im * 2u` → uint3x3). So `s16 * k` is wrong where `k` or the product needs more than 16 bits: write `s16 * (int3)k`. clang warns about it (`-Wuser-defined-warnings`; about constants only where they need more than 16 bits), gcc and MSVC cannot. Between scalars alone, components included, every `int` is an `int`: `max(k, s)` and `s16.x * k` are the `int` DXC gives, and `max(s, 2)` and `s16.x * 2` are ones too, where HLSL keeps `int16_t` |
 | `!` | `!i` → bool3 | − | ○ / ○ | |
 | Comparisons | `i < j` → bool3 | `lessThan(i, j)`, `i == j` → bool | ○ / ○ | As for float vectors |
-| `abs` `min` `max` `clamp` `sign` | ○ | ○ | ○ / ○ | `abs(INT_MIN)` wraps; `sign` takes int, not uint |
+| `abs` `min` `max` `clamp` `sign` | ○ | ○ | ○ / ○ | `abs(INT_MIN)` wraps; GLSL's `sign` takes int, not uint (HLSL's takes both) |
 | `dot` | ○ | − (floats only) | ○ / ○ | Wraps |
 | Float functions on int | `sqrt(i)` → float3 | `sqrt(i)` → ambiguous (error) | ○ / ○ | |
 | Bit casts | `asint` `asuint` `asfloat` | `floatBitsToInt` `floatBitsToUint` `intBitsToFloat` `uintBitsToFloat` | ○ / ○ | Vectors and scalars. GLSL converts the argument implicitly (`intBitsToFloat(i16vec3)`, `uintBitsToFloat(ivec3)`) |
@@ -310,7 +311,7 @@ GPU ABI. Shader compilers also differ from each other (Slang's CPU `round`, DXC'
 
 ## Conformance rate (2026-12-27)
 
-The fraction of the 1852 cases in `tests/conformance/` (HLSL 1035, GLSL 817) for which shader-math accepts and rejects
+The fraction of the 1861 cases in `tests/conformance/` (HLSL 1035, GLSL 826) for which shader-math accepts and rejects
 the same code as the language. The values exclude the out-of-scope categories. The int / uint and double cases were
 added with those features; the earlier columns cover the float / half cases only. The group of 616 systematic cases of operands and arguments of mixed types,
 widths and kinds was added after the others and is where most of the remaining mismatches were found. The 26 cases of functions on
@@ -320,7 +321,7 @@ the last group represents the mismatches found by [generated combinations](#gene
 | | v0.5.0 | before int / uint | main |
 | --- | --- | --- | --- |
 | HLSL float / half (340) | 74.8% | 91.6% | 97.6% |
-| GLSL float / half (256) | 78.5% | 96.1% | 98.0% |
+| GLSL float / half (265) | 78.5% | 96.1% | 98.1% |
 | HLSL int / uint (80) | − | − | 100.0% |
 | GLSL int / uint (63) | − | − | 100.0% |
 | HLSL 16- / 64-bit (40) | − | − | 100.0% |
@@ -338,7 +339,7 @@ the last group represents the mismatches found by [generated combinations](#gene
 | HLSL type names and suffixes (29) | − | − | 96.6% |
 | GLSL type names and suffixes (21) | − | − | 66.7% |
 | HLSL total (1034) | − | − | 98.5% |
-| GLSL total (816) | − | − | 98.2% |
+| GLSL total (825) | − | − | 98.2% |
 
 With the opt-in swizzle macros (`SHADER_MATH_NESTED_SWIZZLE`, `SHADER_MATH_MATRIX_SWIZZLE`) the totals are 98.7% (HLSL)
 and 98.3% (GLSL). They stay opt-in because nested swizzles alone raise the front-end time about 2x on gcc and 3x on clang. What remains then

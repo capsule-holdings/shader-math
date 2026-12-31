@@ -237,8 +237,22 @@ struct wide_ops {
     static SHADER_MATH_INLINE reg min(reg a, reg b) { return map(a, b, [](T x, T y) { return x < y ? x : y; }); }
     static SHADER_MATH_INLINE reg max(reg a, reg b) { return map(a, b, [](T x, T y) { return x > y ? x : y; }); }
     static SHADER_MATH_INLINE reg sel(mreg m, reg a, reg b) {
+#if defined(SHADER_MATH_ISA_SSE2)
+        // each lane of the mask (its sign, as lane_b reads it) twice, for 64 bits
+        const __m128i s = _mm_srai_epi32(_mm_castps_si128(m), 31);
+        const __m128i w[2] = {_mm_unpacklo_epi32(s, s), _mm_unpackhi_epi32(s, s)};
+        reg r;
+        for (int i = 0; i < 2; ++i) {
+            const __m128i x = _mm_loadu_si128(reinterpret_cast<const __m128i*>(a.v + 2 * i));
+            const __m128i y = _mm_loadu_si128(reinterpret_cast<const __m128i*>(b.v + 2 * i));
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(r.v + 2 * i),
+                             _mm_or_si128(_mm_and_si128(w[i], x), _mm_andnot_si128(w[i], y)));
+        }
+        return r;
+#else
         return {{ops::lane_b(m, 0) ? a.v[0] : b.v[0], ops::lane_b(m, 1) ? a.v[1] : b.v[1],
                  ops::lane_b(m, 2) ? a.v[2] : b.v[2], ops::lane_b(m, 3) ? a.v[3] : b.v[3]}};
+#endif
     }
 
     static SHADER_MATH_INLINE mreg cmp_eq(reg a, reg b) { return mask(a, b, [](T x, T y) { return x == y; }); }

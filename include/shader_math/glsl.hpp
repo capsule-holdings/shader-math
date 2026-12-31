@@ -1798,10 +1798,10 @@ SHADER_MATH_INLINE bool operator!=(const A& a, const B& b) {
 }
 template <int Cn, int Rn, class T>
 SHADER_MATH_INLINE bool operator==(const matrix<Cn, Rn, T>& a, const matrix<Cn, Rn, T>& b) {
-    for (int c = 0; c < Cn; ++c)
-        if (!detail::ops::all_n(detail::vops<T>::cmp_eq(a.col_[c].q_, b.col_[c].q_), Rn))
-            return false;
-    return true;
+    // the columns' masks together, and one test (no branch per column)
+    auto m = detail::vops<T>::cmp_eq(a.col_[0].q_, b.col_[0].q_);
+    for (int c = 1; c < Cn; ++c) m = detail::ops::m_and(m, detail::vops<T>::cmp_eq(a.col_[c].q_, b.col_[c].q_));
+    return detail::ops::all_n(m, Rn);
 }
 template <int Cn, int Rn, class T, class U>
     requires detail::MixedElems<T, U, lang_tag>

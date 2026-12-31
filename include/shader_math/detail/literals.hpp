@@ -32,7 +32,10 @@ struct literal {
         for (const char* p = text + (hex ? 2 : 0); *p != '\0'; ++p) {
             if (*p != '\'') {
                 const int digit = *p <= '9' ? *p - '0' : (*p | 0x20) - 'a' + 10;
-                v = v * base + static_cast<unsigned long long>(digit);
+                // more digits than fit stay at the largest value (no 16-bit one)
+                const unsigned long long d = static_cast<unsigned long long>(digit);
+                const unsigned long long most = std::numeric_limits<unsigned long long>::max();
+                v = v > (most - d) / base ? most : v * base + d;
             }
         }
         return v;

@@ -115,6 +115,12 @@ template <int N, class E, class Lg, class T>
 SHADER_MATH_INLINE void store(const detail::fvec<N, E, Lg>& v, T* p) {
     for (int i = 0; i < N; ++i) p[i] = static_cast<T>(v[i]);
 }
+// a swizzle: store(v.zyx, p)
+template <class V, class T>
+    requires(detail::VecLike<V> && !std::is_same_v<V, detail::vec_t<V>>)
+SHADER_MATH_INLINE void store(const V& v, T* p) {
+    store(detail::to_vec(v), p);
+}
 template <class M, class T>
     requires detail::is_matrix<M>::value
 SHADER_MATH_INLINE void store(const M& m, T* p) {
@@ -257,6 +263,46 @@ struct std::formatter<shader_math::detail::fvec<N, T, Lg>, Ch>
             ctx.advance_to(out);
             out = std::formatter<shader_math::detail::written_t<T>, Ch>::format(
                 shader_math::detail::as_written(v[i]), ctx);
+        }
+        *out++ = Ch(')');
+        return out;
+    }
+};
+
+// A swizzle formats like the vector it converts to, one component like its value.
+template <class T, int N, class Lg, int... Is, class Ch>
+    requires(sizeof...(Is) >= 2)
+struct std::formatter<shader_math::detail::swz<T, N, Lg, Is...>, Ch>
+    : std::formatter<shader_math::detail::fvec<static_cast<int>(sizeof...(Is)), T, Lg>, Ch> {
+    template <class Ctx>
+    auto format(const shader_math::detail::swz<T, N, Lg, Is...>& v, Ctx& ctx) const {
+        using V = shader_math::detail::fvec<static_cast<int>(sizeof...(Is)), T, Lg>;
+        return std::formatter<V, Ch>::format(V(v), ctx);
+    }
+};
+template <class T, int N, class Lg, int I, class Ch>
+struct std::formatter<shader_math::detail::swz<T, N, Lg, I>, Ch>
+    : std::formatter<shader_math::detail::written_t<T>, Ch> {
+    template <class Ctx>
+    auto format(const shader_math::detail::swz<T, N, Lg, I>& v, Ctx& ctx) const {
+        return std::formatter<shader_math::detail::written_t<T>, Ch>::format(
+            shader_math::detail::as_written(static_cast<T>(v)), ctx);
+    }
+};
+// Bool vectors: (true, false, true), as operator<< writes them.
+template <int N, class Lg, class Ch>
+struct std::formatter<shader_math::detail::bvec<N, Lg>, Ch> : std::formatter<bool, Ch> {
+    template <class Ctx>
+    auto format(const shader_math::detail::bvec<N, Lg>& b, Ctx& ctx) const {
+        auto out = ctx.out();
+        *out++ = Ch('(');
+        for (int i = 0; i < N; ++i) {
+            if (i) {
+                *out++ = Ch(',');
+                *out++ = Ch(' ');
+            }
+            ctx.advance_to(out);
+            out = std::formatter<bool, Ch>::format(static_cast<bool>(b[i]), ctx);
         }
         *out++ = Ch(')');
         return out;

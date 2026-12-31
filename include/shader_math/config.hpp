@@ -51,7 +51,7 @@
 #if defined(SHADER_MATH_FORCE_SCALAR)
 #  define SHADER_MATH_ISA_SCALAR 1
 #elif (BOOST_HW_SIMD_ARM >= BOOST_HW_SIMD_ARM_NEON_VERSION || defined(__ARM_NEON) || defined(__ARM_NEON__)) && \
-    (defined(__aarch64__) || defined(_M_ARM64) || defined(_M_ARM64EC))
+    (defined(__aarch64__) || defined(_M_ARM64))
 #  define SHADER_MATH_ISA_NEON 1
 #elif BOOST_HW_SIMD_X86 >= BOOST_HW_SIMD_X86_SSE2_VERSION || defined(__SSE2__) || defined(_M_X64) || \
     (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
@@ -64,7 +64,7 @@
 //   SHADER_MATH_HAS_FMA - FMA3 available. GCC/Clang define __FMA__ (e.g. with
 //                         -mfma or -march=x86-64-v3). MSVC never defines
 //                         __FMA__, but /arch:AVX2 (__AVX2__) implies FMA3.
-#if defined(__FMA__) || (defined(_MSC_VER) && defined(__AVX2__))
+#if defined(__FMA__) || (defined(_MSC_VER) && !defined(__clang__) && defined(__AVX2__))
 #  define SHADER_MATH_HAS_FMA 1
 #endif
 
@@ -72,7 +72,7 @@
 //                       whichever backend is selected. The scalar backend then
 //                       rounds a*b + c once as well, so that it gives the SIMD
 //                       backend's results whatever -ffp-contract says.
-#if defined(SHADER_MATH_HAS_FMA) || defined(__aarch64__) || defined(_M_ARM64) || defined(_M_ARM64EC)
+#if defined(SHADER_MATH_HAS_FMA) || defined(__aarch64__) || defined(_M_ARM64)
 #  define SHADER_MATH_FUSES 1
 #endif
 
@@ -90,7 +90,7 @@
 //                          MSVC has no such macro, but /arch:AVX2 implies it.
 //                          SSE2 backend only (the scalar freg is no __m128).
 #if defined(SHADER_MATH_ISA_SSE2) && \
-    (defined(__F16C__) || (defined(_MSC_VER) && defined(__AVX2__)))
+    (defined(__F16C__) || (defined(_MSC_VER) && !defined(__clang__) && defined(__AVX2__)))
 #  define SHADER_MATH_HAS_F16C 1
 #endif
 

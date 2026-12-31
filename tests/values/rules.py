@@ -172,8 +172,14 @@ class Rule:
         reduced = calls("any all", e)
         if any(map(isnan, every if reduced else near)):
             if "!=" in e or "!a" in e or "bool" in e or "bmat" in e or "bool" in t.name or calls("any all select", e):
-                if self.lang == "hlsl":
+                if self.spirv:
                     return "DXC's SPIR-V compares a NaN with 0 (or by !=) as equal; its DXIL, like C++, as different"
+                # DXIL is fast-math. Vectors compare a NaN as C++ does; the
+                # elements of a matrix were seen to compare it either way
+                # (m != n false, m < n true)
+                if self.lang == "hlsl" and any(re.fullmatch(r"\w+\dx\d", pt.name) and re.search(rf"\b{n}\b", e)
+                                               for n, (_, pt) in self.names.items()):
+                    return "DXC's DXIL assumes that there is no NaN, and compares one in a matrix either way"
         if "packSnorm" in e and any(map(isnan, every)):
             return "packSnorm of NaN is undefined"
         if kind in FMAX and kind != "d" and self.kinds & {"l", "m"} and any(

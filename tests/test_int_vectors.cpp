@@ -151,7 +151,13 @@ static_assert(!HasDot<ivec3, ivec3>);    // GLSL's dot takes floats only
 static_assert(!std::is_convertible_v<int, ivec3>);  // ivec3(1) only
 static_assert(!HasOuterProduct<ivec3> && HasOuterProduct<vec3>);
 static_assert(!Shiftable<int, ivec3>);  // GLSL: a vector on the left only
-static_assert(CompAssignable<ivec3, int> && CompAssignable<ivec3, unsigned>);
+// GLSL converts int to uint implicitly, not uint to int
+static_assert(CompAssignable<ivec3, int> && !CompAssignable<ivec3, unsigned>);
+static_assert(CompAssignable<uvec3, int> && CompAssignable<uvec3, unsigned>);
+template <class V, class S>
+concept CompAddable = requires(V& v, const S& s) { v.x += s; };
+static_assert(CompAddable<ivec3, int> && CompAddable<uvec3, int> && CompAddable<vec3, int>);
+static_assert(!CompAddable<ivec3, unsigned> && !CompAddable<ivec3, float> && !CompAddable<ivec3, double>);
 static_assert(!CompAssignable<ivec3, float> && !CompAssignable<ivec3, bool>);
 static_assert(CompAssignable<vec3, int>);  // int -> float converts in GLSL
 }  // namespace glsl_scope

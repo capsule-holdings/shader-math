@@ -428,6 +428,11 @@ struct SHADER_MATH_MAY_ALIAS swz<T, N, Lg, I>
         a.d[I] = lane_apply(a.d[I], elem_cast<T>(s), SHADER_MATH_LANE_OP(sym));          \
         return a;                                                                        \
     }                                                                                    \
+    /* deleted for what v.x = s rejects: the component would convert to */               \
+    /* its type and take the C++ operator (iv.x += 2.5, iv.x += 2u)       */               \
+    template <class T, int N, class Lg, int I, class S>                                  \
+        requires(is_glsl_v<Lg> && CvtScalar<S, T> && !CompAssign<S, T, Lg>)              \
+    swz<T, N, Lg, I>& operator sym##=(swz<T, N, Lg, I>& a, const S& s) = delete;         \
     template <class T, int N, class Lg, int... Is, class V>                              \
         requires(is_glsl_v<Lg> && sizeof...(Is) >= 2 && swz_unique<Is...>())             \
     SHADER_MATH_INLINE swz<T, N, Lg, Is...>& operator sym##=(swz<T, N, Lg, Is...>& a, const V& v) { \

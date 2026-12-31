@@ -805,6 +805,12 @@ def compare_gpu(args, todo, cpp, values):
         left = [c.cid for c in wanted if c.cid not in ref]
         if left:
             print(f"GPU, {route}: no value of {len(left)} new, changed or failed cases ({' '.join(left[:4])}{', ...' * (len(left) > 4)})")
+        # A few new cases wait for the next run on a GPU. Many without a value
+        # mean that the stored ones no longer belong to the cases (an edit of
+        # the parameters, say), and that nothing is compared.
+        if len(left) > max(8, len(wanted) // 50):
+            ok = False
+            print(f"GPU, {route}: too many cases without a stored value; store them anew (docs/conformance.md)")
         better = sorted(known & {c.cid for c in have} - bad)
         if better:
             print(f"GPU, {route}: {len(better)} cases of known.txt agree now: {' '.join(better)}")
@@ -902,7 +908,8 @@ def main():
         every, todo = [c for c in every if c.cid in ids], [c for c in todo if c.cid in ids]
         cpp = run_cpp(cpp_cases, tmp, input_path)
         if ref is not None:
-            ok = not compare(args, [c for c in todo if c.cid in ref], ref, cpp, values, args.lang)
+            # and ok: a case that no longer compiles stays a failure
+            ok = not compare(args, [c for c in todo if c.cid in ref], ref, cpp, values, args.lang) and ok
         if args.gpu_refs:
             ok = compare_gpu(args, every, cpp, values) and ok
         for seed in filter(None, args.seeds.split(",")):

@@ -30,7 +30,7 @@ void glsl_side() {
 }
 ```
 
-同一スコープに両方の名前空間を `using` しないこと（`mul` / `transpose` などが衝突する）。
+同一スコープに両方の名前空間を `using` しないこと。`lang_tag` が衝突するうえ、テストは1つのスコープに1つの言語という使い方で行っている。
 演算子と各言語の関数（`frac`、`mix` など）は、その言語の型に対しては `using` なしでも見つかる（ADL）。
 そのために各名前空間に型の言語を表す `hlsl::lang_tag` / `glsl::lang_tag` があり、`using namespace` で見える
 （自前の `lang_tag` と同じスコープで使うと曖昧になる）。
@@ -41,7 +41,7 @@ void glsl_side() {
   相互変換は explicit（`glsl::vec3(f)` / `hlsl::float3(v)`）で、混ぜた演算はコンパイルエラー
 - half ベクトル: `hlsl::half2/3/4` と `glsl::f16vec2/3/4`（同じく別型）。スカラーは `hlsl::half` / `glsl::float16_t`
 - double ベクトルと行列: `hlsl::double1/2/3/4`、`hlsl::double1x1`〜`double4x4`、`glsl::dvec2/3/4`（`f64vec2/3/4`）、`glsl::dmat2`〜`dmat4x4`（`f64mat2`〜`f64mat4x4`）、`glsl::float64_t`（言語ごとに別型、言語間の変換は explicit）。
-  HLSL は `double`・`float`・整数の間を双方向に暗黙変換し、double への `%` / `%=` をエラーとし、算術・比較・`abs` `sign` `min` `max` `clamp` `saturate` `rcp` `mad` `dot` `select` `mul` `transpose` `ext::inverse`・`fma`（double 専用、単一丸め）・`asdouble(lo, hi)` / 3 引数 `asuint(d, lo, hi)` を double 精度のまま計算し、その他の数学/超越関数と `determinant` は DXC と同じく `float` 経由で計算する。
+  HLSL は `double`・`float`・整数の間を双方向に暗黙変換し、double への `%` / `%=` をエラーとし、算術・比較・`abs` `sign` `min` `max` `clamp` `saturate` `rcp` `mad` `dot` `select` `mul` `transpose` `ext::inverse`・`fma`（double 専用、単一丸め）・`asdouble(lo, hi)` / 3 引数 `asuint(d, lo, hi)` を double 精度のまま計算し、その他の数学/超越関数と `determinant` は DXC と同じく `float` 経由で計算する（`sqrt(double3)` は `float3`）。
   GLSL は `float` および全整数幅（16 / 32 / 64 ビット）から `double` への拡幅のみ暗黙変換し（`dmat3 = mat3`、`dvec`/`vec` や `dmat`/`mat` の混在演算）、縮小は明示のみ、超越関数（`sin`、`exp`、`pow` など）は double ベクトルをエラーとし（C++ のただの `double` は、`glsl::pow(1.0 - v.x, 5.0)` のようにリテラルとみなして float で計算する）、`floor` `ceil` `trunc` `round` `roundEven` `fract` `mod` `mix` `step` `smoothstep` `sqrt` `inversesqrt` `fma` `modf` `frexp` `ldexp` `determinant` `inverse`・幾何関数を double 精度のまま計算する。さらに `packDouble2x32` / `unpackDouble2x32` と `doubleBitsToInt64` / `doubleBitsToUint64` / `int64BitsToDouble` / `uint64BitsToDouble` を提供する
 - 同じ型の別名: HLSL の `dword3`、`min16float3`、`min10float3`（half）、`min16int3`、`min12int3`、`min16uint3`（16 ビット整数。DXC の
   `-enable-16bit-types` と同じ扱い）、GLSL の `f32vec3`、`f32mat3`、`i32vec3`、`u32vec3`。それぞれスカラーとほかの大きさもある
@@ -49,7 +49,7 @@ void glsl_side() {
   `1.5H` と GLSL の `7S`、`7US`、`1.5hf`、`1.5lf` も使える。`7s` と `7us` には `using namespace shader_math::glsl::int16_literals;` が要る（`<chrono>` に同じ接尾辞があるため）
 - 1 成分のベクトル（HLSL のみ）: `float1`、`double1`、`half1`、`int1`、`uint1`、`bool1` と 16 / 64 ビットのもの（`vector<T, 1>`）。ベクトルの
   綴りをしたスカラーで、要素型とは双方向に暗黙変換し、どの演算にもスカラーとして加わる（`float1 + float3` は `float3`）。
-  `.x` / `.r`、`.xx`〜`.xxxx`、`[0]` で読める。スカラーの結果はスカラーのまま（`float1 + float1` は `float` で、代入で戻る）
+  `.x` / `.r`、`.xx`〜`.xxxx`（`bool1` を除く）、`[0]` で読める。1成分どうしの結果も1成分（`float1 + float1` と `float1 + 1.0f` は `float1` で、`float` に変換できる）
 - 整数ベクトル: `hlsl::int2/3/4` / `uint2/3/4` と `glsl::ivec2/3/4` / `uvec2/3/4`（別型。スカラーの別名は `uint`、HLSL は
   `dword` も）。算術は折り返し、言語が未定義とする場合も全バックエンドで同じ結果になる: `x / 0` と `x % 0` は全ビット 1
   （int では `-1`）、`INT_MIN / -1` は折り返し、シフト量は 32 で割った余り、float → int は 0 方向への切り捨てで NaN → 0、
@@ -69,10 +69,10 @@ void glsl_side() {
     ベクトルの隣で `int` の変数が切り詰められる所では clang が警告するので、`v16 * (int3)k` と書く。
     HLSL では浮動小数点の関数が int ベクトルを float として受け取る（`sqrt(int3)` は `float3`）。HLSL は bool ↔ int も
     暗黙変換する。もう一方の言語との変換は明示的なまま。コンストラクタは変換する（`int3(a)`、`int4(i.xy, 2.9f, k)`）
-  - 関数: `abs` `sign`（int のみ）`min` `max` `clamp`、HLSL の `dot` `mul(v, v)` `all` `any` `select` `asint` `asuint`
+  - 関数: `abs` `sign`（GLSL は int のみ）`min` `max` `clamp`、HLSL の `dot` `mul(v, v)` `all` `any` `select` `asint` `asuint`
     `asfloat`、GLSL の `equal` / `lessThan` / … `mix(x, y, bvec)` `floatBitsToInt` `floatBitsToUint` `intBitsToFloat`
-    `uintBitsToFloat`（引数は GLSL の暗黙変換どおりに変換する: `intBitsToFloat(i16vec3)`）。GLSL では浮動小数点の関数（`sqrt`、
-    `length` など）は整数ベクトルを取らない
+    `uintBitsToFloat`（引数は GLSL の暗黙変換どおりに変換する: `intBitsToFloat(i16vec3)`）。GLSL では、`double` 用もある浮動小数点の関数（`sqrt`、
+    `floor`、`length`、`normalize`、`dot` など）は整数ベクトルを取らない。`double` 用の無いもの（`sin`、`exp`、`pow` など）は、GLSL と同じく float に変換する
   - ビット関数: HLSL の `countbits` `firstbithigh` `firstbitlow`（結果は uint）と `reversebits`（同じ整数型。float や half の
     引数は int に変換）、GLSL の `bitCount` `findMSB` `findLSB` `bitfieldReverse` `bitfieldExtract` `bitfieldInsert`
     `uaddCarry` `usubBorrow` `umulExtended` `imulExtended`。符号付き整数の `firstbithigh` / `findMSB` は符号ビットと違う最上位
@@ -101,7 +101,7 @@ void glsl_side() {
   - `sizeof(half3) == 8`（4×binary16 パック）。`sizeof(float3) == 16` と同様、**言語互換であり GPU ABI ではない**
   - **half と float を混ぜた演算は float で計算する**（`half3 * float3` と `half3 * 2.0f` は `float3`）。HLSL は戻す方向も暗黙変換し（`half3 r = h * a;`）、GLSL は拡げる方向だけ（`vec3 r = h;`）。接尾辞の無いリテラルは言語に従う: HLSL の `h * 2.0` は `half3` のまま（`double` の変数はこのリテラルと区別できない）、GLSL の `h * 2.0` は `vec3`
   - コンパイラ下限: gcc/clang は C++ で使える `_Float16` が必要（x86 では gcc 12+ / clang 15+、AArch64 では gcc 13+）。MSVC と x86 の clang-cl はビット格納のソフトウェア型で対応。未対応コンパイラでは half 型群は定義されない（float 面は無影響）
-  - ARM ターゲットでは `arm_neon.h` がグローバル `float16_t` を定義するため、`using namespace glsl` 下の非修飾 `float16_t` は曖昧になる。`glsl::float16_t` と修飾するか `hlsl::half` を使う
+  - ARM ターゲットでは `arm_neon.h` がグローバル `float16_t` を定義するため、`using namespace glsl` 下の非修飾 `float16_t` は曖昧になる。`glsl::float16_t` と修飾するか `hlsl::half` を使う。HLSL の `float16_t` も `using namespace hlsl` の下で同じく曖昧になるので、`half` と書く。`float16_t3` などベクトルと行列の名前には影響しない
 - 行列: HLSL は R,C ∈ {1,2,3,4} の全16形（`float1x1`〜`float4x4`、`double1x1`〜`double4x4`、`half1x1`〜`half4x4`、`int1x1`〜`uint4x4`、`bool1x1`〜`bool4x4`、`matrix<T, R, C>`）、GLSL は C,R ∈ {2,3,4} の全9形。`hlsl::floatRxC`（行格納・行優先 ctor）と `glsl::matCxR`（列格納・列優先 ctor）は **別型**、相互変換は explicit（R,C ≥ 2 の形）
 - 対応関係は非正方で入れ替わる: `float3x4`（3行4列）≡ `mat4x3`（4列3行）
 - 比較結果: `hlsl::bool1/2/3/4` と `glsl::bvec2/3/4`（別型）、`hlsl::boolRxC`（`matrix<bool, R, C>`）。スカラーの bool への暗黙変換なし（1成分の `bool1` / `bool1x1` を除く）。HLSL の演算では bool を 0 か 1 として扱う（`a * b`、`b + b` は int ベクトル、`max(b, 0.5)`）。GLSL には bool の算術は無い。
@@ -224,7 +224,14 @@ void bend(inout float3 p, float t) {
   `T` が推論されない
 - シェーダー側に `float` 用と `float3` 用のオーバーロードがある関数は、HLSL ではリテラルや `v.x` で呼ぶとあいまいになる。`f(float(2.0))` と書くか、
   begin の前に `SHADER_MATH_SYNTAX_PLAIN_FLOAT` を定義する。このとき `float` は C++ の型のまま（リテラルで呼べるが、`s.xxx` は使えない）
-- 外側からは、こうした関数に普通の `float` を渡せて、結果も `float` に変換できる
+- 外側からは、こうした関数に普通の `float` を渡せて、結果も `float` に変換できる。ただし `out` や `inout float` の引数は別で、
+  ヘッダーの間で宣言した変数が要る
+- `dot`、`length`、`distance` という名前の自分の関数は、ヘッダーの間では宣言できない（この名前は、呼び出しにシェーダーの型を与えるマクロに
+  なっている）。同じ名前のメンバーや変数は使える
+- HLSL の属性の名前（`loop`、`branch`、`flatten`、`unroll`、`fastopt`、`forcecase`）は、ヘッダーの間では変数名にできない
+- GLSL のグローバルな `out` 変数（`out vec4 fragColor;`）はコンパイルできない。`out` は参照になるため。`in` と `uniform` の変数は書ける
+- `out` と `inout` の引数は参照で、最後に書き戻すコピーではない。`out` の引数に書いたあとで `inout` の引数を読む関数は、呼び出し側が
+  両方に同じ変数を渡していると、新しい値を読む（`in` の引数はコピー）
 
 HLSL の `and(a, b)` / `or(a, b)` にはこれらのヘッダーは要らず、プログラム全体に次のコンパイラの指定が要る（gcc / clang）:
 `-fno-operator-names -DSHADER_MATH_NO_OPERATOR_NAMES`。GLSL の `not(b)` もこのとき本物の関数になり、
@@ -485,7 +492,7 @@ MSVC・clang-cl・Apple Clang は CI ランナーの既定版のみ確認。
   組み合わせで増えるため、有効にすると全ベクトル型を使う翻訳単位のフロントエンド時間が gcc で約 2 倍、clang で
   約 3 倍になる（`bench/compile_time.py` の実測）。既定で無効なのはこのため
 - GLSL の `not(b)` は、C++ が `!(b)` と読むのでそのまま使える。そのため、GLSL ではエラーになる `bvec` への `!b` もコンパイルできる
-- `v.x` はプロキシ型（可変長引数に直接渡すときは `float(v.x)` にする）
+- `v.x` はプロキシ型（可変長引数に直接渡すときは `float(v.x)` にする。`printf("%f", v.x)` は警告付きでコンパイルでき、別の値を表示する）
 - float・double・half・64 ビット整数のベクトルの成分は、自分の型にだけ暗黙変換される（half は float と double にも）。
   `int i = int(v.x)`、`half(v.x)`、`double(v.x)` と書く。`int` へ暗黙変換できると、C++ では `c ? v.x : 1` が `int` になり、
   値が切り捨てられる

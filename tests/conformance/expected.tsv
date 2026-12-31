@@ -1093,6 +1093,13 @@ g_length_method	ok
 g_mat_length_method	ok	
 g_swz_length_method	ok	
 g_swz1_length_method_err	err	g_swz1_length_method_err.comp:4: 'length' : does not operate on this type: temp highp float
+g_comp_assign_uint_err	err	g_comp_assign_uint_err.comp:4: 'assign' : cannot convert from ' const uint' to ' temp highp int'
+g_comp_assign_uint_comp_err	err	g_comp_assign_uint_comp_err.comp:4: 'assign' : cannot convert from ' temp highp uint' to ' temp highp int'
+g_comp_add_float_err	err	g_comp_add_float_err.comp:4: 'assign' : cannot convert from ' const float' to ' temp highp int'
+g_comp_add_uint_err	err	g_comp_add_uint_err.comp:4: 'assign' : cannot convert from ' const uint' to ' temp highp int'
+g_comp_mul_float_var_err	err	g_comp_mul_float_var_err.comp:4: 'assign' : cannot convert from ' in highp float' to ' temp highp int'
+g_ucomp_assign_int	ok	
+g_comp_step_int	ok	
 g_mat_col	ok	
 g_mat_elem	ok	
 g_mat_col_swz	ok	

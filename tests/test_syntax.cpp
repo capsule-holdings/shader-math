@@ -18,6 +18,12 @@ struct Light {
     float3 color;
     float intensity;
 };
+// interpolation qualifiers are nothing here
+struct Varyings {
+    linear float3 normal;
+    sample float depth;
+    nointerpolation centroid float3 flat_color;
+};
 
 float luminance(in float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 float3 desaturate(float3 c, float k) {

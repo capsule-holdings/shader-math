@@ -53,11 +53,17 @@ jobs:
           set -euo pipefail
           # push and workflow_dispatch always build; a pull request builds
           # unless it touches only Markdown or docs/
-          if [ "$EVENT" != pull_request ] || git diff --name-only "$BASE" HEAD | grep -qvE '(\.md$|^docs/)'; then
-            echo "code=true" >>"$GITHUB_OUTPUT"
-          else
-            echo "code=false" >>"$GITHUB_OUTPUT"
+          code=true
+          if [ "$EVENT" = pull_request ]; then
+            # a statement of its own: a failing git diff stops the job here.
+            # (In the condition of an `if` it would count as "only docs", and
+            # every build would be skipped with a green result.)
+            files=$(git diff --name-only "$BASE" HEAD)
+            if ! grep -qvE '(\.md$|^docs/)' <<<"$files"; then
+              code=false
+            fi
           fi
+          echo "code=$code" >>"$GITHUB_OUTPUT"
 
   build-test:
     needs: changes
@@ -383,7 +389,8 @@ jobs:
         shell: bash
         run: |
           jobs=${NUMBER_OF_PROCESSORS:-$(getconf _NPROCESSORS_ONLN)}
-          ctest --test-dir build --output-on-failure -C ${{ matrix.build_type || 'Release' }} --parallel $jobs
+          set -o pipefail
+          ctest --test-dir build --output-on-failure -C ${{ matrix.build_type || 'Release' }} --parallel $jobs | tee test.log
 
       # CMake only warns when an interop prerequisite is missing, which would
       # leave the cross-check unregistered and the Test step green
@@ -393,6 +400,17 @@ jobs:
         run: |
           ctest --test-dir build -C ${{ matrix.build_type || 'Release' }} -N -R ${{ matrix.interop_tests }} | tee registered.txt
           grep -q "Total Tests: [1-9]" registered.txt
+
+      # A runner whose device lacks a feature exits with 77, which ctest
+      # counts as skipped: the cross-check would not run, and the job be green
+      - name: Cross-check was not skipped (interop jobs)
+        if: matrix.interop_tests
+        shell: bash
+        run: |
+          if grep -E "Test +#[0-9]+: .*(${{ matrix.interop_tests }}).*(\*\*\*Skipped|\*\*\*Not Run)" test.log; then
+            echo "::error::a cross-check test was skipped"
+            exit 1
+          fi
 
       # Fail if any previously-agreeing conformance case regresses or a new
       # unexpected mismatch is introduced against tests/conformance/known_mismatches.txt
