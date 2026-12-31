@@ -653,7 +653,23 @@ int bool_width(shader_math::hlsl::bool3) { return 3; }
 template <class V, class S>
 concept takes_implicitly = std::is_convertible_v<const S&, V>;
 
+// gcc takes `switch` on a component only without conversions that are templates
+int switch_component(hlsl::uint3 u, glsl::ivec2 i) {
+    int r = 0;
+    switch (u.x) {
+        case 0u: r = 1; break;
+        case 3u: r = 2; break;
+        default: r = 3;
+    }
+    switch (i.y) {
+        case -1: return r + 10;
+        default: return r + 20;
+    }
+}
+
 void test_cut_swizzles() {
+    CHECK(switch_component(hlsl::uint3(3u, 0u, 1u), glsl::ivec2(3, -1)) == 12);
+    CHECK(switch_component(hlsl::uint3(1u, 3u, 0u), glsl::ivec2(-1, 0)) == 23);
     using namespace shader_math::hlsl;
     float4 v(1.0f, 2.0f, 0.0f, 4.0f);
     const int4 i(5, 6, 7, 8);
