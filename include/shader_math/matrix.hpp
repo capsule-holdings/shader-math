@@ -247,12 +247,23 @@ template <class T, int R, int... F>
 struct SHADER_MATH_MAY_ALIAS mmswz {
     static constexpr int K = static_cast<int>(sizeof...(F));
     static constexpr bool writable = swz_unique<F...>();
+    static constexpr int at[] = {F...};
     T d[R * 4];
 
     mmswz() = default;
     mmswz(const mmswz&) = default;
 
     SHADER_MATH_INLINE operator hvec<K, T>() const { return hvec<K, T>(d[F]...); }
+    // to what that vector converts to: another element type, fewer components
+    template <int N, class U>
+        requires(!(N == K && std::is_same_v<U, T>) && std::is_convertible_v<hvec<K, T>, hvec<N, U>>)
+    SHADER_MATH_INLINE operator hvec<N, U>() const {
+        return hvec<N, U>(hvec<K, T>(*this));
+    }
+
+    // m._m00_m11[i]
+    SHADER_MATH_INLINE T operator[](int i) const { return d[at[i]]; }
+    SHADER_MATH_INLINE T& operator[](int i) { return d[at[i]]; }
 
     SHADER_MATH_INLINE mmswz& operator=(const hvec<K, T>& v)
         requires(writable)
@@ -284,6 +295,24 @@ struct vec_traits<mmswz<T, R, F...>> {
         return hvec<size, T>(s);
     }
 };
+
+// m._m00_m11++
+#  define SM_MMSWZ_STEP(sym)                                                                \
+      template <class T, int R, int... F>                                                   \
+          requires(swz_unique<F...>())                                                      \
+      SHADER_MATH_INLINE mmswz<T, R, F...>& operator sym##sym(mmswz<T, R, F...>& a) {       \
+          return a = hvec<sizeof...(F), T>(a) sym T(1.0f);                                  \
+      }                                                                                     \
+      template <class T, int R, int... F>                                                   \
+          requires(swz_unique<F...>())                                                      \
+      SHADER_MATH_INLINE hvec<sizeof...(F), T> operator sym##sym(mmswz<T, R, F...>& a, int) { \
+          const hvec<sizeof...(F), T> old(a);                                               \
+          a = old sym T(1.0f);                                                              \
+          return old;                                                                       \
+      }
+SM_MMSWZ_STEP(+)
+SM_MMSWZ_STEP(-)
+#  undef SM_MMSWZ_STEP
 
 // Member generation: three nested loops over the shape's positions. A
 // position is four tokens (zero-based row and column, one-based row and

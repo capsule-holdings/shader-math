@@ -150,6 +150,17 @@ void test_int_components() {
         s.x++;
         --s.y;
         CHECK(s.x == small && s.y == big);
+        // two components, or one and a number: as the vectors, without a trap
+        const ivec4 a(small, big, zero, minus);
+        CHECK(a.x + a.w == big && a.y + 1 == small && a.x - 1 == big && 2 * a.y == -2);
+        CHECK(a.x / a.w == small && a.x % a.w == 0 && a.y / a.z == -1 && a.y % a.z == -1);
+        CHECK(7 / a.z == -1 && a.x / minus == small && -a.x == small);
+        const ivec2 n(33, 35);
+        CHECK((a.w << n.x) == -2 && (a.x >> 35) == (small >> 3) && (1 << n.x) == 2);
+        const uvec2 b(static_cast<unsigned>(zero), 5u);
+        CHECK(b.y / b.x == 0xFFFFFFFFu && b.y % b.x == 0xFFFFFFFFu && b.x - 1u == 0xFFFFFFFFu);
+        static_assert(std::is_same_v<decltype(a.x + 1), int> && std::is_same_v<decltype(a.x * b.y), uint> &&
+                      std::is_same_v<decltype(a.x << 1u), int> && std::is_same_v<decltype(a.x * 2.0f), float>);
         vec2 f(1.5f, 2.0f);
         f.x /= 2.0f;
         f.y++;

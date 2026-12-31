@@ -80,6 +80,22 @@ int main() {
     CHECK_EQF(float(m._m20), 9.0f);
     CHECK_EQF(float(m._m21), 8.0f);
     CHECK_EQF(float(m._m22), 11.0f);  // untouched neighbour
+    {
+        // ++ and --, an index, and the conversions of a vector
+        float2x2 q(1.0f, 2.0f, 3.0f, 4.0f);
+        const float2 old = q._m00_m11++;
+        CHECK(all(old == float2(1.0f, 4.0f)) && all(q._m00_m11 == float2(2.0f, 5.0f)));
+        CHECK(all(--q._m10_m01 == float2(2.0f, 1.0f)) && all(q[0] == float2(2.0f, 1.0f)));
+        volatile int one = 1;
+        const int i = one;
+        q._m10_m00[i] = 9.0f;
+        q._m10_m00[0] += 1.0f;
+        CHECK(q._m10_m00[i] == 9.0f && all(q._m00_m10 == float2(9.0f, 3.0f)));
+        const int2 n = q._m00_m01;
+        const uint2 un = uint2(q._m01_m00);
+        const double2 dn = q._m11_m11;
+        CHECK(all(n == int2(9, 1)) && all(un == uint2(1u, 9u)) && all(dn == double2(5.0)));
+    }
 
     // ---- non-square shapes -------------------------------------------------
     const float3x2 u(1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f);
