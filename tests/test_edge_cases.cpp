@@ -4,6 +4,7 @@
 // of their range, and components assigned from the vector they are part of.
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 #include <utility>
@@ -332,7 +333,8 @@ void test_det_inverse() {
 template <class X, class Out>
 concept ModfInto = requires(const X& x, Out&& out) { shader_math::hlsl::modf(x, std::forward<Out>(out)); };
 
-// HLSL result types: scalars stay scalars, and two literals are floats
+// HLSL result types, as DXC reports them (-ast-dump): the geometric functions
+// that return a vector give a float1 for scalars, and two literals are floats
 void test_hlsl_types() {
     using namespace shader_math::hlsl;
     volatile float vs = -2.0f;
@@ -340,15 +342,16 @@ void test_hlsl_types() {
     const float1 o(s);
     const float3 v(1.0f, 2.0f, 3.0f);
     const bool3 b(true, false, true);
-    static_assert(std::is_same_v<decltype(normalize(s)), float>);
-    static_assert(std::is_same_v<decltype(reflect(s, s)), float>);
-    static_assert(std::is_same_v<decltype(refract(s, s, s)), float>);
-    static_assert(std::is_same_v<decltype(faceforward(s, s, s)), float>);
+    static_assert(std::is_same_v<decltype(normalize(s)), float1>);
+    static_assert(std::is_same_v<decltype(reflect(s, s)), float1>);
+    static_assert(std::is_same_v<decltype(refract(s, s, s)), float1>);
+    static_assert(std::is_same_v<decltype(faceforward(s, s, s)), float1>);
+    static_assert(std::is_same_v<decltype(length(s)), float> && std::is_same_v<decltype(distance(s, s)), float>);
     static_assert(std::is_same_v<decltype(normalize(o)), float1>);
     static_assert(std::is_same_v<decltype(reflect(o, s)), float1>);
     static_assert(std::is_same_v<decltype(refract(o, o, s)), float1>);
     static_assert(std::is_same_v<decltype(o + o), float1> && std::is_same_v<decltype(o + v), float3>);
-    CHECK(normalize(s) == -1.0f && reflect(s, 1.0f) == 2.0f && faceforward(s, 1.0f, 1.0f) == 2.0f);
+    CHECK(float(normalize(s)) == -1.0f && float(reflect(s, 1.0f)) == 2.0f && float(faceforward(s, 1.0f, 1.0f)) == 2.0f);
     CHECK(float(normalize(o)) == -1.0f);
     static_assert(std::is_same_v<decltype(select(b, 1.0, 0.0)), float3>);
     static_assert(std::is_same_v<decltype(select(true, 1.0, 0.0)), float>);
@@ -416,6 +419,56 @@ void test_wide_and_division() {
     CHECK(us.x == 0x40000000u && us.y == 2u && us.z == 0u && us.w == 1u);
 }
 
+// A vector next to its own negation. gcc folds x == (x ^ sign bit) to true.
+template <class V>
+int equal_to_negated(const V& v) {
+    using namespace shader_math::hlsl;
+    const V n = -v;
+    int m = 0;
+    for (int i = 0; i < V::size_v; ++i)
+        m |= (bool((v == n)[i]) ? 1 : 0) << i | (bool((v != n)[i]) ? 1 : 0) << (i + 4) | (bool((n == v)[i]) ? 1 : 0) << (i + 8);
+    return m;
+}
+void test_negated() {
+    using namespace shader_math::hlsl;
+    volatile float in[4] = {1.25f, -2.5f, 0.0f, 3.0f};
+    const float4 f(in[0], in[1], in[2], in[3]);
+    CHECK(equal_to_negated(f) == 0x4B4);  // only the zero equals its negation
+    CHECK(equal_to_negated(float3(f.xyz)) == 0x434);
+    CHECK(equal_to_negated(double4(f)) == 0x4B4);
+    CHECK(equal_to_negated(int4(f)) == 0x4B4);
+    CHECK(equal_to_negated(int16_t4(f)) == 0x4B4);
+#if defined(SHADER_MATH_HAS_HALF)
+    CHECK(equal_to_negated(half4(f)) == 0x4B4);
+#endif
+    CHECK(shader_math::glsl::vec3(in[0], in[1], in[3]) != -shader_math::glsl::vec3(in[0], in[1], in[3]));
+}
+
+// 16-bit integers at the ends of their range
+void test_int16_ends() {
+    using namespace shader_math::hlsl;
+    volatile int va[4] = {-32768, 32767, 7, -7}, vb[4] = {-1, 0, -2, -32768};
+    const int4 a4(va[0], va[1], va[2], va[3]), b4(vb[0], vb[1], vb[2], vb[3]);
+    const int16_t4 a = int16_t4(a4), b = int16_t4(b4);
+    const uint16_t4 ua = uint16_t4(a), ub = uint16_t4(b);
+    const auto is = [](const auto& v, int x, int y, int z, int w) {
+        const bool ok = int(v[0]) == x && int(v[1]) == y && int(v[2]) == z && int(v[3]) == w;
+        if (!ok)
+            std::printf("  got %d %d %d %d, expected %d %d %d %d\n", int(v[0]), int(v[1]), int(v[2]), int(v[3]), x, y, z, w);
+        return ok;
+    };
+    CHECK(is(a / b, -32768, -1, -3, 0) && is(a % b, 0, -1, 1, -7));
+    CHECK(is(ua / ub, 0, 65535, 0, 1) && is(ua % ub, 32768, 65535, 7, 32761));
+    CHECK(is(a + b, 32767, 32767, 5, 32761) && is(a - b, -32767, 32767, 9, 32761));
+    CHECK(is(a * b, -32768, 0, -14, -32768));
+    CHECK(is(min(a, b), -32768, 0, -2, -32768));
+    CHECK(is(max(a, b), -1, 32767, 7, -7));
+    CHECK(is(min(ua, ub), 32768, 0, 7, 32768) && is(max(ua, ub), 65535, 32767, 65534, 65529));
+    CHECK(is(abs(a), -32768, 32767, 7, 7) && is(-a, -32768, -32767, -7, 7) && is(~a, 32767, -32768, -8, 6));
+    CHECK(is(a < b, 1, 0, 0, 0) && is(ua < ub, 1, 0, 1, 0) && is(a >= b, 0, 1, 1, 1) && is(ua <= ub, 1, 0, 1, 0));
+    CHECK(is(select(a < b, a, b), -32768, 0, -2, -32768));
+}
+
 void test_glsl_scalars() {
     using namespace shader_math::glsl;
     // integer literals with a 16-bit suffix: more digits than any integer holds are none
@@ -462,6 +515,8 @@ void test_glsl_scalars() {
 }  // namespace
 
 void test_edge_cases() {
+    test_negated();
+    test_int16_ends();
     test_hlsl_types();
     test_wide_and_division();
     test_det_inverse();
