@@ -28,6 +28,7 @@ void test_stpq();
 void test_edge_cases();
 void test_hlsl_only();
 void test_glsl_only();
+void test_folds();
 
 int main() {
 #if defined(SHADER_MATH_ISA_NEON)
@@ -72,6 +73,7 @@ int main() {
     test_edge_cases();
     test_hlsl_only();
     test_glsl_only();
+    test_folds();
 
     std::printf("[shader-math] %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

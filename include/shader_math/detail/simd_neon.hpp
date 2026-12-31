@@ -181,10 +181,13 @@ struct int_ops {
 
     static SHADER_MATH_INLINE ireg even(ireg a, ireg b) { return vuzp1q_s32(a, b); }
     static SHADER_MATH_INLINE ireg odd(ireg a, ireg b) { return vuzp2q_s32(a, b); }
-    static SHADER_MATH_INLINE ireg add(ireg a, ireg b) { return vaddq_s32(a, b); }
-    static SHADER_MATH_INLINE ireg sub(ireg a, ireg b) { return vsubq_s32(a, b); }
-    static SHADER_MATH_INLINE ireg neg(ireg a) { return vnegq_s32(a); }
-    static SHADER_MATH_INLINE ireg mul(ireg a, ireg b) { return vmulq_s32(a, b); }
+    // In unsigned lanes: gcc's signed intrinsics are the C operators, whose
+    // overflow it takes for impossible (INT_MIN == -INT_MIN was false)
+    static SHADER_MATH_INLINE uint32x4_t u(ireg a) { return vreinterpretq_u32_s32(a); }
+    static SHADER_MATH_INLINE ireg add(ireg a, ireg b) { return vreinterpretq_s32_u32(vaddq_u32(u(a), u(b))); }
+    static SHADER_MATH_INLINE ireg sub(ireg a, ireg b) { return vreinterpretq_s32_u32(vsubq_u32(u(a), u(b))); }
+    static SHADER_MATH_INLINE ireg neg(ireg a) { return vreinterpretq_s32_u32(vsubq_u32(vdupq_n_u32(0), u(a))); }
+    static SHADER_MATH_INLINE ireg mul(ireg a, ireg b) { return vreinterpretq_s32_u32(vmulq_u32(u(a), u(b))); }
     // Advanced SIMD has no integer division, and doubles hold every quotient
     // of 32-bit integers. A divisor the compiler knows is divided by one lane
     // at a time, which it turns into a multiplication.
@@ -196,7 +199,7 @@ struct int_ops {
     static SHADER_MATH_INLINE ireg rem(ireg a, ireg b) {
         if (known(b)) return lanes_rem(a, b);
         const ireg by_zero = vreinterpretq_s32_u32(vceqq_s32(b, zero()));
-        return vorrq_s32(vmlsq_s32(a, quotient(a, b, by_zero), b), by_zero);
+        return vorrq_s32(sub(a, mul(quotient(a, b, by_zero), b)), by_zero);
     }
     static SHADER_MATH_INLINE bool known(ireg b) {
 #if defined(__GNUC__) || defined(__clang__)
@@ -303,7 +306,7 @@ struct int_ops {
         if constexpr (Signed)
 #if defined(_MSC_VER) && !defined(__clang__)
             // MSVC (seen in 19.52) drops both of vabsq_s32(vabsq_s32(a))
-            return vmaxq_s32(a, vnegq_s32(a));
+            return vmaxq_s32(a, neg(a));
 #else
             return vabsq_s32(a);
 #endif

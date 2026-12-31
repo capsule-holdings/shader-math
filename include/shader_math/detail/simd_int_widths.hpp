@@ -71,10 +71,9 @@ struct narrow_ops {
     }
     // modulo 2^16
     static SHADER_MATH_INLINE reg narrow(ireg w) {
-        W t[4];
-        WO::store4(w, t);
-        return {{static_cast<T>(t[0]), static_cast<T>(t[1]), static_cast<T>(t[2]),
-                 static_cast<T>(t[3])}};
+        for (std::uint32_t& x : w.u) opaque(x);
+        const auto cut = [](std::uint32_t x) { return static_cast<T>(static_cast<std::uint16_t>(x)); };
+        return {{cut(w.u[0]), cut(w.u[1]), cut(w.u[2]), cut(w.u[3])}};
     }
 #endif
 
@@ -317,7 +316,11 @@ struct wide_ops {
             return static_cast<T>(x % y);
         });
     }
+#if defined(SHADER_MATH_ISA_SCALAR)
+    static SHADER_MATH_INLINE reg band(reg a, reg b) { return map(a, b, [](T x, T y) { return after_and(t(u(x) & u(y))); }); }
+#else
     static SHADER_MATH_INLINE reg band(reg a, reg b) { return map(a, b, [](T x, T y) { return t(u(x) & u(y)); }); }
+#endif
     static SHADER_MATH_INLINE reg bor(reg a, reg b) { return map(a, b, [](T x, T y) { return t(u(x) | u(y)); }); }
     static SHADER_MATH_INLINE reg bxor(reg a, reg b) { return map(a, b, [](T x, T y) { return t(u(x) ^ u(y)); }); }
     static SHADER_MATH_INLINE reg bnot(reg a) { return map(a, [](T x) { return t(~u(x)); }); }
