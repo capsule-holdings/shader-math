@@ -1683,3 +1683,20 @@ float a4(float s, uint16_t u) { return s * pow(1.5, uint16_t(u & uint16_t(7))); 
 float a1(dvec3 d, float16_t h, float s) { return float(clamp(d, min(h, float16_t(s)), max(h, float16_t(s))).y); }
 float a2(dvec3 d, float16_t h, float s) { return float(smoothstep(h, h + abs(s) + 1.0, d).x); }
 float a3(dvec3 d, float16_t h) { return float(clamp(d, 0.25, abs(h) + float16_t(1.0)).z); }
+
+//@ mixed_ctors
+vec4 a1(f16vec2 h, uvec2 u, bool b) { return vec4(h, u) * 0.3 + vec4(b, ivec2(h * 4.0), u.y); }
+mat2 a2(double d, float16_t h, vec2 v) { return mat2(d, v, h) * 0.3 + mat2(v, ivec2(v)); }
+mat3 a3(f16vec3 h, ivec3 i, vec3 v) { return mat3(h, v, i); }
+
+//@ non_square
+vec2 a1(mat3x2 m, f16vec3 h) { return m * vec3(h) * 0.3; }
+vec3 a2(mat3x2 m, vec2 v) { return v * m * 0.3; }
+mat4x2 a3(mat3x2 m, mat4x3 n) { return m * n * 0.3; }
+mat2x3 a4(mat3x2 m) { return transpose(m) / 3.0; }
+
+//@ value_places
+const float KP = 0.7; const ivec3 KI = ivec3(3, 5, 7);
+float a1(float16_t h, int i) { float16_t x[2]; x[0] = h; x[1] = float16_t(0.5); return float(x[i & 1]) * 0.3 + KP * KI.y; }
+vec3 a2(float s, int i) { const int n = 3; int k = i; return vec3(++k) * 0.1 + vec3(s * n) * 0.1 + KI * s; }
+float a3(float s, vec3 v) { struct P { vec3 m; int q; }; P p; p.m = v; p.q = 2; return max(p.m.y, p.q) * 0.1 + (s > 0.5 ? p.m.x : 0.7) * s; }

@@ -76,7 +76,7 @@ derivatives, and so on are listed under "Out of scope" at the end).
 | `.stpq` | − | ○ | − / ○ | |
 | Compound assignment to a swizzle `v.yz += w` | ○ | ○ | ○ / ○ | |
 | Nested swizzle `v.xy.yx` | ○ | ○ | △ / △ | Opt-in via `SHADER_MATH_NESTED_SWIZZLE`. Reading 2- and 3-component swizzles only |
-| Swizzle on a scalar `s.xxx` | ○ | ○ | △ / △ | A C++ float has no members. Opt-in via `hlsl_syntax_begin.hpp` / `glsl_syntax_begin.hpp` ("Shader syntax" in the README) |
+| Swizzle on a scalar `s.xxx` | ○ | ○ | △ / △ | A C++ float has no members. Opt-in via `hlsl_syntax_begin.hpp` / `glsl_syntax_begin.hpp` ("Shader syntax" in the README). `int` and `uint` variables stay C++ types and have no members there either: write `int3(i, i, i)` |
 | `++` / `--` on a swizzle (`v.x++`, `v.xy--`) | ○ | ○ | ○ / ○ | HLSL matrix elements `m._11++` are also allowed |
 | Index `v[i]` | ○ | ○ | ○ / ○ | |
 | Index on a swizzle `v.zyx[i]` | ○ | ○ | ○ / ○ | Read and write. DXC accepts `v.zyx[i] = s` but drops the write; shader-math writes it, as GLSL does |

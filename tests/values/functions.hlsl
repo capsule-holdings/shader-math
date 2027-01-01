@@ -2389,3 +2389,20 @@ float a1(const float3 v) { return max(v[0], v[1]) * 0.1 + frac(v[2]) * 0.7; }
 float a2(const half3 v) { return max(v[0], v[1]) * 0.3; }
 float a3(const half3 v, const float s) { return sqrt(abs(v[0])) * 0.3 + saturate(v[1]) * s; }
 float a4(const float3 v) { return step(v[0], 0.5) / 3.0 + clamp(v[1], 0.1, 0.9) * 0.7; }
+
+//@ mixed_ctors
+float4 a1(half2 h, uint2 u, bool b) { return half4(h, u) * 0.3 + float4(b, int2(h * 4.0), u.y); }
+float2x2 a2(double d, half h, float2 v) { return float2x2(d, v, h) * 0.3 + float2x2(v, int2(v)); }
+float3x3 a3(half3 h, int3 i, float3 v) { return float3x3(h, v, i); }
+
+//@ non_square
+float2 a1(float2x3 m, half3 h) { return mul(m, h) * 0.3; }
+float3 a2(float2x3 m, int2 i) { return mul(i, m) * 0.3 + m[1]; }
+float2x4 a3(float2x3 m, float3x4 n) { return mul(m, n) * 0.3; }
+float3x2 a4(float2x3 m) { return transpose(m) / 3.0; }
+
+//@ value_places
+static const float KP = 0.7; static const int3 KI = int3(3, 5, 7);
+float a1(half h, int i) { half x[2]; x[0] = h; x[1] = 0.7; return x[i & 1] * 0.3 + KP * KI.y; }
+float3 a2(float s, int i) { const int n = 3; int k = i; return float3(++k, k, n) * 0.1 + (s * n).xxx * 0.1 + KI * s; }
+float a3(float s, half3 h) { struct P { half3 m; int q; }; P p; p.m = h; p.q = 2; return max(p.m.y, p.q) * 0.1 + (s > 0.5 ? p.m.x : half(0.7)) * s; }
