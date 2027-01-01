@@ -2370,3 +2370,10 @@ float3 b4(int3 i, float s, bool c) { return c ? s * float3(1, 1, 1) : float3(i);
 
 //@ bool_matrix_first
 float a1(int i) { bool3x3 b = bool3x3(i > 3, true, false, true, false, true, false, false, true); return (float)b + (int)b * 4; }
+
+//@ c_macro_names
+static const float M_PI = 3.14159265;
+#define INFINITY 1e30
+static const float NAN = 0.5;
+float a1(float near, float far) { return near * M_PI + min(far, INFINITY) * NAN; }
+float a2(float DOMAIN) { float OVERFLOW = DOMAIN * M_PI; return OVERFLOW * 2.0; }

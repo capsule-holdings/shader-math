@@ -267,11 +267,19 @@ void bend(inout float3 p, float t) {
   `int` 用、C++ は `float` 用を選ぶ
 - 外側からは、こうした関数に普通の `float` を渡せて、結果も `float` に変換できる。ただし `out` や `inout float`（`double` も同じ）の引数は別で、
   ヘッダーの間で宣言した変数が要る
+- 組み込み関数と同じ名前の自分の関数（`float round(float x)`）は、`round(s)` や `round(v)` では呼ばれるが、`v.x`、`v.zyx`、`s * 2.0`、
+  `mod(v, v.x)` のような混在では、C++ がライブラリの関数を選ぶことがある。begin の後に `#define round my_round` と書いて名前を変える。
+  なお DXC は、引数の型まで組み込み関数と同じなら、どの引数でも組み込みのほうを呼ぶ
 - `dot`、`length`、`distance` という名前の自分の関数は、ヘッダーの間では宣言できない（この名前は、呼び出しにシェーダーの型を与えるマクロに
   なっている）。同じ名前のメンバーや変数は使える
 - 関数テンプレートの `inout T a` はコンパイルエラーになる（`inout` の後の型は、ライブラリが用意した名前に限られる）。`T& a` と書く
 - 補間の修飾子 `sample` はコンパイルエラーになる。HLSL では `sample` が普通の名前だから（`float3 sample(...)`）。修飾子として使う
   シェーダーでは、begin の後に `#define sample` と書く
+- シェーダーが自分の名前として使う、C の標準ライブラリと `<windows.h>` のマクロは、ヘッダーの間では定義されていない。`M_PI` など、`NAN`、
+  `INFINITY`、`OVERFLOW`、`FLT_MAX`、`INT_MAX`、`near`、`far` など（一覧は `detail/c_macros.hpp`）。シェーダーが自分で宣言する
+  （`static const float M_PI = 3.14159;`）。`end` の後は C のものに戻る
+- C++ だけが予約している語は、ヘッダーの間で名前に使えない。`concept`、`requires`、`constexpr`、`decltype`、`noexcept`、`nullptr`、
+  `alignof`、`static_assert`、`thread_local`、`char16_t` など。HLSL の `precise` も使えない
 - HLSL の属性の名前（`loop`、`branch`、`flatten`、`unroll`、`fastopt`、`forcecase`）は、ヘッダーの間では変数名にできない
 - GLSL のグローバルな `out` 変数（`out vec4 fragColor;`）はコンパイルできない。`out` は参照になるため。`in` と `uniform` の変数は書ける
 - `out` と `inout` の引数は参照で、最後に書き戻すコピーではない。`out` の引数に書いたあとで `inout` の引数を読む関数は、呼び出し側が

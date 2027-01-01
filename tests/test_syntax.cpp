@@ -351,6 +351,11 @@ static_assert(SelectsValue<decltype(uint3().x), int> && SelectsValue<decltype(do
 static_assert(!Selects<decltype(double3().x), float> && !SelectsValue<int3, decltype(float() * float())>);
 static_assert(SelectsValue<float3, decltype(float() * float())>);
 static_assert(!Selects<float, bool3x3> && !Selects<decltype(float3().x), int3x3> && Selects<decltype(float3().x), float3x3>);
+// macros of <cmath> and <cfloat>, which shaders declare themselves
+static const float M_PI = 3.0;
+static const float INFINITY = 4.0, NAN = 5.0, DOMAIN = 6.0;
+#define FLT_MAX 7.0
+float own_constants(float near, float far) { return M_PI + INFINITY + NAN + DOMAIN + FLT_MAX + near * far; }
 float first_of_bools(const bool3x3 m) { return (float)m + float(m) * 2 + (int)m; }
 #if defined(SHADER_MATH_HAS_HALF)
 static_assert(!Selects<decltype(float3().x), half> && !Selects<decltype(double3().x), half> && Selects<decltype(half3().x), half>);
@@ -655,6 +660,7 @@ void test_syntax() {
             const shader_math::glsl::vec3 gv(u, w, 1.0f);
             CHECK(hlsl_code::int_compares(shader_math::hlsl::int3(0)));
             CHECK(hlsl_code::const_results(shader_math::hlsl::float3(0.3f, 0.7f, 1.9f), 1.7f, shader_math::hlsl::float3x3(1, 0.7f, 2, 3, 4, 5, 6, 7, 8), true, 12345u));
+            CHECK(static_cast<float>(hlsl_code::own_constants(1.0f, 2.0f)) == 27.0f && M_PI > 3.14 && M_PI < 3.15 && INFINITY > 1e30f);
             CHECK(static_cast<float>(hlsl_code::first_of_bools(shader_math::hlsl::bool3x3(true))) == 4.0f);
             CHECK(hlsl_code::element_results(shader_math::hlsl::float3(0.3f, 0.7f, 1.9f), 3));
             CHECK(hlsl_code::const_double_results(shader_math::hlsl::double3(0.3, 0.7, 1.9), 1.7, 0.1f));

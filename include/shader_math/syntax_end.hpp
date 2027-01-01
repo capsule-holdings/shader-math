@@ -4,6 +4,9 @@
 #  error "shader-math: syntax_end.hpp without hlsl_syntax_begin.hpp or glsl_syntax_begin.hpp"
 #endif
 
+#define SHADER_MATH_SYNTAX_RESTORE
+#include <shader_math/detail/c_macros.hpp>
+#undef SHADER_MATH_SYNTAX_RESTORE
 #undef float
 #undef float16_t
 #undef int

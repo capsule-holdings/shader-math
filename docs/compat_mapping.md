@@ -410,7 +410,7 @@ g++ 14 rejects the same functions. One of them calls a function that FSR does no
 
 Two C++ rules needed small changes in the bodies: a variable cannot be initialized by the function it is
 named after (`vec3 irradiance = irradiance(n);`), and `const float M_PI = ...` collides with the macro of `<math.h>` where
-that defines it. No function used a nested swizzle (`v.xyz.xy`).
+that defines it (not between the opt-in syntax headers, which undefine it). No function used a nested swizzle (`v.xyz.xy`).
 
 Between the opt-in syntax headers, with `inout` left as it is written, 2,726 of the 2,733 compile: the scalar swizzles
 work, and the vector conditions, the swizzles for `inout` and the undefined function remain.

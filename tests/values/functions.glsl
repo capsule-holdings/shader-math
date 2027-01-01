@@ -1665,3 +1665,10 @@ float a3(float16_t h, bool c) { return (c ? float(h) : 0.1) * 3.0 + (c ? 0.7 : f
 
 //@ half_from_int16
 float a1(int i) { int16_t k = int16_t(i % 100); float16_t h = k; h += k; h *= uint16_t(3); return h; }
+
+//@ c_macro_names
+const float M_PI = 3.14159265;
+#define INFINITY 1e30
+const float NAN = 0.5;
+float a1(float near, float far) { return near * M_PI + min(far, INFINITY) * NAN; }
+float a2(float DOMAIN) { float OVERFLOW = DOMAIN * M_PI; return OVERFLOW * 2.0; }

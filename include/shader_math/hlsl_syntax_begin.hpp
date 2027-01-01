@@ -59,6 +59,7 @@
 #  pragma warning(disable : 4065 4244 4305 4324)
 #endif
 
+#include <shader_math/detail/c_macros.hpp>
 #pragma push_macro("float")
 #pragma push_macro("float16_t")
 #pragma push_macro("half")

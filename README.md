@@ -273,11 +273,19 @@ void bend(inout float3 p, float t) {
   and C++ the `float` one
 - Outside, such a function takes `float` arguments as usual, and its result converts to `float`. Not for an `out` or `inout float` (or `double`)
   parameter, which needs a variable declared between the headers
+- A function of your own with the name of an intrinsic (`float round(float x)`) is called for `round(s)` and `round(v)`, but for `v.x`,
+  `v.zyx`, `s * 2.0` and a mix such as `mod(v, v.x)` C++ can take the library's. Rename it after `begin`: `#define round my_round`. DXC
+  itself takes the intrinsic, for every argument, when the parameters are the intrinsic's too
 - A function of your own named `dot`, `length` or `distance` cannot be declared between the headers (the names are macros there
   that give the calls their shader type); a member or a variable of that name can
 - `inout T a` in a function template does not compile (the types after `inout` are names of the library); write `T& a`
 - The interpolation qualifier `sample` does not compile, because `sample` is an ordinary name in HLSL (`float3 sample(...)`). Write
   `#define sample` after `begin` if a shader uses the qualifier
+- Between the headers, macros of the C library and of `<windows.h>` that shaders use as names of their own are not defined: `M_PI` and the
+  like, `NAN`, `INFINITY`, `OVERFLOW`, `FLT_MAX`, `INT_MAX`, `near`, `far`, ... (listed in `detail/c_macros.hpp`). A shader declares them
+  itself (`static const float M_PI = 3.14159;`), and after `end` they are the C ones again
+- Words that only C++ reserves cannot name anything there: `concept`, `requires`, `constexpr`, `decltype`, `noexcept`, `nullptr`,
+  `alignof`, `static_assert`, `thread_local`, `char16_t`, ..., nor can HLSL's `precise`
 - HLSL's attribute names (`loop`, `branch`, `flatten`, `unroll`, `fastopt`, `forcecase`) cannot name a variable between the headers
 - A GLSL `out` variable at global scope (`out vec4 fragColor;`) does not compile: `out` makes a reference. `in` and `uniform` ones do
 - `out` and `inout` arguments are references, not copies written back at the end: a function that reads an `inout` argument after it
