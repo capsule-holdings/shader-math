@@ -387,6 +387,9 @@ DXC, so shader-math rejects them. What is left:
 - GLSL functions whose arguments are all plain scalars, one of them half and one an integer or a double, and the 8-bit
   `unpack8`
 - The 16-bit bit casts take an int (`asfloat16(i)`), because C++ computes 16-bit operands in int
+- Operators on two plain integer variables follow C++: 16-bit ones compute in int (`~w`, `-w`, `w - j` and `w - i` can be
+  negative for a `uint16_t w`), and `u - l` of a `uint` and an `int64_t` is an `int64_t` where HLSL has a `uint64_t`. With a
+  vector or a component on one side the type is the shader language's (`uv.x - l`)
 
 ### Shaders in use
 

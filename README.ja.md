@@ -250,7 +250,8 @@ void bend(inout float3 p, float t) {
   （`float2x2 m = { v };`）
 - HLSL の `(S)0` は、先頭のメンバーが 0 を受け取れるときに書ける。先頭が構造体のときは書けない（`S{}` と書く）。`(S)1` は先頭のメンバーだけを
   1 にする（C++ は残りを 0 にする）
-- 整数の変数は C++ のもの。32 以上のシフトは未定義、`int16_t` の変数どうしの和は `int` になり（`int16_t(a + b)` と書く）、`int i` の
+- 整数の変数は C++ のもの。32 以上のシフトは未定義、`int16_t` の変数どうしの和は `int` になり（`int16_t(a + b)` と書く。`uint16_t` の `~w` と `-w` も同じ）、
+  HLSL の `uint - int64_t` は変数どうしだと符号付きになり（HLSL では `uint64_t`。ベクトルか `v.x` があれば `uint64_t`）、`int i` の
   `i > 0xfffffff0` は `uint` として比べる。`0x7fffffff` より大きい整数リテラルは、GLSL では負の数（`float(0xffffffff)` は -1）、C++ と
   HLSL では正の数になる。`0xffffffffu` か `-1` と書く
 - double では、`c ? d : 1.0` と `c ? d * s : 1.0` は書ける。double を返すシェーダーの関数 `f` は `c ? f(x) : double(1.0)` と書く。HLSL の

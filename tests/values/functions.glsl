@@ -1700,3 +1700,8 @@ const float KP = 0.7; const ivec3 KI = ivec3(3, 5, 7);
 float a1(float16_t h, int i) { float16_t x[2]; x[0] = h; x[1] = float16_t(0.5); return float(x[i & 1]) * 0.3 + KP * KI.y; }
 vec3 a2(float s, int i) { const int n = 3; int k = i; return vec3(++k) * 0.1 + vec3(s * n) * 0.1 + KI * s; }
 float a3(float s, vec3 v) { struct P { vec3 m; int q; }; P p; p.m = v; p.q = 2; return max(p.m.y, p.q) * 0.1 + (s > 0.5 ? p.m.x : 0.7) * s; }
+
+//@ mixed_int_widths
+uvec3 a1(u16vec3 w, uvec3 u) { return (w - u) / 2; }
+u16vec3 a2(u16vec3 w, i16vec3 j) { return (w - j) / uint16_t(2) + (~w >> 1); }
+uvec2 a3(i64vec3 l, uvec3 u) { i64vec3 r = (l - u) / 3; return uvec2(uint(r.y), uint(r.y >> 32)); }

@@ -2406,3 +2406,9 @@ static const float KP = 0.7; static const int3 KI = int3(3, 5, 7);
 float a1(half h, int i) { half x[2]; x[0] = h; x[1] = 0.7; return x[i & 1] * 0.3 + KP * KI.y; }
 float3 a2(float s, int i) { const int n = 3; int k = i; return float3(++k, k, n) * 0.1 + (s * n).xxx * 0.1 + KI * s; }
 float a3(float s, half3 h) { struct P { half3 m; int q; }; P p; p.m = h; p.q = 2; return max(p.m.y, p.q) * 0.1 + (s > 0.5 ? p.m.x : half(0.7)) * s; }
+
+//@ mixed_int_widths
+uint2 a1(uint u, int64_t3 l) { uint64_t r = u - l.x; return uint2((uint)r, (uint)(r >> 32)); }
+uint3 a2(uint16_t3 w, int3 i) { return (w - i) / 2; }
+uint16_t3 a3(uint16_t3 w, int16_t3 j) { return (w - j) / 2 + (~w >> 1); }
+uint2 a4(int64_t3 l, uint3 u) { uint64_t3 r = max(l, u) / 3; return uint2((uint)r.y, (uint)(r.y >> 32)); }
