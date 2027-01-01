@@ -1672,3 +1672,9 @@ const float M_PI = 3.14159265;
 const float NAN = 0.5;
 float a1(float near, float far) { return near * M_PI + min(far, INFINITY) * NAN; }
 float a2(float DOMAIN) { float OVERFLOW = DOMAIN * M_PI; return OVERFLOW * 2.0; }
+
+//@ half_with_int16
+float a1(float16_t h, int16_t i) { return float(mod(h, i)) + float(dot(h, i)) * 0.3; }
+float a2(f16vec3 v, int16_t i) { return dot(v.x, i) * 0.1 + step(v.y, i); }
+float a3(float16_t h, uint16_t u) { return max(h, u) * 0.3 + clamp(h, int16_t(0), int16_t(1)); }
+float a4(float s, uint16_t u) { return s * pow(1.5, uint16_t(u & uint16_t(7))); }

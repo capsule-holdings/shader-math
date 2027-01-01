@@ -445,6 +445,7 @@ GLSL:
 - `pow(vec3, float)` does not compile, as in GLSL; write `pow(v, vec3(2.0))`
 - `ivec3 *= 2u` does not compile, because the product is a `uvec3`
 - `pow` of a component of a `float16_t` vector and a literal (`pow(h.x, 2.0)`) is a `float`; it was a `double`
+- GLSL functions of a half scalar and an `int16_t` or `uint16_t` (`mod(h, i16)`, `dot(h, i16)`) compute in half; some computed in `float`
 - `abs(uvec3)` does not compile, because GLSL has no unsigned overload and finds the call ambiguous
 - `mix(v, 1.0, bvec)` does not compile, as in GLSL; write `mix(v, vec3(1.0), b)`
 

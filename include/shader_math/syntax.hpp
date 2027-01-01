@@ -1184,6 +1184,12 @@ SM_INT_FN1(log) SM_INT_FN1(log2) SM_INT_FN1(radians) SM_INT_FN1(round) SM_INT_FN
 SM_INT_FN1(sin) SM_INT_FN1(sinh) SM_INT_FN1(sqrt) SM_INT_FN1(tan) SM_INT_FN1(tanh) SM_INT_FN1(trunc)
 SM_INT_FN2(atan) SM_INT_FN2(mod) SM_INT_FN2(pow) SM_INT_FN2(step)
 SM_ELEM_FN2(pow) // the others are templates, and the C++ library has no such one
+// a 16-bit integer: pow(2.0, i16), where the C++ library's template is as good
+#define SM_POW16_OF(S, A) SM_INT_FN2_OF(pow, S, A) SM_INT_FN2_OF(pow, A, S)
+#define SM_POW16(S) SM_POW16_OF(S, int) SM_POW16_OF(S, unsigned) SM_POW16_OF(S, double)
+SM_POW16(std::int16_t) SM_POW16(std::uint16_t)
+#undef SM_POW16
+#undef SM_POW16_OF
 SM_COMP_RESULT(mix) SM_COMP_RESULT(modf) SM_COMP_RESULT(frexp) SM_COMP_RESULT(ldexp)
 SM_FORWARD_RESULT(normalize) SM_FORWARD_RESULT(reflect) SM_FORWARD_RESULT(refract) SM_FORWARD_RESULT(faceforward)
 SM_CONST_LAST(ldexp, S, B) SM_CONST_LAST(ldexp, V, B)

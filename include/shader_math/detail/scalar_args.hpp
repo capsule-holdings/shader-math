@@ -130,11 +130,13 @@ struct scalar_call_elem {
     static constexpr bool any_float =
         (std::is_same_v<typename scalar_elem<std::remove_cvref_t<S>>::type, float> || ...);
     // half next to a double (a literal) or an integer stays half in HLSL. A
-    // GLSL literal is a float, and an int converts to float there, not to half.
+    // GLSL literal is a float, and an int converts to float there, not to half; a
+    // 16-bit integer does convert to half.
     static constexpr bool glsl_half =
         is_half_elem_v<plain> && (is_glsl_proxy_v<S> || ...);
     static constexpr bool any_literal = (std::is_same_v<std::remove_cvref_t<S>, double> || ...);
-    static constexpr bool any_int = (std::is_integral_v<std::remove_cvref_t<S>> || ...);
+    static constexpr bool any_int =
+        ((std::is_integral_v<std::remove_cvref_t<S>> && sizeof(std::remove_cvref_t<S>) != 2) || ...);
     using type = std::conditional_t<
         (is_double_proxy_v<S> || ...), double,
         std::conditional_t<

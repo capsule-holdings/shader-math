@@ -440,6 +440,10 @@ void squares(inout float3 v, out float s) {
 #undef SHADER_MATH_SYNTAX_PLAIN_FLOAT
 }  // namespace hlsl_plain
 
+#if defined(SHADER_MATH_HAS_HALF)
+template <class R>
+concept HalfResult = std::is_same_v<typename shader_math::detail::scalar_value<R>::type, shader_math::detail::half_t>;
+#endif
 namespace glsl_code {
 using namespace shader_math::glsl;
 #include <shader_math/glsl_syntax_begin.hpp>
@@ -584,6 +588,14 @@ double det(dmat2 m, float b) { return determinant(m) * b; }
 #if !defined(__clang__)
 bool half_literals(const float16_t h, const bool c) { return (c ? h : 0.1hf) * 0.7 == h * float(0.7) && 0.1hf * 0.7 == float(float16_t(0.1)) * float(0.7); }
 #endif
+// half with a 16-bit integer computes in half, and pow(2.0, i16) is no C++ pow
+static_assert(HalfResult<decltype(mod(float16_t(1.5), int16_t(3)))> && HalfResult<decltype(dot(int16_t(3), f16vec3(1.5).x))> &&
+              HalfResult<decltype(max(float16_t(1.5), uint16_t(3)))> && HalfResult<decltype(clamp(f16vec3(1.5).x, int16_t(0), int16_t(1)))> &&
+              !HalfResult<decltype(max(float16_t(1.5), float16_t(2.5)) * 2.0)>);
+bool half_with_int16(const float16_t h, int16_t i) {
+    return mod(h, i) * 0.3 == float(mod(h, float16_t(i))) * float(0.3) && dot(h, i) == h * float16_t(i) &&
+           pow(2.0, i) * 0.1 == float(8.0) * float(0.1) && pow(i, 2) * 0.1 == float(9.0) * float(0.1);
+}
 float16_t from_int16(int16_t i) { float16_t h = i; h += i; return h; }
 bool half_compares_literal(const f16vec3 h) { return h.x < 0.7 && 0.3 <= h.x && h.x == 0.5 && h.y != h.x * 0.5; }
 #endif
@@ -698,6 +710,7 @@ void test_syntax() {
             CHECK(glsl_code::int_functions(3));
 #if defined(SHADER_MATH_HAS_HALF)
             CHECK(static_cast<float>(glsl_code::from_int16(3)) == 6.0f);
+            CHECK(glsl_code::half_with_int16(static_cast<shader_math::glsl::float16_t>(7.3f), 3));
             CHECK(hlsl_code::half_literals(static_cast<shader_math::hlsl::half>(1.3f), true));
 #if !defined(__clang__)
             CHECK(glsl_code::half_literals(static_cast<shader_math::hlsl::half>(1.3f), true));

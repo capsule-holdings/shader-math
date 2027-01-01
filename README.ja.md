@@ -437,6 +437,7 @@ GLSL:
 - `pow(vec3, float)` は GLSL と同じくコンパイルできない。`pow(v, vec3(2.0))` と書く
 - `ivec3 *= 2u` は、積が `uvec3` になるのでコンパイルできない
 - `float16_t` のベクトルの成分とリテラルの `pow`（`pow(h.x, 2.0)`）は `float` になる（以前は `double`）
+- GLSL で half のスカラーと `int16_t` / `uint16_t` を受け取る関数（`mod(h, i16)`、`dot(h, i16)`）は half で計算する。`float` で計算するものがあった
 - `abs(uvec3)` はコンパイルできない。GLSL には符号なしのオーバーロードが無く、呼び出しが曖昧になるため
 - `mix(v, 1.0, bvec)` は GLSL と同じくコンパイルできない。`mix(v, vec3(1.0), b)` と書く
 
