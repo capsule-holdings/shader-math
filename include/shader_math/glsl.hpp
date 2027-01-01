@@ -1126,7 +1126,8 @@ template <class S>
 concept GlslScalar = GlslComponent<S> || std::is_arithmetic_v<S> || is_half_elem_v<S>;
 template <class A, class B>
 constexpr bool gcomponent_op() {
-    if constexpr (GlslScalar<A> && GlslScalar<B>) {
+    // (the scalars of syntax.hpp have operators of their own)
+    if constexpr (GlslScalar<A> && GlslScalar<B> && !is_shader_scalar_v<A> && !is_shader_scalar_v<B>) {
         if constexpr (GlslShortComponent<A> || GlslShortComponent<B> ||
                       ((GlslComponent<A> || GlslComponent<B>) &&
                        (is_half_elem_v<A> || is_half_elem_v<B>))) {

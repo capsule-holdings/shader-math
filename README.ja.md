@@ -202,7 +202,7 @@ void bend(inout float3 p, float t) {
 
 | シェーダーのコード | ヘッダーの間での扱い |
 | --- | --- |
-| `s.xxx`、HLSL の `s % t`、GLSL の `float(v)` | `float` が、これらを持つクラスになる。関数と演算子は `v.x` と同じように受け取る。`half` には無い |
+| `s.xxx`、HLSL の `s % t`、GLSL の `float(v)` | `float` が、これらを持つクラスになる。関数と演算子は `v.x` と同じように受け取る。`half` `min16float` `min10float` と GLSL の `float16_t` も同じ |
 | `double d = 0.5; d * s` | `double` もクラスになり、`float s` との `d * s` は `double` になる。（C++ では `double` の変数とリテラルの `0.5` を区別できず、リテラルは `float` として扱う必要がある） |
 | `in float3 c` | `in` は無視する |
 | `inout float3 p`、`out float s` | 参照になる。1 成分は `f(v.x)`、HLSL の `f(m._11)` と渡せる (bool は不可)。スウィズルと `v[i]` は `f(ext::ref(v.xyz))` と書く。`inout float a[3]` はコンパイルエラー |
@@ -234,6 +234,10 @@ void bend(inout float3 p, float t) {
 - 計算の結果は変数と別の型になるので、`template <typename T> T add(T a, T b)` の `add(s, s * 2.0)` は `add<float>(s, s * 2.0)` と書く
 - `v[0] * 0.1` と `m[0][1] * 0.1` は C++ 自身の演算子で、`double` で計算される。最後の桁が効くところ（`frac(v[0] * 43758.5453)`）では、`v.x`、
   `m._12`、`float(v[0])` と書く。`v.x * 0.1` と `v.x < 0.1` は、`s * 0.1` と同じく `float` で計算する
+  （HLSL の half なら half で計算する）
+- 整数の変数とリテラルの計算も C++ 自身のもので、`int i` の `i * 0.1` と `i > 16777216.0` は `double` で計算される（`iv.x * 0.1` は
+  `float`）。`(c ? v.x : 0.1) * 433.7` も同じ。最後の桁が効くところでは、`float(i)`、`c ? v.x : float(0.1)` と書く
+- half のベクトルの成分と `int` の `c ? hv.x : 1` はコンパイルできない。`c ? hv.x : half(1)` と書く
 - HLSL の `(S)0` は、先頭のメンバーが 0 を受け取れるときに書ける。先頭が構造体のときは書けない（`S{}` と書く）。`(S)1` は先頭のメンバーだけを
   1 にする（C++ は残りを 0 にする）
 - 整数の変数は C++ のもの。32 以上のシフトは未定義、`int16_t` の変数どうしの和は `int` になり（`int16_t(a + b)` と書く）、`int i` の

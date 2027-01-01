@@ -61,6 +61,9 @@
 
 #pragma push_macro("float")
 #pragma push_macro("float16_t")
+#pragma push_macro("half")
+#pragma push_macro("min16float")
+#pragma push_macro("min10float")
 #pragma push_macro("int")
 #pragma push_macro("bool")
 #pragma push_macro("double")
@@ -102,6 +105,9 @@
 #pragma push_macro("allow_uav_condition")
 #undef float
 #undef float16_t
+#undef half
+#undef min16float
+#undef min10float
 #undef float64_t
 #undef int
 #undef bool
@@ -145,6 +151,7 @@
 using ::shader_math::detail::syntax_names::sm_hlsl_float;
 #if defined(SHADER_MATH_HAS_HALF)
 using ::shader_math::detail::syntax_names::sm_hlsl_float16;
+using ::shader_math::detail::syntax_names::sm_plain_hlsl_float16;
 #endif
 using ::shader_math::detail::syntax_names::sm_hlsl_matrix;
 using ::shader_math::detail::syntax_names::sm_hlsl_vector;
@@ -189,13 +196,19 @@ using ::shader_math::detail::syntax_names::float_comps::operator>=;
 
 #if defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)
 #  define float sm_plain_float
+#  define float16_t sm_plain_hlsl_float16
 #  define double sm_double
 #else
 #  define float sm_hlsl_float
+#  define float16_t sm_hlsl_float16
+#  if defined(SHADER_MATH_HAS_HALF)
+#    define half sm_hlsl_half
+#    define min16float sm_hlsl_min16float
+#    define min10float sm_hlsl_min10float
+#  endif
 #  define double sm_hlsl_double
 #  define float64_t sm_hlsl_double
 #endif
-#define float16_t sm_hlsl_float16
 #define int sm_int
 #define bool sm_bool
 #define in

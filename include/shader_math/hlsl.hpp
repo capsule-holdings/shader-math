@@ -871,14 +871,18 @@ constexpr bool hcomponent_op() {
             return is_int_elem_v<hop_elem_t<A, B>> || !hsame_builtin_v<hop_elem_t<A, B>, decltype(X() + Y())>;
     }
 }
+// the scalars of syntax.hpp have operators of their own for these
+template <class A, class B>
+inline constexpr bool shader_scalar_pair_v =
+    HlslScalar<A> && HlslScalar<B> && (is_shader_scalar_v<A> || is_shader_scalar_v<B>);
 template <class A, class B, bool Shift = false>
-concept HlslOp = hop_shape<A, B>() != 0 &&
+concept HlslOp = hop_shape<A, B>() != 0 && !shader_scalar_pair_v<A, B> &&
                  (!(HlslScalar<A> && HlslScalar<B>) || hcomponent_op<A, B, Shift>());
 template <class A, class B>
 concept HlslArith = HlslOp<A, B> && !hshared_op<A, B>();
 template <class A, class B>
-concept HlslRem = (HlslOp<A, B> || (HlslScalar<A> && HlslScalar<B> && !(hplain_v<A> && hplain_v<B>) &&
-                                    !is_int_elem_v<hop_elem_t<A, B>>)) &&
+concept HlslRem = (HlslOp<A, B> || (HlslScalar<A> && HlslScalar<B> && !shader_scalar_pair_v<A, B> &&
+                                    !(hplain_v<A> && hplain_v<B>) && !is_int_elem_v<hop_elem_t<A, B>>)) &&
                   !std::is_same_v<hop_elem_t<A, B>, double> &&
                   !(hshared_op<A, B>() && is_int_elem_v<hop_elem_t<A, B>>);
 template <class A, class B>
@@ -1007,14 +1011,14 @@ SHADER_MATH_INLINE auto operator%(const A& a, const B& b)
 // vectors and bools (which count as ints)
 #define SM_HLSL_UNOP(sym, cond)                                                          \
     template <class A>                                                                   \
-        requires(detail::HlslUnary<A> && cond)                                           \
+        requires(cond)                                                                   \
     SHADER_MATH_INLINE auto operator sym(const A& a) {                                   \
         return detail::hmap<detail::hop_elem_t<A>, detail::hshape_v<A>>(                 \
             [](const auto& x) { return sym x; }, a);                                     \
     }
-SM_HLSL_UNOP(-, true)
-SM_HLSL_UNOP(+, true)
-SM_HLSL_UNOP(~, detail::hint_v<A>)
+SM_HLSL_UNOP(-, detail::HlslUnary<A>)
+SM_HLSL_UNOP(+, detail::HlslUnary<A>)
+SM_HLSL_UNOP(~, detail::HlslUnary<A> && detail::hint_v<A>)
 #undef SM_HLSL_UNOP
 template <class A>
     requires(detail::HlslVec<A> || detail::HlslMat<A>)

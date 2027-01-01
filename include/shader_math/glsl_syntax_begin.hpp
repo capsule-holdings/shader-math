@@ -147,6 +147,7 @@
 using ::shader_math::detail::syntax_names::sm_glsl_float;
 #if defined(SHADER_MATH_HAS_HALF)
 using ::shader_math::detail::syntax_names::sm_glsl_float16;
+using ::shader_math::detail::syntax_names::sm_plain_glsl_float16;
 #endif
 using ::shader_math::detail::syntax_names::sm_plain_float;
 using ::shader_math::detail::syntax_names::sm_bool;
@@ -186,13 +187,14 @@ using ::shader_math::detail::syntax_names::float_comps::operator>=;
 
 #if defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)
 #  define float sm_plain_float
+#  define float16_t sm_plain_glsl_float16
 #  define double sm_double
 #else
 #  define float sm_glsl_float
+#  define float16_t sm_glsl_float16
 #  define double sm_glsl_double
 #  define float64_t sm_glsl_double
 #endif
-#define float16_t sm_glsl_float16
 #define int sm_int
 #define bool sm_bool
 #define in

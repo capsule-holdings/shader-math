@@ -288,6 +288,29 @@ double doubles(double a, float b, double3 v, int i) {
 // the operators for double components leave the others alone
 half half_elements(half2x3 m, half3 v, half h) { return m._21 - h + (h - m._11) + v.x * v[1]; }
 double half_and_double(half h, double3 v, double2x3 m, float b) { return (h * v.y) * b - (m._21 / h) * b; }
+// in half with a literal, where a C++ half gives a double
+half half_literals(half h, half3 v) { return (h * 0.1 + v.x * 0.7) * 3.3; }
+bool half_compares(half h, half3 v) {
+    h = 0.1;
+    v.x = 0.1;
+    return h == 0.1 && !(h < 0.1) && v.x == 0.1 && !(0.1 > v.x) && v.x == h;
+}
+// in float, and only the result in half
+half half_wide(half h, float f) {
+    h += f;
+    h *= f * 0.1;
+    return h;
+}
+void half_out(inout half a, out min16float b) {
+    a *= 2;
+    b = a % 3;
+}
+float half_members(half h, half3 v, bool c) {
+    half r;
+    half_out(h, r);
+    half_out(v.y, v.z);
+    return h + r + (h.xxx + 0.0).y + v.y + v.z + (c ? h : 1.0) + (c ? 0.5 : h * 2) + -v.x * 0.5 + +v.x * 0.5;
+}
 #endif
 // these would be C++ doubles, and s a float
 double of_functions(double a, float b, double3 v) {
@@ -299,6 +322,15 @@ double user_names(double3 v) {  // its own variables may have the names
     return max * abs;
 }
 // v.x * 0.1 would be a C++ double, and v.x < 0.1 compare with one
+bool int_compares(int3 i) {
+    i.x = 16777217;  // 16777216 as a float
+    return i.x == 16777216.0 && !(i.x > 16777216.0);
+}
+bool long_literal(double3 v, double d) {  // 0.1L is a double
+    v.x = 0.1L;
+    d = v.x;
+    return v.x == 0.1L && d == 0.1L && !(0.1L < v.x);
+}
 float comp_product(float3 v) { return frac(v.x * 43758.5453); }
 float comp_sum(float3 v) { return frac((v.x * 12.9898 + v.y * 78.233) * 43758.5453) + frac(max(v.x, v.y) * 43758.5453); }
 bool comp_equals(float3 v) { return v.x == 0.1 && !(v.x > 0.1) && !(0.1 != v.x); }
@@ -532,6 +564,18 @@ void test_syntax() {
         const float e = static_cast<float>(hlsl_code::half_elements(shader_math::hlsl::half2x3(half(3.0f)),
                                                                     shader_math::hlsl::half3(half(2.0f)), h));
         CHECK(e == 4.0f);
+        {
+            using shader_math::hlsl::half3;
+            const auto hf = [](float f) { return static_cast<float>(half(f)); };
+            const float t = hf(0.1f), s7 = hf(0.7f), t3 = hf(3.3f);
+            const float sum = hf(hf(0.5f * t) + hf(1.5f * s7));
+            CHECK(static_cast<float>(half(hlsl_code::half_literals(h, half3(half(1.5f))))) == hf(sum * t3));
+            CHECK(hlsl_code::half_compares(h, half3(h)));
+            const float w = hf(0.5f + 0.3f);
+            CHECK(static_cast<float>(half(hlsl_code::half_wide(h, 0.3f))) == hf(w * (0.3f * 0.1f)));
+            // h = 1, r = 1, v.y = 4, v.z = 1
+            CHECK(static_cast<float>(hlsl_code::half_members(h, half3(half(2.0f)), true)) == 1 + 1 + 1 + 4 + 1 + 1 + 0.5f);
+        }
         const double b2 = static_cast<double>(b), expected = 0.5 * y * b2 - x / 0.5 * b2;
         r = hlsl_code::half_and_double(h, shader_math::hlsl::double3(x, y, z), shader_math::hlsl::double2x3(x), b);
         CHECK(near(r, expected));
@@ -556,6 +600,8 @@ void test_syntax() {
             t = t * k;
             const shader_math::hlsl::float3 hv(u, w, 1.0f);
             const shader_math::glsl::vec3 gv(u, w, 1.0f);
+            CHECK(hlsl_code::int_compares(shader_math::hlsl::int3(0)));
+            CHECK(hlsl_code::long_literal(shader_math::hlsl::double3(0.0), 0.0));
             CHECK(static_cast<float>(hlsl_code::comp_product(hv)) == fr(p));
             CHECK(static_cast<float>(glsl_code::comp_product(gv)) == fr(p));
             CHECK(std::fabs(static_cast<float>(hlsl_code::comp_sum(hv)) - (fr(t) + fr(q))) < 1e-6f);

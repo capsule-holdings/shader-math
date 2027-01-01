@@ -178,7 +178,7 @@ A three-layer approach: concepts + not declaring the overloads + the equivalent 
   that is valid shader code, `c ? s : float(1.0f)`, and because `s` passes to C++ functions this way. What operators and functions give is
   a `shader_value` of it: a C++ value of the element type does not convert to that, for `c ? s * 2.0f : 1.0f`. HLSL's `floor` `ceil` `round`
   `trunc` give a `shader_whole`, which also converts to int, for `int i = floor(s) + 1`. `double` is the same class with another element
-  type (`shader_scalar<T, Lg>`): with the C++ type, `d * s` was a float. A variable of it converts to a C++ double only as an rvalue, for
+  type (`shader_scalar<T, Lg>`): with the C++ type, `d * s` was a float. `half` is too: `h * 0.1` with a `_Float16` was a double. A variable of it converts to a C++ double only as an rvalue, for
   `c ? d : 1.0`. Components would give a plain C++ value: `v.x * 0.1` a double, `max(v.x, v.y)` a float whose product with `0.1` is one.
   The operators of `detail::syntax_names` (`float_comps`) and the functions of `detail::hlsl_comp_fns` / `glsl_comp_fns` give a
   `shader_value` for them. Only the begin headers bring them in, the functions by a using-directive, so that a shader can still name its

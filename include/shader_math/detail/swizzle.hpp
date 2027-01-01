@@ -212,7 +212,7 @@ template <class T, class Lg>
 struct shader_scalar;
 template <class T, class Lg>
 struct shader_value;
-template <class Lg>
+template <class T, class Lg>
 struct shader_whole;
 template <class S>
 inline constexpr bool is_shader_scalar_v = false;
@@ -220,8 +220,8 @@ template <class T, class Lg>
 inline constexpr bool is_shader_scalar_v<shader_scalar<T, Lg>> = true;
 template <class T, class Lg>
 inline constexpr bool is_shader_scalar_v<shader_value<T, Lg>> = true;
-template <class Lg>
-inline constexpr bool is_shader_scalar_v<shader_whole<Lg>> = true;
+template <class T, class Lg>
+inline constexpr bool is_shader_scalar_v<shader_whole<T, Lg>> = true;
 
 // Swizzle proxies. They live inside fvec's union; d overlays the register
 // storage. T = element type, N = parent vector width, Lg = language tag,

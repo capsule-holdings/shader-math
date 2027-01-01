@@ -1296,3 +1296,222 @@ float b4(mat3 m, vec3 v) { return determinant(m) * 0.1 + dot(v, m * v) * 0.3 + m
 
 //@ val_indexed
 float vi1(vec3 v, mat3 m) { return mod(v[0], 0.5) + atan(v[0], 2.0) + pow(abs(v[0]), 2.0) + max(v[0], 0.5) + clamp(m[1][0], 0.0, 1.0) + min(v[1], m[1][0]) + step(0.5, v[2]); }
+
+//@ app_noise
+vec2 hash2(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return -1.0 + 2.0 * fract(p * 0.131); }
+float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(dot(hash2(i), f), dot(hash2(i + vec2(1, 0)), f - vec2(1, 0)), u.x),
+               mix(dot(hash2(i + vec2(0, 1)), f - vec2(0, 1)), dot(hash2(i + 1.), f - 1.), u.x), u.y);
+}
+float fbm(vec2 p) { float a = .5, s = 0.; mat2 m = mat2(1.6, 1.2, -1.2, 1.6); for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = m * p * 1.01; a *= .5; } return s; }
+float tnoise(vec2 x) { vec2 p = floor(x), w = fract(x); float n = p.x + p.y * 157.0; vec4 h = fract(vec4(n, n + 1.0, n + 157.0, n + 158.0) * .1031); return mix(mix(h.x, h.y, w.x), mix(h.z, h.w, w.x), w.y); }
+vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec3 permute(vec3 x) { return mod289(((x * 34.0) + 1.0) * x); }
+float simplex(vec2 v) {
+    const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+    vec2 i = floor(v + dot(v, C.yy)), x0 = v - i + dot(i, C.xx), i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+    vec4 x12 = x0.xyxy + C.xxzz; x12.xy -= i1;
+    vec3 p = permute(permute(mod289(i.y + vec3(0.0, i1.y, 1.0))) + i.x + vec3(0.0, i1.x, 1.0));
+    vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0); m = m * m; m = m * m;
+    vec3 x = 2.0 * fract(p * C.www) - 1.0, h = abs(x) - 0.5, ox = floor(x + 0.5), a0 = x - ox;
+    m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
+    vec3 g; g.x = a0.x * x0.x + h.x * x0.y; g.yz = a0.yz * x12.xz + h.yz * x12.yw; return 130.0 * dot(m, g);
+}
+
+//@ app_bits
+uint pcg(uint v) { uint s = v * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+uvec3 pcg3d(uvec3 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return v; }
+vec3 rand3(uvec3 v) { return vec3(pcg3d(v) & 0xffffffu) / float(0x1000000); }
+float radical(uint b) { b = (b << 16) | (b >> 16); b = ((b & 0x55555555u) << 1) | ((b & 0xAAAAAAAAu) >> 1); return float(b) * 2.3283064365386963e-10; }
+uint packC(vec4 c) { uvec4 u = uvec4(clamp(c, 0., 1.) * 255. + .5); return u.x | u.y << 8 | u.z << 16 | u.w << 24; }
+vec4 unpackC(uint p) { return vec4((uvec4(p) >> uvec4(0, 8, 16, 24)) & 0xffu) / 255.0; }
+int gcd(int a, int b) { a = abs(a) % 97; b = abs(b) % 89; while (b != 0) { int t = a % b; a = b; b = t; } return a; }
+
+//@ app_brdf
+const float PI = 3.14159265;
+struct Surf { vec3 base; float rough; float metal; };
+float pow5(float x) { float y = x * x; return y * y * x; }
+vec3 fresnel(vec3 f0, float c) { return f0 + (1. - f0) * pow5(1. - c); }
+float ggx(float nh, float a) { float a2 = a * a; float d = (nh * a2 - nh) * nh + 1.; return a2 / max(PI * d * d, 1e-6); }
+vec3 shade(Surf s, vec3 n, vec3 v, vec3 l) {
+    vec3 h = normalize(v + l); float nl = clamp(dot(n, l), 0., 1.), nh = clamp(dot(n, h), 0., 1.), lh = clamp(dot(l, h), 0., 1.);
+    float a = max(s.rough * s.rough, .002); vec3 f0 = mix(vec3(.04), s.base, s.metal), f = fresnel(f0, lh);
+    return ((1. - f) * (1. - s.metal) * s.base / PI + ggx(nh, a) * f) * nl;
+}
+vec3 lit(vec3 b, vec3 n, vec3 v, vec3 l) { Surf s = Surf(clamp(abs(b), 0., 1.), fract(b.x * .37), b.y > 0. ? 1. : 0.); return shade(s, normalize(n + .01), normalize(v + .02), normalize(l + .03)); }
+
+//@ app_sdf
+float box(vec3 p, vec3 b) { vec3 q = abs(p) - b; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.); }
+float torus(vec3 p, vec2 t) { vec2 q = vec2(length(p.xz) - t.x, p.y); return length(q) - t.y; }
+float smin(float a, float b, float k) { float h = clamp(.5 + .5 * (b - a) / k, 0., 1.); return mix(b, a, h) - k * h * (1. - h); }
+mat2 rot(float a) { float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }
+float map(vec3 p) { p.xz *= rot(.5); return smin(box(p, vec3(.5, .4, .3)), torus(p - vec3(0, .2, 0), vec2(.8, .2)), .1); }
+vec3 normal(vec3 p) { vec2 e = vec2(.01, 0); return normalize(vec3(map(p + e.xyy) - map(p - e.xyy), map(p + e.yxy) - map(p - e.yxy), map(p + e.yyx) - map(p - e.yyx)) + 1e-4); }
+float march(vec3 o) { vec3 d = normalize(vec3(0, .1, 1) - o * .1); float t = 0.; for (int i = 0; i < 12; ++i) { float h = map(o + d * t); if (h < .001 || t > 20.) break; t += h; } return t; }
+
+//@ app_color
+vec3 aces(vec3 x) { const float a = 2.51, b = .03, c = 2.43, d = .59, e = .14; x = abs(x); return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0., 1.); }
+vec3 srgb(vec3 c) { c = fract(c); return mix(1.055 * pow(c, vec3(1. / 2.4)) - .055, c * 12.92, lessThanEqual(c, vec3(.0031308))); }
+float lin(float c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
+vec3 lin3(vec3 c) { c = fract(c); return vec3(lin(c.r), lin(c.g), lin(c.b)); }
+vec3 hsv(vec3 c) { vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0); vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www); return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), clamp(c.y, 0., 1.)); }
+vec3 palette(float t) { return .5 + .5 * cos(6.28318 * (vec3(1., 1., .5) * t + vec3(.8, .9, .3))); }
+
+//@ app_matrix
+mat3 axisAngle(vec3 v, float a) { v = normalize(v + .01); float s = sin(a), c = cos(a), t = 1. - c; return mat3(t * v.x * v.x + c, t * v.x * v.y - s * v.z, t * v.x * v.z + s * v.y, t * v.x * v.y + s * v.z, t * v.y * v.y + c, t * v.y * v.z - s * v.x, t * v.x * v.z - s * v.y, t * v.y * v.z + s * v.x, t * v.z * v.z + c); }
+mat4 look(vec3 e, vec3 at) { vec3 z = normalize(at - e + .01), x = normalize(cross(vec3(0, 1, 0), z)), y = cross(z, x); return mat4(vec4(x, 0.), vec4(y, 0), vec4(z, 0.), -dot(x, e), -dot(y, e), -dot(z, e), 1); }
+mat4 persp(float f, float a) { mat4 m = mat4(0.); m[0][0] = f / max(abs(a), .1); m[1][1] = f; m[2][2] = 100. / (100. - .1); m[2][3] = 1.; m[3][2] = -.1 * m[2][2]; return m; }
+vec3 quatRot(vec4 q, vec3 v) { q = normalize(q + .01); return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+vec3 apply(vec3 v, vec3 a) { mat3 m = axisAngle(a, .7); return m * v + v * m + (mat4(m) * vec4(v, 1)).xyz + transpose(m)[1]; }
+
+//@ app_blur
+float gauss(float x, float s) { return exp(-x * x / (2. * s * s)); }
+float conv(vec4 a, vec4 b) { float v[8]; for (int i = 0; i < 4; i++) { v[i] = a[i]; v[i + 4] = b[i]; } float s = 0., w = 0.; for (int i = 0; i < 8; i++) { float g = gauss(float(i) - 3.5, 1.7); s += v[i] * g; w += g; } return s / w; }
+vec4 sort4(vec4 v) { for (int i = 0; i < 3; i++) for (int j = 0; j < 3 - i; j++) if (v[j] > v[j + 1]) { float t = v[j]; v[j] = v[j + 1]; v[j + 1] = t; } return v; }
+float cubic(vec4 p, float x) { x = fract(x); return p[1] + .5 * x * (p[2] - p[0] + x * (2. * p[0] - 5. * p[1] + 4. * p[2] - p[3] + x * (3. * (p[1] - p[2]) + p[3] - p[0]))); }
+
+//@ app_ray
+bool sphere(vec3 o, vec3 d, float r, out float t) { float b = dot(o, d), c = dot(o, o) - r * r, h = b * b - c; t = -1.; if (h < 0.) return false; t = -b - sqrt(h); return t > 0.; }
+float hit(vec3 o, vec3 d) { float t; if (sphere(o, normalize(d + .01), 1.5, t)) return t; return -t; }
+vec2 slab(vec3 o, vec3 d) { vec3 m = 1. / (d + .013), n = m * o, k = abs(m) * .75; vec3 a = -n - k, b = -n + k; return vec2(max(max(a.x, a.y), a.z), min(min(b.x, b.y), b.z)); }
+
+//@ stm_compound
+int cm5(int i, ivec3 k, uvec3 u) { i += k.x; i -= int(u.y & 7u); i *= k.z; i ^= int(u.x); i |= k.y & 1; i <<= k.x & 3; i >>= u.z & 1u; return i; }
+ivec3 cm6(ivec3 i, uvec2 u) { i.x <<= 2; i.yz >>= u & 3u; i.x |= 1; i.xy ^= i.yx; i.z &= ~1; return i; }
+float cm4(float s, ivec3 i) { s += i.x; s *= i.y & 3; s /= 2; s -= i.z; return s; }
+vec3 cm8(vec3 v, ivec3 i, uint u) { v += i; v.x *= u & 7u; v.yz -= i.xy; v /= 2; v.z += 1; return v; }
+
+//@ stm_incdec
+float in1(vec3 v) { float a = v.x++ + ++v.y; float b = v.z-- - --v.x; return a + b * 2. + v.x + v.y * 3. + v.z; }
+int in2(ivec3 i) { int a = i.x++ * 2; a += --i.y; a -= i.z--; return a + i.x + i.y * 3 + i.z * 5; }
+vec3 in3(vec3 v) { v++; v.xy--; vec3 w = v++; --w; return v + w * 2.; }
+float in5(float s) { float a = s++; float b = ++s; s--; return a * b + -s + +s * 2. - -a; }
+mat2 in6(mat2 m) { m[0][1]++; --m[1].x; m[1]++; m++; return m; }
+int in4(ivec3 i) { int n = 0; i.x &= 7; while (i.x-- > 0) n += 2; for (i.y = 0; i.y < 4; i.y++) n += i.y; do n++; while (++i.z < 0 && n < 50); return n; }
+
+//@ stm_cond
+bvec3 cd3(bvec3 b) { b.x = !b.y; b.y = b.x && b.z; b.z = b.x != b.y; b.x = b.y ? b.z : !b.z; return b; }
+int cd4(ivec3 i) { switch (i.x & 3) { case 0: return i.y; case 1: { int t = i.z; return t * 2; } case 2: case 3: i.y++; break; default: break; } return i.y * 3; }
+float cd5(vec3 v, ivec3 i) { return (i.x > i.y ? v.x : v.y) + (i.x == 2 ? v.x : 1.) + (i.x > 0 ? 0.5 : v.z) + (i.x > 1 ? i.x : i.y); }
+vec3 cd7(vec3 v, vec3 w, bool b) { vec3 r = b ? v : w; r += b ? v.xxy : w.yzx; r.xy = b ? v.xy : vec2(1); return r * (v == w ? 2. : 3.) + (v != v.xyz ? 1. : 0.); }
+
+//@ stm_chain
+float ch1(float s, vec3 v) { float a, b; a = b = v.x = s * 2.; v.y = v.z = a; return a + b + v.x + v.y * v.z; }
+int ch2(ivec3 i) { int a = 0, b = 1; i.x = i.y = a = b + 2; i.z += i.x += 3; return a * 10 + i.x + i.y * 100 + i.z * 1000; }
+float ch3(vec3 v) { float r = (v.x += 1., v.x * 2.); v.x = v.y, v.y = 3.; return r + v.x + v.y; }
+vec3 ch4(vec3 v, vec3 w) { v.xy = w.zx = v.yz * 2.; v += w -= 1.; return v * w; }
+
+//@ stm_conv
+int cv2(vec3 v) { return int(v.x) + int(v.y * 3.7) + int(-v.z) + int(3.99) + int(-2.5); }
+float cv4(bool b, bvec3 c, int i) { float s = float(b); s += float(c.z) + float(i) + int(b); return s * 2. + float(c.y) + float(i > 2); }
+ivec3 cv3(vec3 v, uvec3 u) { ivec3 i = ivec3(v); i += ivec3(v * 2.5); i.x = int(u.y & 255u); return i + ivec3(v.x, u.x & 7u, 2.9); }
+float cv9(ivec3 i, uvec3 u) { float s = i.x; vec3 v = i; v.y = u.x & 255u; s += v.y; uvec3 w = i & 7; uint k = i.x & 3; return s + v.z + float(w.y + k); }
+bvec3 cv6(vec3 v, ivec3 i) { return bvec3(v.x, i.y, bool(i.z)); }
+
+//@ lay_structs
+struct Mat { vec3 kd; float ks; ivec2 id; };
+struct Hit { float t; Mat m; mat3 frame; bool ok; };
+Hit mk(vec3 v, int i) { return Hit(v.x, Mat(v.yzx, v.z * .5, ivec2(i, 1)), mat3(v, v.zxy, 1, 2, 3), v.x > v.y); }
+Mat blend(Mat a, Mat b, float k) { a.kd = mix(a.kd, b.kd, k); a.ks += b.ks; a.id.x ^= b.id.y; return a; }
+float st1(vec3 v, int i) { Hit h = mk(v, i), g = mk(v.zyx, i + 1); h.m = blend(h.m, g.m, .25); if (h.ok) h.frame[1].xz = g.m.kd.yx; return h.t + dot(h.m.kd, h.frame[1]) + h.m.ks + h.m.id.x + h.m.id.y * 10 + mk(v, 2).m.id.y; }
+struct Mat; SHADER_MATH_INOUT_TYPE(Mat);
+void upd(inout Mat m, out vec3 o, in float k) { m.kd.xz *= k; o = m.kd; m.id.y = 9; m.ks = o.x; }
+float st2(vec3 v, int i) { Hit h = mk(v, i); vec3 o; upd(h.m, o, .5); upd(h.m, h.frame[0], 2.); return dot(o, h.frame[0]) + h.m.id.y + h.m.ks + h.frame[1].y; }
+float st4(vec3 v) { Mat a = Mat(v, 1, ivec2(1)), b = a; b.kd.y += v.x; return (a == b ? 1. : 2.) + (a != b ? 10. : 20.); }
+
+//@ lay_arrays
+const vec3 K[2] = { vec3(.2, .7, .1), vec3(1, 2, 3) };
+vec4 ar3(mat4 m, int i) { mat4 a[2]; a[0] = m; a[1] = transpose(m); a[i & 1][2] = m[1]; a[0][i & 3].yz *= 2.; a[1][2][0] = 7.; return a[0][2] + a[1][0] + a[i & 1][i & 3]; }
+float ar4(vec3 v) { vec3 p[3]; p[0] = v; p[1] = v.zyx; p[2] = v * 2.; p[1].xy = p[2].yz; p[2][1] = p[0].x; vec3 t = p[0]; p[0] = p[2]; p[2] = t; float q = 0.; for (int i = 0; i < 3; i++) q += dot(p[i], K[i & 1]); return q; }
+
+//@ prt_macros
+#define float2 vec2
+#define float3 vec3
+#define lerp mix
+#define saturate(x) clamp(x, 0.0, 1.0)
+#define SQ(x) ((x) * (x))
+#define ROT(a) mat2(cos(a), -sin(a), sin(a), cos(a))
+#define FOR(i, n) for (int i = 0; i < n; i++)
+#define PI 3.14159265359
+#define iTime 1.25
+vec3 pt1(vec2 uv, float t) { float3 c = float3(0); uv *= ROT(t); FOR(i, 3) { uv = abs(uv) - .3; c += float3(SQ(uv.x), SQ(uv.y), fract(uv.x * 3.1)) * .5; } return lerp(c, c.zyx, .3); }
+float pt2(vec2 p, float a) { return mod(p.x, 3.0) + mod(p.y * 2.0, .7) + mod(a, 1.0) + SQ(p.x + a) + saturate(a) + saturate(p.x * 2.) + sin(iTime * PI + p.y); }
+vec2 pt3(vec2 p) { return mod(p, 1.5) + mod(p + 1., float2(2, 3)) + saturate(p) * PI; }
+
+//@ prt_globals
+float g_acc = 0.;
+uint g_seed;
+const float EPS = 1e-3f, BIG = 1.e3;
+const vec3 UP = vec3(0, 1, 0);
+const int COUNT = 4;
+const float HALF_PI = 3.14159265 * .5, SCALE = 1.0 / 3.0;
+float gl1(uint s) { g_seed = s; vec4 c; for (int i = 0; i < 4; ++i) { g_seed = g_seed * 1103515245u + 12345u; c[i] = float(g_seed >> 16 & 0x7fffu) / 32768.0; } return c.x + c.y * 2.0 + c.z * 3.0 + c.w * 4.0; }
+float gl2(vec3 v) { g_acc = 0.; for (int i = 0; i < COUNT; ++i) g_acc += v[i % 3] * float(i); g_acc *= BIG; return g_acc + EPS + dot(v, UP) + HALF_PI * v.x + SCALE; }
+
+//@ prt_names
+float nm1(vec3 normal, vec3 light, float time) { float step = dot(normal, light), index = time * 2., near = .1, far = 100., sign = step < 0. ? -1. : 1., scale = near / far, offset = index + sign; vec3 color = light * scale, pos = normal + offset; return color.x + pos.y * step; }
+float nm3(vec3 a) { float abs = a.x, floor = a.y, exp = a.z; { float a = abs * 2.; abs = a + floor; } return abs * exp - floor; }
+float nm4(vec3 v) { float r = length(v), theta = v.z / max(r, 1e-3), exp = v.y * .5, pow = theta * exp; return r + theta + pow; }
+
+//@ prt_decl
+float helper(in vec3 p, out vec2 uv, inout float k);
+float aux(float x);
+float dc1(vec3 p, float s) { vec2 q; float k = s; float r = helper(p, q, k); return r + q.x + q.y * 2. + k * 3. + aux(r); }
+float helper(in vec3 p, out vec2 uv, inout float k) { uv = p.xy * k; k = aux(p.z); if (k > 1.) return uv.x; else if (k < -1.) return uv.y; return uv.x * uv.y; }
+float aux(float x) { return x * .5 - 1.; }
+
+//@ prt_literal
+float lt1(float v) { return v * 1.e2 + .5f + 1.F + 5e-1 + 1E1f + 0x1F + 017 + 1u + 2U + 1.0e+2f * v; }
+float lt2(float v) { return 1 / 2 + 1 / 2.0 + 3 / 2 * v + 7 % 4 + (1 << 4) + ~0 + -3 / 2 + (2 + 3) * .1 * v; }
+float lt3(vec3 v) { return max(v.x, 0) + min(v.y, 1) + clamp(v.z, 0, 1) + pow(abs(v.x), 2) + mix(0, 1, v.y) + step(0, v.x) + smoothstep(0, 1, v.z) + mod(v.x, 2) + atan(v.y, 1) + max(1, 2) * v.x; }
+
+//@ lit_half_comp
+float hc2(f16vec3 h) { return fract(float(h.x) * 433.7) + float(h.x * h.y); }
+bool hc1(f16vec3 h) { h.x = float16_t(0.1); return h.x < float16_t(0.1) || h.x != float16_t(0.1); }
+
+//@ lit_int_comp
+bool ic1(ivec3 i) { i.x = 16777217; return i.x > 16777216.0; }
+float ic3(ivec3 i, uvec3 u) { return fract((u.x & 0xffffu) * 0.1031) + fract((i.y & 255) * 0.37) + (i.x & 7) * 0.1 + (u.y >> 3) * 0.3; }
+
+//@ lit_int_var
+float iv2(uint u) { return fract((u & 0xffffu) * 0.1031); }
+float iv3(int i) { i &= 1023; return (i * 0.1 + 0.3) * 0.7; }
+float iv4(int i) { i &= 0xffff; return fract(i * 0.1031) + fract((i + 0.5) * 17.31); }
+float iv5(int i, int n) { i &= 255; float r = i / 255.0; return fract(r * 433.1) + fract(float(i) * .37); }
+
+//@ lit_double_cmp
+bool dq3(dvec2 d, vec2 f) { f.x = 0.1; d.x = f.x; return d.x == f.x && !(d.x < f.x) && f.x <= d.x; }
+
+//@ lit_vec_cmp
+bvec3 vq1(vec3 v) { v = vec3(0.1); return equal(v, vec3(0.1)); }
+bool vq3(mat3 m) { m = mat3(0.1); return m[0].x == 0.1 && m[0] == vec3(0.1, 0, 0); }
+
+//@ lit_mat_elem
+float me2(mat3 m) { return fract(m[1].x * 433.7531) + fract(m[2].zx.x * 77.13) + fract(max(m[0].x, 0.1) * 99.7); }
+
+//@ lit_fold
+float fo1(float v) { return v * (0.1 + 0.2) + v / (1.0 / 3.0) + v * sqrt(2.0) + v * (2.0 / 3.0 * 0.7); }
+
+//@ gx_var
+float a1(float16_t h, float f) { float r = float(h); r += h; return r * float(h) + f * h + h * 0.5; }
+float16_t a2(float16_t h, float16_t k) { float16_t r = h * k; r += h; r *= k; r -= -h; r++; return r / float16_t(3) + h; }
+float16_t a3(float16_t h, f16vec3 v) { return h * v.x + v.y * v.z - -v.x + +v.y + v.x / float16_t(2.5); }
+f16vec3 a4(float16_t h, f16vec3 v) { v.y = h; v.z += h; v *= h; return v * h + f16vec3(h) + f16vec3(h, v.xy); }
+float16_t a5(float16_t h, float16_t k, bool c) { return (c ? h : k) + (c ? h * k : h) + (c ? float16_t(1) : h); }
+int a6(float16_t h) { return int(h) + (h > float16_t(0.5) ? 2 : 3) + (h == h ? 10 : 20) + (h < float16_t(0.25) ? 100 : 200); }
+bool a7(float16_t h, f16vec3 v) { h = float16_t(0.1); return h < float16_t(0.1) || v.x > h; }
+
+//@ gx_fns
+float16_t b1(float16_t h, float16_t k) { return sin(h) + cos(k) + sqrt(abs(k)) + fract(h) + floor(k) + min(h, k) + clamp(h, float16_t(0), float16_t(1)) + mix(h, k, float16_t(.25)) + step(h, k) + sign(h) + mod(h, float16_t(3)); }
+float16_t b2(float16_t h, f16vec3 v) { return length(v) * h + dot(v, v) * float16_t(0.1) + max(h, v.y) + max(v.x, v.y); }
+float b3(float16_t h, f16vec3 v) { return max(float(h), 0.5) + float(v.x) * 0.1 + vec3(v).y; }
+
+//@ gx_inout
+void io(inout float16_t a, out float16_t b, in float16_t c) { a += c; b = a * c; }
+float16_t c1(float16_t h, f16vec3 v) { float16_t r; io(h, r, v.x); io(v.y, v.z, h); return h + r + v.y + v.z; }
+struct P { f16vec3 o; float16_t t; };
+float16_t c2(float16_t h, f16vec3 v) { P p = P(v, h); p.t *= p.o.x; p.o *= p.t; float16_t a[2]; a[0] = h; a[1] = p.t; return a[0] + a[1] + p.o.y; }
+const float16_t KH = float16_t(0.1);
+float16_t c3(float16_t h) { return h * KH; }

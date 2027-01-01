@@ -206,7 +206,7 @@ void bend(inout float3 p, float t) {
 
 | Shader code | Between the headers |
 | --- | --- |
-| `s.xxx`, HLSL `s % t`, GLSL `float(v)` | `float` is a class that has them. Functions and operators take it as they take `v.x`. `half` has none |
+| `s.xxx`, HLSL `s % t`, GLSL `float(v)` | `float` is a class that has them. Functions and operators take it as they take `v.x`. So are `half` `min16float` `min10float` and GLSL's `float16_t` |
 | `double d = 0.5; d * s` | `double` is a class as well, so `d * s` with a `float s` is a `double`. (C++ cannot tell a variable of its own `double` from the literal `0.5`, which has to be a `float` there) |
 | `in float3 c` | `in` is nothing |
 | `inout float3 p`, `out float s` | A reference. `f(v.x)` and HLSL `f(m._11)` work, but not with a bool; a swizzle or `v[i]` needs `f(ext::ref(v.xyz))`, and `inout float a[3]` does not compile |
@@ -239,6 +239,10 @@ void bend(inout float3 p, float t) {
 - A result has a type of its own, so `add(s, s * 2.0)` of a `template <typename T> T add(T a, T b)` needs `add<float>(s, s * 2.0)`
 - `v[0] * 0.1` and `m[0][1] * 0.1` are C++'s own operators, which compute in `double`. Where the last digit counts (`frac(v[0] * 43758.5453)`),
   write `v.x`, `m._12` or `float(v[0])`. `v.x * 0.1` and `v.x < 0.1` compute in `float`, as `s * 0.1` does
+  (with a half in HLSL, in half)
+- An integer variable and a literal are C++'s as well: `i * 0.1` and `i > 16777216.0` with an `int i` compute in `double` (`iv.x * 0.1`
+  in `float`). So does `(c ? v.x : 0.1) * 433.7`. Write `float(i)` and `c ? v.x : float(0.1)` where the last digit counts
+- `c ? hv.x : 1` with a component of a half vector and an `int` does not compile. Write `c ? hv.x : half(1)`
 - HLSL `(S)0` works while the first member takes a 0, so not with a struct as the first member (write `S{}`). `(S)1` sets the first
   member only: C++ leaves the others 0
 - Integer variables are C++'s: a shift by 32 or more is undefined, two `int16_t` variables add up as `int` (write `int16_t(a + b)`), and

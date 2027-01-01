@@ -955,8 +955,10 @@ class Maker:
             a = self.expr(u, rng.choice([1, 2]))
             if one and (to.code == v.code or to.code[-1] == "]") and re.search(r"[.\]]", a.code):  # nor to any plain C++ value
                 raise Rejected
-            if self.syntax and one and elem in (*INTS, "bool") and frm in ("float", "double") and (to.code == v.code or to.code[-1] == "]"):
+            if self.syntax and one and elem in (*INTS, "bool") and frm in FLOATS and (to.code == v.code or to.code[-1] == "]"):
                 raise Rejected  # int i = s needs int(s)
+            if self.syntax and one and elem == "double" and frm in ("float", "half") and to.code[-1] == "]":
+                raise Rejected  # v[i] = s needs double(s)
             first = [i * u.cols + j for i in range(r) for j in range(c)] if size(u) > 1 else [0] * (r * c)
             self.store(v, index, [[values.convert(elem, frm, x, size(u) == 1) for x in xs] for xs in pick(a.values, first)], mask)
             return f"{to.code} = {a.code};"

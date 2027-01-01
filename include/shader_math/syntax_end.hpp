@@ -50,6 +50,9 @@
 #undef groupshared
 #undef unsigned
 #undef cbuffer
+#undef half
+#undef min16float
+#undef min10float
 #undef numthreads
 #undef unroll
 #undef loop
@@ -76,6 +79,9 @@
 #pragma pop_macro("groupshared")
 #pragma pop_macro("unsigned")
 #pragma pop_macro("cbuffer")
+#pragma pop_macro("half")
+#pragma pop_macro("min16float")
+#pragma pop_macro("min10float")
 #pragma pop_macro("numthreads")
 #pragma pop_macro("unroll")
 #pragma pop_macro("loop")
