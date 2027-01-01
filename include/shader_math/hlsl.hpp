@@ -149,14 +149,14 @@ using min10float4 = half4;
 inline namespace literals {
 SHADER_MATH_LITERALS_BEGIN
 template <char... Cs>
-    requires(detail::literal<Cs...>::is_float)
+    requires detail::FloatLiteral<Cs...>
 SHADER_MATH_INLINE half operator""h() {
     constexpr double v = detail::literal<Cs...>::read_float();
     return static_cast<half>(v);
 }
 #if !defined(__clang__)
 template <char... Cs>
-    requires(detail::literal<Cs...>::is_float)
+    requires detail::FloatLiteral<Cs...>
 SHADER_MATH_INLINE half operator""H() {
     return operator""h<Cs...>();
 }

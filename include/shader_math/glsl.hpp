@@ -184,13 +184,13 @@ constexpr double operator""lf(long double v) { return static_cast<double>(v); }
 constexpr double operator""LF(long double v) { return static_cast<double>(v); }
 #if defined(SHADER_MATH_HAS_HALF)
 template <char... Cs>
-    requires(detail::literal<Cs...>::is_float)
+    requires detail::FloatLiteral<Cs...>
 SHADER_MATH_INLINE detail::half_t operator""hf() {
     constexpr double v = detail::literal<Cs...>::read_float();
     return static_cast<detail::half_t>(v);
 }
 template <char... Cs>
-    requires(detail::literal<Cs...>::is_float)
+    requires detail::FloatLiteral<Cs...>
 SHADER_MATH_INLINE detail::half_t operator""HF() {
     constexpr double v = detail::literal<Cs...>::read_float();
     return static_cast<detail::half_t>(v);

@@ -1,5 +1,7 @@
 // The opt-in headers hlsl_syntax_begin.hpp / glsl_syntax_begin.hpp: shader code
 // with s.xxx, s % t, in / out / inout, qualifiers and attributes.
+#include <chrono>
+#include <string>
 #include <type_traits>
 
 #include <shader_math/syntax.hpp>
@@ -359,6 +361,13 @@ float own_constants(float near, float far) { return M_PI + INFINITY + NAN + DOMA
 float first_of_bools(const bool3x3 m) { return (float)m + float(m) * 2 + (int)m; }
 #if defined(SHADER_MATH_HAS_HALF)
 static_assert(!Selects<decltype(float3().x), half> && !Selects<decltype(double3().x), half> && Selects<decltype(half3().x), half>);
+// 0.1h is a half variable: no double in between
+bool half_literals(const half h, const bool c) {
+    const half a = c ? h : 0.1h;
+    const half2 xx = (0.5h).xx;
+    return a * 0.7 == h * half(0.7) && 1.0 / 0.1h == float(10.0) && 0.1h * 0.7 == half(0.1h) * half(0.7) && h % 0.5h < 0.5h &&
+           xx.y == 0.5;
+}
 #endif
 bool const_double_results(const double3 v, const double d, const float s) {
     return mul(v, v) * s == double(mul(v, v)) * double(s) && fma(d, d, v.x) * s == double(fma(d, d, v.x)) * double(s);
@@ -397,6 +406,24 @@ float narrowed(double a) {
 #include <shader_math/syntax_end.hpp>
 
 }  // namespace hlsl_code
+
+// The suffixes of the standard library still work after the headers
+namespace std_suffixes {
+using namespace std::chrono_literals;
+using namespace std::string_literals;
+namespace std_suffixes_glsl {
+#include <shader_math/glsl_syntax_begin.hpp>
+int masked(int i) { return i & 7; }
+#include <shader_math/syntax_end.hpp>
+bool after() { return "abc"s.size() == 3 && std::chrono::seconds(1) == 1s && masked(9) == 1; }
+}  // namespace std_suffixes_glsl
+namespace std_suffixes_hlsl {
+#include <shader_math/hlsl_syntax_begin.hpp>
+int masked(int i) { return i & 7; }
+#include <shader_math/syntax_end.hpp>
+bool after() { return std::chrono::hours(1) == 1h && masked(9) == 1; }
+}  // namespace std_suffixes_hlsl
+}  // namespace std_suffixes
 
 namespace hlsl_plain {
 using namespace shader_math::hlsl;
@@ -554,6 +581,9 @@ double user_names(dvec3 v) {  // its own variables may have the names
 double det(dmat2 m, float b) { return determinant(m) * b; }
 // v.x * 0.1 would be a C++ double, and v.x < 0.1 compare with one
 #if defined(SHADER_MATH_HAS_HALF)
+#if !defined(__clang__)
+bool half_literals(const float16_t h, const bool c) { return (c ? h : 0.1hf) * 0.7 == h * float(0.7) && 0.1hf * 0.7 == float(float16_t(0.1)) * float(0.7); }
+#endif
 float16_t from_int16(int16_t i) { float16_t h = i; h += i; return h; }
 bool half_compares_literal(const f16vec3 h) { return h.x < 0.7 && 0.3 <= h.x && h.x == 0.5 && h.y != h.x * 0.5; }
 #endif
@@ -668,6 +698,10 @@ void test_syntax() {
             CHECK(glsl_code::int_functions(3));
 #if defined(SHADER_MATH_HAS_HALF)
             CHECK(static_cast<float>(glsl_code::from_int16(3)) == 6.0f);
+            CHECK(hlsl_code::half_literals(static_cast<shader_math::hlsl::half>(1.3f), true));
+#if !defined(__clang__)
+            CHECK(glsl_code::half_literals(static_cast<shader_math::hlsl::half>(1.3f), true));
+#endif
             CHECK(glsl_code::half_compares_literal(shader_math::glsl::f16vec3(0.5f)));
 #endif
             CHECK(glsl_code::const_results(shader_math::glsl::vec3(0.3f, 0.7f, 1.9f), 1.7f, true, 12345u));
@@ -779,6 +813,7 @@ void test_syntax() {
         CHECK(not(bvec2(true, false)) == bvec2(false, true));
     }
 #endif
+    CHECK(std_suffixes::std_suffixes_glsl::after() && std_suffixes::std_suffixes_hlsl::after());
     constexpr int outer_macro = 1;
     {
         // v.x binds to a plain float& too

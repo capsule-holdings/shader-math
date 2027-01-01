@@ -172,6 +172,11 @@ using namespace ::shader_math::detail::glsl_inout;
 
 #if !defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)
 using namespace ::shader_math::detail::glsl_comp_fns;
+// 7s needs int16_literals: brought in here, it would take over the 1s of <chrono>
+// in C++ code that follows in the same namespace
+#if defined(SHADER_MATH_HAS_HALF) && !defined(__clang__)
+using namespace ::shader_math::detail::syntax_names::glsl_literals;
+#endif
 using ::shader_math::glsl::operator==;
 using ::shader_math::glsl::operator!=;
 using ::shader_math::detail::syntax_names::float_comps::operator+;

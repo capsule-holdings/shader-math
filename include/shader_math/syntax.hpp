@@ -636,8 +636,8 @@ SM_SYNTAX_FN3(clamp) SM_SYNTAX_FN3(fma) SM_SYNTAX_FN3(mix) SM_SYNTAX_FN3(smooths
 #undef SM_SYNTAX_BODY2
 #undef SM_SYNTAX_BODY3
 
-// Between the headers half is a class as well, and the names are macros for
-// these. They are members of hlsl and glsl for the qualified hlsl::float16_t, and
+// Between the headers half is a class as well (and so is 0.5h), and the names are macros
+// for these. They are members of hlsl and glsl for the qualified hlsl::float16_t, and
 // so that a shader can have its own `typedef float half;`. (<arm_neon.h> has a
 // global float16_t.)
 #if defined(SHADER_MATH_HAS_HALF)
@@ -669,6 +669,31 @@ using hlsl::sm_hlsl_float16;
 using hlsl::sm_plain_hlsl_float16;
 using glsl::sm_glsl_float16;
 using glsl::sm_plain_glsl_float16;
+// 0.5h is such a half, too: C++ computes its own _Float16 and a literal in
+// double (1.0 / 0.1h). More constrained than hlsl's own, which a using-directive
+// can bring into the same scope.
+#define SM_HALF_LITERAL(name, Lg)                                                  \
+    template <char... Cs>                                                          \
+        requires ShaderFloatLiteral<Cs...>                                         \
+    SHADER_MATH_INLINE shader_value<half_t, Lg::lang_tag> name() {                 \
+        constexpr double v = detail::literal<Cs...>::read_float();                 \
+        return shader_value<half_t, Lg::lang_tag>(static_cast<half_t>(v));         \
+    }
+SHADER_MATH_LITERALS_BEGIN
+namespace hlsl_literals {
+SM_HALF_LITERAL(operator""h, hlsl)
+#if !defined(__clang__)
+SM_HALF_LITERAL(operator""H, hlsl)
+#endif
+}  // namespace hlsl_literals
+#if !defined(__clang__)
+namespace glsl_literals {
+SM_HALF_LITERAL(operator""hf, glsl)
+SM_HALF_LITERAL(operator""HF, glsl)
+}  // namespace glsl_literals
+#endif
+SHADER_MATH_LITERALS_END
+#undef SM_HALF_LITERAL
 #endif
 using sm_int = int;
 using sm_bool = bool;

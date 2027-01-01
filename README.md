@@ -257,7 +257,8 @@ void bend(inout float3 p, float t) {
 - HLSL `(S)0` works while the first member takes a 0, so not with a struct as the first member (write `S{}`). `(S)1` sets the first
   member only: C++ leaves the others 0
 - Integer variables are C++'s: a shift by 32 or more is undefined, two `int16_t` variables add up as `int` (write `int16_t(a + b)`), and
-  `i > 0xfffffff0` with an `int i` compares as `uint`
+  `i > 0xfffffff0` with an `int i` compares as `uint`. An integer literal above `0x7fffffff` is negative in GLSL
+  (`float(0xffffffff)` is -1) and positive in C++ and HLSL: write `0xffffffffu`, or `-1`
 - With a double, `c ? d : 1.0` and `c ? d * s : 1.0` work. Write `c ? f(x) : double(1.0)` for a function `f` of the shader that returns a
   double, and in HLSL `c ? d : double(s)`, because both convert to each other there
 - What C++ makes a plain `double` counts as a literal next to a `float`: `v[0] * v[1]`, `abs(v[0])`, `v[0]` of a `const` vector, and

@@ -2377,3 +2377,9 @@ static const float M_PI = 3.14159265;
 static const float NAN = 0.5;
 float a1(float near, float far) { return near * M_PI + min(far, INFINITY) * NAN; }
 float a2(float DOMAIN) { float OVERFLOW = DOMAIN * M_PI; return OVERFLOW * 2.0; }
+
+//@ half_literals
+float a1(half h) { return (h - 0.5h) * (1.0 / 0.25h) + 0.1h * 0.7; }
+half a2(float s, half h) { half r = s > 0.5 ? h : 0.5h; return r * 2.0h; }
+half3 a3(float s, half3 hv) { return s > 0.5 ? hv : 0.5h; }
+float a4(float s) { return s > 0.5 ? s : 0.25h; }

@@ -177,6 +177,11 @@ namespace sm_hlsl_unsigned = ::shader_math::detail::syntax_names::sm_hlsl_unsign
 
 #if !defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)
 using namespace ::shader_math::detail::hlsl_comp_fns;
+// A using-declaration would hide the 1h of <chrono> from C++ code that follows
+// in the same namespace
+#if defined(SHADER_MATH_HAS_HALF)
+using namespace ::shader_math::detail::syntax_names::hlsl_literals;
+#endif
 using ::shader_math::hlsl::operator==;
 using ::shader_math::hlsl::operator!=;
 using ::shader_math::hlsl::operator<;
