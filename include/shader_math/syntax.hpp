@@ -887,15 +887,16 @@ SHADER_MATH_INLINE auto sm_syntax_length(const V& v) {
 // and so do those of a shader_value, for which the overloads above are no exact
 // match. What follows would be computed in double, or take a double for a
 // literal. Between the headers these come first: they give a shader_value.
-// v[i] is an lvalue, so no literal. A using-directive brings them, so that a
-// shader can use their names for its own variables and functions.
+// A literal is a plain double or integer: float and half never are, and neither
+// is a double lvalue. A using-directive brings them, so that a shader can use
+// their names for its own variables and functions.
 namespace detail {
 template <class A, class Lg>
 concept ValueArg = is_whole_v<std::remove_cvref_t<A>> ||
                    std::is_same_v<std::remove_cvref_t<A>, shader_value<typename scalar_value<std::remove_cvref_t<A>>::type, Lg>>;
 template <class A, class Lg>
-concept CompArg = ValueArg<A, Lg> || std::is_same_v<A, double&> || std::is_same_v<A, float&> ||
-                  (is_half_elem_v<std::remove_cvref_t<A>> && std::is_same_v<A, std::remove_cvref_t<A>&>) ||
+concept CompArg = ValueArg<A, Lg> || std::is_same_v<A, double&> || std::is_same_v<std::remove_cvref_t<A>, float> ||
+                  is_half_elem_v<std::remove_cvref_t<A>> ||
                   (syntax_names::ScalarComp<std::remove_cvref_t<A>> &&
                    std::is_same_v<typename scalar_lang<std::remove_cvref_t<A>>::type, Lg>);
 template <class Lg, class... As>

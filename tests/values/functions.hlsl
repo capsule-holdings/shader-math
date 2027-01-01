@@ -2383,3 +2383,9 @@ float a1(half h) { return (h - 0.5h) * (1.0 / 0.25h) + 0.1h * 0.7; }
 half a2(float s, half h) { half r = s > 0.5 ? h : 0.5h; return r * 2.0h; }
 half3 a3(float s, half3 hv) { return s > 0.5 ? hv : 0.5h; }
 float a4(float s) { return s > 0.5 ? s : 0.25h; }
+
+//@ const_elements
+float a1(const float3 v) { return max(v[0], v[1]) * 0.1 + frac(v[2]) * 0.7; }
+float a2(const half3 v) { return max(v[0], v[1]) * 0.3; }
+float a3(const half3 v, const float s) { return sqrt(abs(v[0])) * 0.3 + saturate(v[1]) * s; }
+float a4(const float3 v) { return step(v[0], 0.5) / 3.0 + clamp(v[1], 0.1, 0.9) * 0.7; }

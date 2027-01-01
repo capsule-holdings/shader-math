@@ -361,6 +361,11 @@ float own_constants(float near, float far) { return M_PI + INFINITY + NAN + DOMA
 float first_of_bools(const bool3x3 m) { return (float)m + float(m) * 2 + (int)m; }
 #if defined(SHADER_MATH_HAS_HALF)
 static_assert(!Selects<decltype(float3().x), half> && !Selects<decltype(double3().x), half> && Selects<decltype(half3().x), half>);
+// v[0] of a const vector
+bool const_elements(const float3 v, const half3 h) {
+    return max(v[0], v[1]) * 0.1 == float(max(v[0], v[1])) * float(0.1) && frac(v[0]) * 0.1 == float(frac(v[0])) * float(0.1) &&
+           max(h[0], h[1]) * 0.3 == half(max(h[0], h[1])) * half(0.3) && sqrt(h[1]) * 0.3 == half(sqrt(h[1])) * half(0.3);
+}
 // 0.1h is a half variable: no double in between
 bool half_literals(const half h, const bool c) {
     const half a = c ? h : 0.1h;
@@ -592,6 +597,11 @@ bool half_literals(const float16_t h, const bool c) { return (c ? h : 0.1hf) * 0
 static_assert(HalfResult<decltype(mod(float16_t(1.5), int16_t(3)))> && HalfResult<decltype(dot(int16_t(3), f16vec3(1.5).x))> &&
               HalfResult<decltype(max(float16_t(1.5), uint16_t(3)))> && HalfResult<decltype(clamp(f16vec3(1.5).x, int16_t(0), int16_t(1)))> &&
               !HalfResult<decltype(max(float16_t(1.5), float16_t(2.5)) * 2.0)>);
+bool const_elements(const vec3 v) {
+    return max(v[0], v[1]) * 0.1 == float(max(v[0], v[1])) * float(0.1) && mod(v[1], 0.5) * 0.1 == float(mod(v[1], 0.5)) * float(0.1);
+}
+// a double makes half next to float unambiguous
+dvec3 half_with_double(const dvec3 d, const float16_t h, const float s) { return clamp(d, h, s) + smoothstep(h, s, d) + clamp(d, 0.5, h); }
 bool half_with_int16(const float16_t h, int16_t i) {
     return mod(h, i) * 0.3 == float(mod(h, float16_t(i))) * float(0.3) && dot(h, i) == h * float16_t(i) &&
            pow(2.0, i) * 0.1 == float(8.0) * float(0.1) && pow(i, 2) * 0.1 == float(9.0) * float(0.1);
@@ -710,7 +720,11 @@ void test_syntax() {
             CHECK(glsl_code::int_functions(3));
 #if defined(SHADER_MATH_HAS_HALF)
             CHECK(static_cast<float>(glsl_code::from_int16(3)) == 6.0f);
+            CHECK(glsl_code::const_elements(shader_math::glsl::vec3(0.3f, 0.7f, 1.9f)));
+            CHECK(glsl_code::half_with_double(shader_math::glsl::dvec3(2.0), static_cast<shader_math::glsl::float16_t>(0.5f), 1.0f) ==
+                  shader_math::glsl::dvec3(2.5));
             CHECK(glsl_code::half_with_int16(static_cast<shader_math::glsl::float16_t>(7.3f), 3));
+            CHECK(hlsl_code::const_elements(shader_math::hlsl::float3(0.3f, 0.7f, 1.9f), shader_math::hlsl::half3(0.3f, 0.7f, 1.9f)));
             CHECK(hlsl_code::half_literals(static_cast<shader_math::hlsl::half>(1.3f), true));
 #if !defined(__clang__)
             CHECK(glsl_code::half_literals(static_cast<shader_math::hlsl::half>(1.3f), true));

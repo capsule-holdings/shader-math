@@ -1678,3 +1678,8 @@ float a1(float16_t h, int16_t i) { return float(mod(h, i)) + float(dot(h, i)) * 
 float a2(f16vec3 v, int16_t i) { return dot(v.x, i) * 0.1 + step(v.y, i); }
 float a3(float16_t h, uint16_t u) { return max(h, u) * 0.3 + clamp(h, int16_t(0), int16_t(1)); }
 float a4(float s, uint16_t u) { return s * pow(1.5, uint16_t(u & uint16_t(7))); }
+
+//@ half_with_double
+float a1(dvec3 d, float16_t h, float s) { return float(clamp(d, min(h, float16_t(s)), max(h, float16_t(s))).y); }
+float a2(dvec3 d, float16_t h, float s) { return float(smoothstep(h, h + abs(s) + 1.0, d).x); }
+float a3(dvec3 d, float16_t h) { return float(clamp(d, 0.25, abs(h) + float16_t(1.0)).z); }
