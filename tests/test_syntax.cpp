@@ -350,6 +350,8 @@ static_assert(Selects<decltype(int3().x), int> && Selects<decltype(float3().x), 
 static_assert(SelectsValue<decltype(uint3().x), int> && SelectsValue<decltype(double3().x), decltype(0.5)>);
 static_assert(!Selects<decltype(double3().x), float> && !SelectsValue<int3, decltype(float() * float())>);
 static_assert(SelectsValue<float3, decltype(float() * float())>);
+static_assert(!Selects<float, bool3x3> && !Selects<decltype(float3().x), int3x3> && Selects<decltype(float3().x), float3x3>);
+float first_of_bools(const bool3x3 m) { return (float)m + float(m) * 2 + (int)m; }
 #if defined(SHADER_MATH_HAS_HALF)
 static_assert(!Selects<decltype(float3().x), half> && !Selects<decltype(double3().x), half> && Selects<decltype(half3().x), half>);
 #endif
@@ -547,6 +549,7 @@ double user_names(dvec3 v) {  // its own variables may have the names
 double det(dmat2 m, float b) { return determinant(m) * b; }
 // v.x * 0.1 would be a C++ double, and v.x < 0.1 compare with one
 #if defined(SHADER_MATH_HAS_HALF)
+float16_t from_int16(int16_t i) { float16_t h = i; h += i; return h; }
 bool half_compares_literal(const f16vec3 h) { return h.x < 0.7 && 0.3 <= h.x && h.x == 0.5 && h.y != h.x * 0.5; }
 #endif
 bool const_results(const vec3 v, const float s, const bool b, const uint u) {
@@ -652,11 +655,13 @@ void test_syntax() {
             const shader_math::glsl::vec3 gv(u, w, 1.0f);
             CHECK(hlsl_code::int_compares(shader_math::hlsl::int3(0)));
             CHECK(hlsl_code::const_results(shader_math::hlsl::float3(0.3f, 0.7f, 1.9f), 1.7f, shader_math::hlsl::float3x3(1, 0.7f, 2, 3, 4, 5, 6, 7, 8), true, 12345u));
+            CHECK(static_cast<float>(hlsl_code::first_of_bools(shader_math::hlsl::bool3x3(true))) == 4.0f);
             CHECK(hlsl_code::element_results(shader_math::hlsl::float3(0.3f, 0.7f, 1.9f), 3));
             CHECK(hlsl_code::const_double_results(shader_math::hlsl::double3(0.3, 0.7, 1.9), 1.7, 0.1f));
             CHECK(hlsl_code::int_functions(3));
             CHECK(glsl_code::int_functions(3));
 #if defined(SHADER_MATH_HAS_HALF)
+            CHECK(static_cast<float>(glsl_code::from_int16(3)) == 6.0f);
             CHECK(glsl_code::half_compares_literal(shader_math::glsl::f16vec3(0.5f)));
 #endif
             CHECK(glsl_code::const_results(shader_math::glsl::vec3(0.3f, 0.7f, 1.9f), 1.7f, true, 12345u));

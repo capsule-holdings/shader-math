@@ -230,7 +230,8 @@ void bend(inout float3 p, float t) {
   What operators and functions give takes both (`c ? s * 2.0f : 0.0f`, `c ? dot(a, b) : 1.0f`)
 - HLSL gives `?:` the larger type of its sides, and C++ would take the smaller one and lose the value. So `c ? v.x : h`, `c ? dv.x : s`,
   `c ? iv.x : b` and `c ? s * t : iv` do not compile: write `float(h)`, `double(s)`, `int(b)`, `float3(iv)`. `c ? v[0] : iv` and
-  `c ? 0.5 : iv` compile and give an `int3`. In GLSL `c ? dv.x : s` needs `double(s)`, and `c ? h : 0.1` needs `float(h)` with g++
+  `c ? 0.5 : iv` compile and give an `int3`, and so does a longer vector or a bigger matrix on the other side (`c ? v4 : iv`).
+  In GLSL `c ? dv.x : s` needs `double(s)`, and `c ? h : 0.1` needs `float(h)` with g++
 - C++ leaves the order open in which it evaluates the arguments of a function and the two sides of an operator: g++ and MSVC can start
   on the right. This matters when one of them changes a variable that another one uses. `float3(rand(seed), rand(seed), rand(seed))`
   goes from left to right as in a shader (between the headers the constructors are macros for `float3{...}`). For
@@ -266,6 +267,10 @@ void bend(inout float3 p, float t) {
   not deduce `T`
 - A shader function overloaded for `float` and `float3` is ambiguous when called with a literal or `v.x` in HLSL. Write `f(float(2.0))`, or
   define `SHADER_MATH_SYNTAX_PLAIN_FLOAT` before `begin`: `float` and `double` stay the C++ types then (literals work, and there is no `s.xxx`)
+- Overloaded for `float` and `int` (or `bool`), C++ takes the `int` one for what it knows as a plain number: `f(2.6)` and `f(v[0])` give `f(2)`
+  without an error, and so does `f(2.0, 2.0)`. Write `f(float(2.6))` and `f(v.x)`, or define `SHADER_MATH_SYNTAX_PLAIN_FLOAT`, with which
+  `f(v[0])` works and `f(2.6)` is an error. `f(iv.x)` is ambiguous (`f(int(iv.x))`). For `f(s, 3)` DXC takes the `int` one
+  and C++ the `float` one
 - Outside, such a function takes `float` arguments as usual, and its result converts to `float`. Not for an `out` or `inout float` (or `double`)
   parameter, which needs a variable declared between the headers
 - A function of your own named `dot`, `length` or `distance` cannot be declared between the headers (the names are macros there

@@ -1247,6 +1247,12 @@ struct matrix<bool, R, C>
     SHADER_MATH_INLINE row_t& operator[](int r) { return row_[r]; }
     SHADER_MATH_INLINE const row_t& operator[](int r) const { return row_[r]; }
 
+    // The first element (float(m)), explicit as for the others
+    template <class S>
+        requires(R * C >= 2 && detail::VecToScalar<S>)
+    SHADER_MATH_INLINE explicit operator S() const {
+        return static_cast<S>(static_cast<bool>(row_[0][0]));
+    }
     SHADER_MATH_INLINE operator bool() const
         requires(R == 1 && C == 1)
     {
@@ -1437,6 +1443,11 @@ SM_HMAT_INIT {
     }
 }
 }  // namespace hlsl
+namespace detail {
+// c ? v.x : ints with a matrix (the vectors are in vec_base.hpp)
+template <class U, int R, int C, class T>
+inline constexpr bool cuts_v<hlsl::matrix<U, R, C>, T, hlsl::lang_tag> = !std::is_same_v<common_elem_t<T, U, hlsl::lang_tag>, U>;
+}  // namespace detail
 #undef SM_HMAT_INIT
 #undef SM_HMAT_COMMON
 #undef SM_HMAT_ELEMENTS

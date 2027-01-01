@@ -1662,3 +1662,6 @@ double a3(dvec3 v, float s, bool c) { return (c ? v.x : double(s)) * 3.1 + (c ? 
 bool a1(f16vec3 h) { return h.x < 0.5 && 0.25 <= h.x; }
 int a2(f16vec3 h, vec3 v) { return int(h.x > 1.5) + int(h.y != 2.0) * 2 + int(h.z == v[0]) * 4 + int(0.1 > h.x) * 8; }
 float a3(float16_t h, bool c) { return (c ? float(h) : 0.1) * 3.0 + (c ? 0.7 : float(h)); }
+
+//@ half_from_int16
+float a1(int i) { int16_t k = int16_t(i % 100); float16_t h = k; h += k; h *= uint16_t(3); return h; }

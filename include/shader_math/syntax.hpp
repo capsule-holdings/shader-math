@@ -100,6 +100,8 @@ inline constexpr bool is_double_v = std::is_same_v<S, long double> ||
 template <class S>
 inline constexpr bool is_half_scalar_v = is_half_elem_v<S> || is_half_elem_v<typename scalar_value<S>::type>;
 template <class S>
+inline constexpr bool is_int16_scalar_v = std::is_same_v<typename scalar_value<S>::type, std::int16_t> || std::is_same_v<typename scalar_value<S>::type, std::uint16_t>;
+template <class S>
 inline constexpr bool is_int_operand_v = std::is_integral_v<S> || std::is_integral_v<typename scalar_value<S>::type>;
 template <class S>
 using half_of = std::conditional_t<is_half_elem_v<S>, std::type_identity<S>, scalar_value<S>>;
@@ -160,9 +162,10 @@ struct SHADER_MATH_MAY_ALIAS shader_scalar {
         requires(is_glsl_v<Lg> && is_half_elem_v<T>)
     constexpr shader_scalar(S v) : value_(v) {}
     // GLSL has no implicit conversion from double to float, or from either to half
+    // (to which only the 16-bit integers convert)
     template <class S>
         requires(!std::is_base_of_v<shader_scalar, S> && !std::is_same_v<S, T> && !std::is_same_v<S, any_member> && CvtScalar<S, T>)
-    constexpr explicit(is_glsl_v<Lg> && !is_half_scalar_v<S> && (is_half_elem_v<T> || (is_shader_scalar_v<S> && std::is_same_v<T, float>)))
+    constexpr explicit(is_glsl_v<Lg> && !is_half_scalar_v<S> && ((is_half_elem_v<T> && !is_int16_scalar_v<S>) || (is_shader_scalar_v<S> && std::is_same_v<T, float>)))
         shader_scalar(const S& s)
         : value_(static_cast<T>(s)) {}
     // The first component of a vector: float(v), and in HLSL float f = v. From

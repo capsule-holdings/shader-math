@@ -226,7 +226,7 @@ void bend(inout float3 p, float t) {
   組み合わせも同じで、`c ? s : float(1.0f)` と書く。演算子や関数の結果はどちらとも書ける（`c ? s * 2.0f : 0.0f`、`c ? dot(a, b) : 1.0f`）
 - HLSL の `?:` は両側のうち大きいほうの型になる。C++ では小さいほうの型になって値が失われるので、`c ? v.x : h`、`c ? dv.x : s`、
   `c ? iv.x : b`、`c ? s * t : iv` はコンパイルできない。`float(h)`、`double(s)`、`int(b)`、`float3(iv)` と書く。`c ? v[0] : iv` と
-  `c ? 0.5 : iv` はエラーにならず、`int3` になる。GLSL の `c ? dv.x : s` は `double(s)`、`c ? h : 0.1` は g++ では `float(h)` と書く
+  `c ? 0.5 : iv` はエラーにならず、`int3` になる。もう片方が長いベクトルや大きい行列のとき（`c ? v4 : iv`）も同じ。GLSL の `c ? dv.x : s` は `double(s)`、`c ? h : 0.1` は g++ では `float(h)` と書く
 - 関数の引数と演算子の左右を計算する順は、C++ では決まっておらず、g++ と MSVC は右から計算することがある。片方が書き換える変数を
   もう片方が使うときに、結果が変わる。`float3(rand(seed), rand(seed), rand(seed))` は、シェーダーと同じく左から計算する（ヘッダーの間では、
   コンストラクタが `float3{...}` になるマクロだから）。`f(rand(seed), rand(seed))`、`rand(seed) - rand(seed)`、`s * next(s)`、`v.x * next(v)` は、
@@ -261,6 +261,10 @@ void bend(inout float3 p, float t) {
   `T` が推論されない
 - シェーダー側に `float` 用と `float3` 用のオーバーロードがある関数は、HLSL ではリテラルや `v.x` で呼ぶとあいまいになる。`f(float(2.0))` と書くか、
   begin の前に `SHADER_MATH_SYNTAX_PLAIN_FLOAT` を定義する。このとき `float` と `double` は C++ の型のまま（リテラルで呼べるが、`s.xxx` は使えない）
+- `float` 用と `int` 用（または `bool` 用）があるときは、C++ が普通の数とみなす引数では `int` 用が選ばれる。`f(2.6)` と `f(v[0])` は
+  エラーにならずに `f(2)` になり、`f(2.0, 2.0)` も同じ。`f(float(2.6))`、`f(v.x)` と書くか、`SHADER_MATH_SYNTAX_PLAIN_FLOAT` を定義する
+  （`f(v[0])` は正しく動き、`f(2.6)` はエラーになる）。`f(iv.x)` はあいまいになる（`f(int(iv.x))`）。`f(s, 3)` では、DXC は
+  `int` 用、C++ は `float` 用を選ぶ
 - 外側からは、こうした関数に普通の `float` を渡せて、結果も `float` に変換できる。ただし `out` や `inout float`（`double` も同じ）の引数は別で、
   ヘッダーの間で宣言した変数が要る
 - `dot`、`length`、`distance` という名前の自分の関数は、ヘッダーの間では宣言できない（この名前は、呼び出しにシェーダーの型を与えるマクロに

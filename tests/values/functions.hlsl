@@ -2367,3 +2367,6 @@ float b1(float s, float3 v, half h, bool c) { return frac((c ? float(h) : v.x) *
 int b2(int3 i, bool b, bool c) { return (c ? i.x : int(b)) + (c ? 0 : i.y) + (c ? i.z : 1); }
 double b3(double3 v, float s, bool c) { return (c ? v.x : double(s)) * 3.1 + (c ? 0.5 : v.y); }
 float3 b4(int3 i, float s, bool c) { return c ? s * float3(1, 1, 1) : float3(i); }
+
+//@ bool_matrix_first
+float a1(int i) { bool3x3 b = bool3x3(i > 3, true, false, true, false, true, false, false, true); return (float)b + (int)b * 4; }
