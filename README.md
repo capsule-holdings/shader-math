@@ -228,6 +228,9 @@ void bend(inout float3 p, float t) {
 - `c ? s : 1.0` and `c ? s : dot(a, b)` work, but next to a half, a `uint` or a vector C++ finds no common type: write
   `c ? s : float(u)`, `c ? float3(s) : v`, `c ? v.xy : float2(0)`. The same holds for a variable next to `1.0f`, a C++ `float`: `c ? s : float(1.0f)`.
   What operators and functions give takes both (`c ? s * 2.0f : 0.0f`, `c ? dot(a, b) : 1.0f`)
+- HLSL gives `?:` the larger type of its sides, and C++ would take the smaller one and lose the value. So `c ? v.x : h`, `c ? dv.x : s`,
+  `c ? iv.x : b` and `c ? s * t : iv` do not compile: write `float(h)`, `double(s)`, `int(b)`, `float3(iv)`. `c ? v[0] : iv` and
+  `c ? 0.5 : iv` compile and give an `int3`. In GLSL `c ? dv.x : s` needs `double(s)`, and `c ? h : 0.1` needs `float(h)` with g++
 - C++ leaves the order open in which it evaluates the arguments of a function and the two sides of an operator: g++ and MSVC can start
   on the right. This matters when one of them changes a variable that another one uses. `float3(rand(seed), rand(seed), rand(seed))`
   goes from left to right as in a shader (between the headers the constructors are macros for `float3{...}`). For

@@ -382,6 +382,14 @@ template <int N, class U, class T>
 inline constexpr bool cuts_v<fvec<N, U, hlsl::lang_tag>, T, hlsl::lang_tag> = !std::is_same_v<common_elem_t<T, U, hlsl::lang_tag>, U>;
 template <int N, class T>
 inline constexpr bool cuts_v<bvec<N, hlsl::lang_tag>, T, hlsl::lang_tag> = true;
+// ... and scalars next to one component (c ? i.x : b is an int). Not uint next to
+// an int, because literals are ints: `c ? u.x : 0`.
+template <class T>
+inline constexpr bool cuts_v<bool, T, hlsl::lang_tag> = comp_converts_v<T> && !std::is_same_v<T, bool>;
+template <class T>
+inline constexpr bool cuts_v<std::int16_t, T, hlsl::lang_tag> = comp_converts_v<T> && sizeof(T) == 4;
+template <class T>
+inline constexpr bool cuts_v<std::uint16_t, T, hlsl::lang_tag> = comp_converts_v<T> && sizeof(T) == 4;
 // Assignment to one component (v.x = s): what the constructors accept, but
 // GLSL has no implicit float or bool -> int conversion (ivec.x = 2.5 fails),
 // and none from uint to int (ivec.x = 2u fails; uvec.x = 2 converts)

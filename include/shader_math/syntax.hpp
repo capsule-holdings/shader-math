@@ -152,7 +152,13 @@ struct SHADER_MATH_MAY_ALIAS shader_scalar {
         value_ = o.value_;
         return *this;
     }
-    constexpr shader_scalar(T v) : value_(v) {}
+    constexpr shader_scalar(T v)
+        requires(!(is_glsl_v<Lg> && is_half_elem_v<T>))
+        : value_(v) {}
+    // a template, which 0.5 does not convert for: `c ? h : 0.5` is a float in GLSL
+    template <std::same_as<T> S>
+        requires(is_glsl_v<Lg> && is_half_elem_v<T>)
+    constexpr shader_scalar(S v) : value_(v) {}
     // GLSL has no implicit conversion from double to float, or from either to half
     template <class S>
         requires(!std::is_base_of_v<shader_scalar, S> && !std::is_same_v<S, T> && !std::is_same_v<S, any_member> && CvtScalar<S, T>)
@@ -279,6 +285,19 @@ struct SHADER_MATH_MAY_ALIAS shader_scalar {
     }
 };
 
+// c ? v.x : h is a float, and c ? f : d.x a double: see cuts_v
+template <class U, class T>
+inline constexpr bool cuts_v<shader_scalar<U, hlsl::lang_tag>, T, hlsl::lang_tag> =
+    (std::is_same_v<T, double> && !std::is_same_v<U, double>) || (std::is_same_v<T, float> && is_half_elem_v<U>);
+template <class U, class T>
+inline constexpr bool cuts_v<shader_value<U, hlsl::lang_tag>, T, hlsl::lang_tag> = cuts_v<shader_scalar<U, hlsl::lang_tag>, T, hlsl::lang_tag>;
+template <class U, class T>
+inline constexpr bool cuts_v<shader_whole<U, hlsl::lang_tag>, T, hlsl::lang_tag> = cuts_v<shader_scalar<U, hlsl::lang_tag>, T, hlsl::lang_tag>;
+template <class U>
+inline constexpr bool cuts_v<shader_scalar<U, glsl::lang_tag>, double, glsl::lang_tag> = !std::is_same_v<U, double>;
+template <class U>
+inline constexpr bool cuts_v<shader_value<U, glsl::lang_tag>, double, glsl::lang_tag> = !std::is_same_v<U, double>;
+
 // What an operator or a function gives. Its own type, because the other side of
 // a ?: converts to it, but not a C++ value of the type T, to which it converts.
 template <class T, class Lg>
@@ -288,6 +307,12 @@ struct SHADER_MATH_MAY_ALIAS shader_value : shader_scalar<T, Lg> {
         requires(!std::is_same_v<S, T> && !std::is_base_of_v<shader_scalar<T, Lg>, S> && !std::is_same_v<S, any_member> &&
                  !(!std::is_same_v<T, double> && is_shader_scalar_v<S>) && CvtScalar<S, T>)
     constexpr shader_value(const S& s) : shader_scalar<T, Lg>(static_cast<T>(s)) {}
+    // c ? a * b : ints would take the type of ints: see cuts_v
+    template <class V>
+        requires cuts_v<V, T, Lg>
+    shader_value(const V&) : shader_scalar<T, Lg>(T(0)) {
+        static_assert(!cuts_v<V, T, Lg>, "shader-math: the sides of this ?: have different types");
+    }
 };
 
 // HLSL's floor, ceil, round and trunc, and what + - * / and the functions give
@@ -788,8 +813,8 @@ SM_COMP_DOUBLE(+, comps_t<double, A, A>)
 SM_COMP_DOUBLE(-, comps_t<double, A, A>)
 SM_COMP_DOUBLE(*, comps_t<double, A, A>)
 SM_COMP_DOUBLE(/, comps_t<double, A, A>)
-// v.x < 0.1: C++ compares with the double 0.1. (HLSL's own operators take a
-// component of a half vector and a literal.)
+// v.x < 0.1: C++ compares with the double 0.1. (A component of a half vector
+// and a literal are for the operators of the languages.)
 template <class A, class B>
 constexpr bool comp_literal() {
     return ((FloatComp<A> || HalfComp<A> || IntComp<A>) && std::is_floating_point_v<B>) ||
@@ -800,7 +825,7 @@ template <class A, class B>
 concept CompLiteral = comp_literal<A, B>();
 #define SM_COMP_CMP(sym)                                                                                             \
     template <class A, class B>                                                                                      \
-        requires(CompLiteral<A, B> && !HlslOp<A, B>)                                                                 \
+        requires(CompLiteral<A, B> && !HlslOp<A, B> && !GlslShortOp<A, B>)                                                                 \
     constexpr bool operator sym(const A& a, const B& b) {                                                            \
         using E = operand_t<A, B, typename std::conditional_t<ScalarComp<A>, scalar_lang<A>, scalar_lang<B>>::type>; \
         return static_cast<E>(a) sym static_cast<E>(b);                                                              \
@@ -1029,6 +1054,7 @@ concept FloatOrDouble = std::is_same_v<R, float> || std::is_same_v<R, double> ||
 // pow(i, 2.0), which computes in double. No templates, because those of the C++
 // library are as good. In HLSL the result converts to int, as what floor gives.
 // (sin(i) ... are plain functions of hlsl, which these cannot precede.)
+// With an element of a vector (pow(v[0], 2)) the result is that of an operator.
 #define SM_INT_FN1_OF(name, A) \
     SHADER_MATH_INLINE int_fn_result name(A a) { return int_fn_result(SM_NS::name(static_cast<float>(a))); }
 #define SM_INT_FN1(name) SM_INT_FN1_OF(name, int) SM_INT_FN1_OF(name, unsigned)
@@ -1041,6 +1067,14 @@ concept FloatOrDouble = std::is_same_v<R, float> || std::is_same_v<R, double> ||
     SM_INT_FN2_OF(name, unsigned, int) SM_INT_FN2_OF(name, unsigned, unsigned) \
     SM_INT_FN2_OF(name, int, double) SM_INT_FN2_OF(name, double, int)          \
     SM_INT_FN2_OF(name, unsigned, double) SM_INT_FN2_OF(name, double, unsigned)
+#define SM_ELEM_FN2_OF(name, A, B)                                                       \
+    SHADER_MATH_INLINE shader_value<float, lang_tag> name(A a, B b) {                    \
+        return shader_value<float, lang_tag>(SM_NS::name(static_cast<float>(a), static_cast<float>(b))); \
+    }
+#define SM_ELEM_FN2(name)                                                       \
+    SM_ELEM_FN2_OF(name, float, int) SM_ELEM_FN2_OF(name, int, float)           \
+    SM_ELEM_FN2_OF(name, float, unsigned) SM_ELEM_FN2_OF(name, unsigned, float) \
+    SM_ELEM_FN2_OF(name, float, double) SM_ELEM_FN2_OF(name, double, float)
 namespace detail::hlsl_comp_fns {
 #define SM_NS ::shader_math::hlsl
 using lang_tag = hlsl::lang_tag;
@@ -1062,7 +1096,12 @@ SM_COMP_FN2_IF(pow, CompFnArgsC) SM_COMP_FN2(step)
 SM_COMP_FN3(clamp) SM_COMP_FN3(lerp) SM_COMP_FN3(mad) SM_COMP_FN3(smoothstep)
 using int_fn_result = shader_whole<float, lang_tag>;
 SM_INT_FN1(degrees) SM_INT_FN1(radians) SM_INT_FN1(rcp) SM_INT_FN1(rsqrt) SM_INT_FN1(saturate)
-SM_INT_FN2(atan2) SM_INT_FN2(fmod) SM_INT_FN2(ldexp) SM_INT_FN2(pow) SM_INT_FN2(step)
+SM_INT_FN2(atan2) SM_INT_FN2(fmod) SM_INT_FN2(pow) SM_INT_FN2(step)
+SM_ELEM_FN2(atan2) SM_ELEM_FN2(fmod) SM_ELEM_FN2(pow)
+// not (double, int), which the C library has
+SM_INT_FN2_OF(ldexp, int, int) SM_INT_FN2_OF(ldexp, int, unsigned) SM_INT_FN2_OF(ldexp, int, double)
+SM_INT_FN2_OF(ldexp, unsigned, int) SM_INT_FN2_OF(ldexp, unsigned, unsigned) SM_INT_FN2_OF(ldexp, unsigned, double)
+SM_INT_FN2_OF(ldexp, double, unsigned)
 SM_COMP_RESULT_IF(asdouble, sizeof...(As) == 2)
 SM_COMP_RESULT_IF(asfloat, sizeof...(As) == 1) SM_COMP_RESULT_IF(f16tof32, sizeof...(As) == 1)
 SM_COMP_RESULT(fma) SM_COMP_RESULT(mul) SM_COMP_RESULT(select)
@@ -1116,6 +1155,7 @@ SM_INT_FN1(exp) SM_INT_FN1(exp2) SM_INT_FN1(floor) SM_INT_FN1(fract) SM_INT_FN1(
 SM_INT_FN1(log) SM_INT_FN1(log2) SM_INT_FN1(radians) SM_INT_FN1(round) SM_INT_FN1(roundEven)
 SM_INT_FN1(sin) SM_INT_FN1(sinh) SM_INT_FN1(sqrt) SM_INT_FN1(tan) SM_INT_FN1(tanh) SM_INT_FN1(trunc)
 SM_INT_FN2(atan) SM_INT_FN2(mod) SM_INT_FN2(pow) SM_INT_FN2(step)
+SM_ELEM_FN2(pow) // the others are templates, and the C++ library has no such one
 SM_COMP_RESULT(mix) SM_COMP_RESULT(modf) SM_COMP_RESULT(frexp) SM_COMP_RESULT(ldexp)
 SM_FORWARD_RESULT(normalize) SM_FORWARD_RESULT(reflect) SM_FORWARD_RESULT(refract) SM_FORWARD_RESULT(faceforward)
 SM_CONST_LAST(ldexp, S, B) SM_CONST_LAST(ldexp, V, B)
@@ -1179,6 +1219,8 @@ SHADER_MATH_INLINE auto determinant(const glsl::matrix<N, N, T>& m) {
 #undef SM_INT_FN1_OF
 #undef SM_INT_FN2
 #undef SM_INT_FN2_OF
+#undef SM_ELEM_FN2
+#undef SM_ELEM_FN2_OF
 
 #define SM_IO(T) using T = SM_NS::T&;
 #define SM_IO_VEC(T) SM_IO(T##1) SM_IO(T##2) SM_IO(T##3) SM_IO(T##4)

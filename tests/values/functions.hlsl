@@ -2354,3 +2354,16 @@ double b1(const double3 v, const double d, const float s) { return mul(v, v) * s
 double b2(const double3 v, const double d, const float s) { return fma(v.x, d, v.y) * s + fma(d, d, d) * s; }
 double b3(const double3x3 m, const float s) { return abs(m._12) * s + saturate(m._21) * s + rcp(m._33 + 9) * s; }
 double b4(const uint a, const float s) { return asdouble(a, 0x3ff00000u) * s + asdouble(a, a | 0x3ff00000u) * 0; }
+
+//@ elem_pow
+bool a1(float3 v, int i) { return pow(abs(v[0]), 2) * 0.1 == float(pow(abs(v.x), 2)) * float(0.1) && pow(i, v[1]) * 0.1 == float(pow(float(i), v.y)) * float(0.1); }
+bool a2(float3 v) { return fmod(v[1], 0.3) * 0.1 == float(fmod(v.y, 0.3)) * float(0.1) && atan2(v[2], 3) * 0.1 == float(atan2(v.z, 3)) * float(0.1); }
+bool a3(float3x3 m, uint u) { return atan2(u, m[1][1]) * 0.1 == float(atan2(float(u), m._22)) * float(0.1) && pow(m[0][1], 2.5) * 0.1 == float(pow(m._12, 2.5)) * float(0.1); }
+float a4(float3 v, bool c) { return (c ? pow(abs(v.x) + v[0], 2) : 0) + (c ? 1.0 : fmod(v[1], 2)); }
+float a5(int i, uint u) { return ldexp(0.5, i % 9) + ldexp(u % 77, 2) + ldexp(3, u % 9); }
+
+//@ tern_mixed
+float b1(float s, float3 v, half h, bool c) { return frac((c ? float(h) : v.x) * 433.7) + frac((c ? s * 2 : float(h)) * 77.3); }
+int b2(int3 i, bool b, bool c) { return (c ? i.x : int(b)) + (c ? 0 : i.y) + (c ? i.z : 1); }
+double b3(double3 v, float s, bool c) { return (c ? v.x : double(s)) * 3.1 + (c ? 0.5 : v.y); }
+float3 b4(int3 i, float s, bool c) { return c ? s * float3(1, 1, 1) : float3(i); }

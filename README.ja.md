@@ -224,6 +224,9 @@ void bend(inout float3 p, float t) {
 - `c ? s : 1.0` と `c ? s : dot(a, b)` は書けるが、相手が half、`uint`、ベクトルのときは、C++ では共通の型が決まらない。
   `c ? s : float(u)`、`c ? float3(s) : v`、`c ? v.xy : float2(0)` と書く。変数と、C++ の `float` である `1.0f` の
   組み合わせも同じで、`c ? s : float(1.0f)` と書く。演算子や関数の結果はどちらとも書ける（`c ? s * 2.0f : 0.0f`、`c ? dot(a, b) : 1.0f`）
+- HLSL の `?:` は両側のうち大きいほうの型になる。C++ では小さいほうの型になって値が失われるので、`c ? v.x : h`、`c ? dv.x : s`、
+  `c ? iv.x : b`、`c ? s * t : iv` はコンパイルできない。`float(h)`、`double(s)`、`int(b)`、`float3(iv)` と書く。`c ? v[0] : iv` と
+  `c ? 0.5 : iv` はエラーにならず、`int3` になる。GLSL の `c ? dv.x : s` は `double(s)`、`c ? h : 0.1` は g++ では `float(h)` と書く
 - 関数の引数と演算子の左右を計算する順は、C++ では決まっておらず、g++ と MSVC は右から計算することがある。片方が書き換える変数を
   もう片方が使うときに、結果が変わる。`float3(rand(seed), rand(seed), rand(seed))` は、シェーダーと同じく左から計算する（ヘッダーの間では、
   コンストラクタが `float3{...}` になるマクロだから）。`f(rand(seed), rand(seed))`、`rand(seed) - rand(seed)`、`s * next(s)`、`v.x * next(v)` は、

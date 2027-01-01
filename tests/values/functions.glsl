@@ -1652,3 +1652,13 @@ bool a8(const uvec3 u) { const uvec3 k = u | 0x3f800001u; return uintBitsToFloat
 double b1(const dvec3 v, const double d, const float s, const bool b) { return mix(d, v.x, b) * s + reflect(d, v.y) * s + faceforward(d, v.x, v.y) * s; }
 double b2(double d, const double c, const int e, float s) { double i; double r = ldexp(d, 3) * s + ldexp(c, e) * s + modf(d, i) * s; r += i; r += modf(c, i) * s; return r + i; }
 double b3(const uvec2 u, const float s) { const uvec2 k = uvec2(u.x, 0x3ff00000u); return packDouble2x32(k) * s; }
+
+//@ elem_pow
+bool a1(vec3 v, int i) { return pow(abs(v[0]), 2) * 0.1 == float(pow(abs(v.x), 2)) * float(0.1) && pow(v[1], 2) * 0.1 == float(pow(v.y, 2)) * float(0.1); }
+bool a2(mat3 m, uint u) { return pow(m[0][1], 2.5) * 0.1 == float(pow(m[0].y, 2.5)) * float(0.1) && pow(u, m[1][1]) * 0.1 == float(pow(float(u), m[1].y)) * float(0.1); }
+double a3(dvec3 v, float s, bool c) { return (c ? v.x : double(s)) * 3.1 + (c ? 0.5 : v.y); }
+
+//@ half_compare
+bool a1(f16vec3 h) { return h.x < 0.5 && 0.25 <= h.x; }
+int a2(f16vec3 h, vec3 v) { return int(h.x > 1.5) + int(h.y != 2.0) * 2 + int(h.z == v[0]) * 4 + int(0.1 > h.x) * 8; }
+float a3(float16_t h, bool c) { return (c ? float(h) : 0.1) * 3.0 + (c ? 0.7 : float(h)); }
