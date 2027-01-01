@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798840856034,
+  "lastUpdate": 1798840858965,
   "repoUrl": "https://github.com/capsule-holdings/shader-math",
   "entries": {
     "linux-x64-gcc": [
@@ -43027,6 +43027,220 @@ window.BENCHMARK_DATA = {
           {
             "name": "half4 a * b + c [scalar]",
             "value": 3.408,
+            "unit": "ns/elem"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "373845724+capsule-renovate[bot]@users.noreply.github.com",
+            "name": "capsule-renovate[bot]",
+            "username": "capsule-renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2e16bc22939ec7a968487ba34a6e57c73ec5868b",
+          "message": "Merge pull request #192 from capsule-holdings/renovate/shader-slang-slang-2026.x\n\nUpdate dependency shader-slang/slang to v2026.24.2",
+          "timestamp": "2027-01-01T21:47:17Z",
+          "tree_id": "1a0ff0273df8d2151fc5a2e2cdab179fb2b7a154",
+          "url": "https://github.com/capsule-holdings/shader-math/commit/2e16bc22939ec7a968487ba34a6e57c73ec5868b"
+        },
+        "date": 1798840858493,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hlsl mul(float4x4, float4x4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 1.232,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [SSE2+SSE4.1+FMA+AVX]",
+            "value": 1.188,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.849,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.696,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 4.376,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [SSE2+SSE4.1+FMA+AVX]",
+            "value": 11.376,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.375,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 1.348,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [SSE2+SSE4.1+FMA+AVX]",
+            "value": 7.162,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.185,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.185,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 0.324,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 3.172,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 1.924,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 2.948,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 7.327,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 5.559,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [SSE2+SSE4.1+FMA+AVX]",
+            "value": 4.927,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [SSE2+SSE4.1+FMA+AVX]",
+            "value": 2.212,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4x4) [scalar]",
+            "value": 8.471,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "glsl mat4 * mat4 [scalar]",
+            "value": 1.558,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4, float4x4) [scalar]",
+            "value": 0.904,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl mul(float4x4, float4) [scalar]",
+            "value": 3.09,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) [scalar]",
+            "value": 5.2,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "hlsl inverse(float4x4) latency [scalar]",
+            "value": 17.688,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "dot(float4, float4) [scalar]",
+            "value": 0.739,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) [scalar]",
+            "value": 0.644,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "normalize(float3) latency [scalar]",
+            "value": 7.666,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "floor(float4) [scalar]",
+            "value": 0.411,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "round(float4) [scalar]",
+            "value": 0.141,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "lerp(float4, float4, float) [scalar]",
+            "value": 0.311,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "sin(float4) [scalar]",
+            "value": 6.204,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "exp(float4) [scalar]",
+            "value": 6.123,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "log2(float4) [scalar]",
+            "value": 6.629,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float4, float) [scalar]",
+            "value": 11.023,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "atan2(float4, float4) [scalar]",
+            "value": 25.045,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "pow(float, float) [scalar]",
+            "value": 4.909,
+            "unit": "ns/elem"
+          },
+          {
+            "name": "half4 a * b + c [scalar]",
+            "value": 2.926,
             "unit": "ns/elem"
           }
         ]
