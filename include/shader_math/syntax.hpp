@@ -932,6 +932,80 @@ concept FloatOrDouble = std::is_same_v<R, float> || std::is_same_v<R, double> ||
     SHADER_MATH_INLINE auto name(As&&... as) {              \
         return shader_result<lang_tag>(SM_NS::name(as...)); \
     }
+// For const arguments (a parameter `const float3 v`, `static const float s`) the
+// overloads of the language are more specialized than As&&. In HLSL, where each
+// name has one, these have its parameters and more constraints.
+#define SM_CONST_RESULT1(name, cond)                    \
+    template <class A>                                  \
+        requires(cond<A> && requires(const A& a) {      \
+            { SM_NS::name(a) } -> FloatOrDouble;        \
+        })                                              \
+    SHADER_MATH_INLINE auto name(const A& a) {          \
+        return shader_result<lang_tag>(SM_NS::name(a)); \
+    }
+#define SM_CONST_RESULT(name, cond, ...)                                \
+    template <class... As>                                              \
+        requires(cond<__VA_ARGS__ As...> && requires(const As&... as) { \
+            { SM_NS::name(as...) } -> FloatOrDouble;                    \
+        })                                                              \
+    SHADER_MATH_INLINE auto name(const As&... as) {                     \
+        return shader_result<lang_tag>(SM_NS::name(as...));             \
+    }
+#define SM_CONST_RESULT_OUT(name)                                   \
+    template <class A, class O>                                     \
+        requires(HlslOutCall<A, O> && requires(const A& a, O&& o) { \
+            { SM_NS::name(a, o) } -> FloatOrDouble;                 \
+        })                                                          \
+    SHADER_MATH_INLINE auto name(const A& a, O&& o) {               \
+        return shader_result<lang_tag>(SM_NS::name(a, o));          \
+    }
+// In GLSL a name has several, and these are more specialized than each: S is a
+// variable, V a component, B anything
+#define SM_KIND_T_B(n) class B##n
+#define SM_KIND_A_B(n) const B##n&
+#define SM_KIND_T_S(n) class T##n
+#define SM_KIND_A_S(n) const shader_scalar<T##n, lang_tag>&
+#define SM_KIND_T_V(n) class T##n, int N##n, int I##n
+#define SM_KIND_A_V(n) const swz<T##n, N##n, lang_tag, I##n>&
+#define SM_CONST1_K(name, k)                            \
+    template <SM_KIND_T_##k(1)>                         \
+    SHADER_MATH_INLINE auto name(SM_KIND_A_##k(1) a) {  \
+        return shader_result<lang_tag>(SM_NS::name(a)); \
+    }
+// the language's own take As&&
+#define SM_FORWARD_RESULT(name)                                      \
+    template <class... As>                                           \
+        requires(SM_NS::name##_call<As...> && requires(As&&... as) { \
+            { SM_NS::name(as...) } -> FloatOrDouble;                 \
+        })                                                           \
+    SHADER_MATH_INLINE auto name(As&&... as) {                       \
+        return shader_result<lang_tag>(SM_NS::name(as...));          \
+    }
+// modf(x, out ip), frexp(x, out e), ldexp(x, e)
+#define SM_CONST_LAST(name, k, O)                                         \
+    template <SM_KIND_T_##k(1), class B>                                  \
+        requires requires(SM_KIND_A_##k(1) a, O b) { SM_NS::name(a, b); } \
+    SHADER_MATH_INLINE auto name(SM_KIND_A_##k(1) a, O b) {               \
+        return shader_result<lang_tag>(SM_NS::name(a, b));                \
+    }
+// mix(x, y, a bool)
+#define SM_CONST_MIX(k, l)                                                            \
+    template <SM_KIND_T_##k(1), SM_KIND_T_##l(2), class C>                            \
+        requires requires(SM_KIND_A_##k(1) a, SM_KIND_A_##l(2) b, const C& c) {       \
+            { SM_NS::mix(a, b, c) } -> FloatOrDouble;                                 \
+        }                                                                             \
+    SHADER_MATH_INLINE auto mix(SM_KIND_A_##k(1) a, SM_KIND_A_##l(2) b, const C& c) { \
+        return shader_result<lang_tag>(SM_NS::mix(a, b, c));                          \
+    }
+// intBitsToFloat(i), asfloat(u) of a const variable
+#define SM_CONST_BITS(name, I) \
+    SHADER_MATH_INLINE auto name(const I& a) { return shader_result<lang_tag>(SM_NS::name(a)); }
+// m._12 of a const matrix
+#define SM_ELEM_FN1(name)                                              \
+    template <class T, int R, int C, int I, int J>                     \
+    SHADER_MATH_INLINE auto name(const mswz<T, R, C, I, J>& a) {       \
+        return shader_fn_result<lang_tag>(SM_NS::name(comp_value(a))); \
+    }
 // HLSL floor, ceil, round, trunc
 #define SM_WHOLE_FN(name)                                                               \
     template <class A>                                                                  \
@@ -941,6 +1015,10 @@ concept FloatOrDouble = std::is_same_v<R, float> || std::is_same_v<R, double> ||
     }                                                                                   \
     template <class T, int N, int I>                                                    \
     SHADER_MATH_INLINE auto name(const swz<T, N, lang_tag, I>& a) {                     \
+        return whole_result(SM_NS::name(comp_value(a)));                                \
+    }                                                                                   \
+    template <class T, int R, int C, int I, int J>                                      \
+    SHADER_MATH_INLINE auto name(const mswz<T, R, C, I, J>& a) {                        \
         return whole_result(SM_NS::name(comp_value(a)));                                \
     }                                                                                   \
     template <class T>                                                                  \
@@ -988,6 +1066,32 @@ SM_INT_FN2(atan2) SM_INT_FN2(fmod) SM_INT_FN2(ldexp) SM_INT_FN2(pow) SM_INT_FN2(
 SM_COMP_RESULT_IF(asdouble, sizeof...(As) == 2)
 SM_COMP_RESULT_IF(asfloat, sizeof...(As) == 1) SM_COMP_RESULT_IF(f16tof32, sizeof...(As) == 1)
 SM_COMP_RESULT(fma) SM_COMP_RESULT(mul) SM_COMP_RESULT(select)
+SM_COMP_RESULT(modf) SM_COMP_RESULT(frexp)
+SM_ELEM_FN1(abs) SM_ELEM_FN1(acos) SM_ELEM_FN1(asin) SM_ELEM_FN1(atan) SM_ELEM_FN1(cos)
+SM_ELEM_FN1(cosh) SM_ELEM_FN1(degrees) SM_ELEM_FN1(exp) SM_ELEM_FN1(exp2) SM_ELEM_FN1(frac)
+SM_ELEM_FN1(log) SM_ELEM_FN1(log10) SM_ELEM_FN1(log2) SM_ELEM_FN1(radians) SM_ELEM_FN1(rcp)
+SM_ELEM_FN1(rsqrt) SM_ELEM_FN1(saturate) SM_ELEM_FN1(sin) SM_ELEM_FN1(sinh) SM_ELEM_FN1(sqrt)
+SM_ELEM_FN1(tan) SM_ELEM_FN1(tanh)
+#if defined(SHADER_MATH_HAS_HALF)
+SM_COMP_RESULT_IF(asfloat16, sizeof...(As) == 1) SM_CONST_RESULT1(asfloat16, HlslBits16Call)
+#endif
+SM_CONST_RESULT1(asfloat, HlslBits32Call) SM_CONST_RESULT1(f16tof32, HlslCall)
+SM_CONST_RESULT(asdouble, HlslCallOf, 2,) SM_CONST_RESULT(fma, HlslFmaCall, )
+SM_CONST_RESULT_OUT(modf) SM_CONST_RESULT_OUT(frexp)
+template <class A, class B>
+    requires(HlslArg<A> && HlslArg<B> && (std::is_class_v<A> || std::is_class_v<B>) && requires(const A& a, const B& b) {
+        { hlsl::mul(a, b) } -> FloatOrDouble;
+    })
+SHADER_MATH_INLINE auto mul(const A& a, const B& b) {
+    return shader_result<lang_tag>(hlsl::mul(a, b));
+}
+template <class M, class A, class B>
+    requires(HlslSelectCall<M, A, B> && (std::is_class_v<A> || std::is_class_v<B>) && requires(const M& c, const A& a, const B& b) {
+        { hlsl::select(c, a, b) } -> FloatOrDouble;
+    })
+SHADER_MATH_INLINE auto select(const M& c, const A& a, const B& b) {
+    return shader_result<lang_tag>(hlsl::select(c, a, b));
+}
 template <int N, FloatOrDouble T>
 SHADER_MATH_INLINE auto determinant(const hlsl::matrix<T, N, N>& m) {
     return shader_result<lang_tag>(hlsl::determinant(m));
@@ -1012,7 +1116,33 @@ SM_INT_FN1(exp) SM_INT_FN1(exp2) SM_INT_FN1(floor) SM_INT_FN1(fract) SM_INT_FN1(
 SM_INT_FN1(log) SM_INT_FN1(log2) SM_INT_FN1(radians) SM_INT_FN1(round) SM_INT_FN1(roundEven)
 SM_INT_FN1(sin) SM_INT_FN1(sinh) SM_INT_FN1(sqrt) SM_INT_FN1(tan) SM_INT_FN1(tanh) SM_INT_FN1(trunc)
 SM_INT_FN2(atan) SM_INT_FN2(mod) SM_INT_FN2(pow) SM_INT_FN2(step)
-SM_COMP_RESULT(mix)
+SM_COMP_RESULT(mix) SM_COMP_RESULT(modf) SM_COMP_RESULT(frexp) SM_COMP_RESULT(ldexp)
+SM_FORWARD_RESULT(normalize) SM_FORWARD_RESULT(reflect) SM_FORWARD_RESULT(refract) SM_FORWARD_RESULT(faceforward)
+SM_CONST_LAST(ldexp, S, B) SM_CONST_LAST(ldexp, V, B)
+SM_CONST_LAST(modf, S, B&) SM_CONST_LAST(modf, V, B&) SM_CONST_LAST(frexp, S, B&) SM_CONST_LAST(frexp, V, B&)
+// next to frexp(x, int&) of the language
+template <class T>
+SHADER_MATH_INLINE auto frexp(const shader_scalar<T, lang_tag>& a, int& e) {
+    return shader_result<lang_tag>(glsl::frexp(a, e));
+}
+template <class T, int N, int I>
+SHADER_MATH_INLINE auto frexp(const swz<T, N, lang_tag, I>& a, int& e) {
+    return shader_result<lang_tag>(glsl::frexp(a, e));
+}
+SM_CONST_MIX(S, S) SM_CONST_MIX(S, V) SM_CONST_MIX(V, S) SM_CONST_MIX(V, V)
+SM_CONST_MIX(S, B) SM_CONST_MIX(V, B) SM_CONST_MIX(B, S) SM_CONST_MIX(B, V)
+SM_CONST_BITS(intBitsToFloat, int) SM_CONST_BITS(uintBitsToFloat, int) SM_CONST_BITS(uintBitsToFloat, unsigned)
+SM_CONST1_K(intBitsToFloat, V) SM_CONST1_K(uintBitsToFloat, V)
+#if defined(SHADER_MATH_HAS_HALF)
+SM_COMP_RESULT_IF(int16BitsToFloat16, sizeof...(As) == 1) SM_COMP_RESULT_IF(uint16BitsToFloat16, sizeof...(As) == 1)
+SM_CONST_BITS(int16BitsToFloat16, std::int16_t) SM_CONST_BITS(uint16BitsToFloat16, std::uint16_t)
+SM_CONST1_K(int16BitsToFloat16, V) SM_CONST1_K(uint16BitsToFloat16, V)
+#endif
+template <class A>
+    requires(VecArg<A, unsigned, 2, lang_tag> && !std::is_arithmetic_v<A>)
+SHADER_MATH_INLINE auto packDouble2x32(const A& a) {
+    return shader_result<lang_tag>(glsl::packDouble2x32(a));
+}
 SM_COMP_RESULT_IF(packDouble2x32, sizeof...(As) == 1)
 SM_COMP_RESULT_IF(intBitsToFloat, sizeof...(As) == 1)
 SM_COMP_RESULT_IF(uintBitsToFloat, sizeof...(As) == 1)
@@ -1030,6 +1160,21 @@ SHADER_MATH_INLINE auto determinant(const glsl::matrix<N, N, T>& m) {
 #undef SM_COMP_RESULT
 #undef SM_COMP_RESULT_IF
 #undef SM_WHOLE_FN
+#undef SM_CONST_RESULT1
+#undef SM_CONST_RESULT
+#undef SM_CONST_RESULT_OUT
+#undef SM_KIND_T_B
+#undef SM_KIND_A_B
+#undef SM_KIND_T_S
+#undef SM_KIND_A_S
+#undef SM_KIND_T_V
+#undef SM_KIND_A_V
+#undef SM_CONST1_K
+#undef SM_FORWARD_RESULT
+#undef SM_CONST_LAST
+#undef SM_CONST_MIX
+#undef SM_CONST_BITS
+#undef SM_ELEM_FN1
 #undef SM_INT_FN1
 #undef SM_INT_FN1_OF
 #undef SM_INT_FN2

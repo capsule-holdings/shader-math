@@ -226,6 +226,18 @@ using sign_elem_t = std::conditional_t<is_glsl_v<Lg>, A, std::int32_t>;
         return ::shader_math::detail::core::name(static_cast<As&&>(as)...);                   \
     }
 
+// ... with its constraints as a concept, name_call, which syntax.hpp narrows
+#define SHADER_MATH_LANG_FORWARD_CALL(name)                                              \
+    template <class... As>                                                               \
+    concept name##_call = ::shader_math::detail::FnArgs<lang_tag, As...> &&              \
+                          ::shader_math::detail::ArgsOf<lang_tag, std::remove_cvref_t<As>...> && \
+                          requires(As&&... as) { ::shader_math::detail::core::name(static_cast<As&&>(as)...); }; \
+    template <class... As>                                                               \
+        requires name##_call<As...>                                                      \
+    SHADER_MATH_INLINE decltype(auto) name(As&&... as) {                                 \
+        return ::shader_math::detail::core::name(static_cast<As&&>(as)...);              \
+    }
+
 // ... for a function that syntax.hpp overloads for scalar calls with a
 // shader_scalar: As&& would be the better match for a variable
 #define SHADER_MATH_LANG_FORWARD_FN(name) \

@@ -1515,3 +1515,140 @@ struct P { f16vec3 o; float16_t t; };
 float16_t c2(float16_t h, f16vec3 v) { P p = P(v, h); p.t *= p.o.x; p.o *= p.t; float16_t a[2]; a[0] = h; a[1] = p.t; return a[0] + a[1] + p.o.y; }
 const float16_t KH = float16_t(0.1);
 float16_t c3(float16_t h) { return h * KH; }
+
+//@ ways_se_assign
+float a2(vec3 v) { vec3 w; w.x = w.y = w.z = v.x * 2.0; return dot(w, v); }
+int a6(int i) { int k = i++; k += i--; return k * 16 + i; }
+vec2 a7(vec2 v) { vec2 a = v, b = a; a.xy = b.yx; b = a.yx; b += (a *= 2.0); return a + b * 10.0; }
+float a8(vec3 v) { float s = 0.0; int i = 0; while (i < 3) s += v[i++]; return s; }
+float a9(vec3 v) { int i = 2; float s = 0.0; do { s = s * 2.0 + v[i]; } while (--i >= 0); return s; }
+
+//@ ways_se_cond_side
+int g_n(inout int n) { n++; return n; }
+int b1(int i, bool c) { int n = i; int r = c ? g_n(n) : 5; return r * 100 + n; }
+int b2(int i, bool c) { int n = i; bool r = c && g_n(n) > 3; return (r ? 1000 : 0) + n; }
+int b3(int i, bool c) { int n = i; bool r = c || g_n(n) > 3; return (r ? 1000 : 0) + n; }
+float b4(float a, float b) { float m = a; if ((m = max(a, b)) > 1.0) m -= 1.0; return m; }
+
+//@ ways_out_conv
+void oc1(out int i, out float f, out uint u) { i = 3; f = 2; u = 5; }
+void oc2(inout float v) { v = v * 1.5 + 0.25; }
+void oc3(out vec3 v) { v = vec3(1.5, 2.5, 3.5); }
+void oc4(inout ivec3 v, int k) { v += k; v.zx = v.xz; }
+float c1(float s) { float i, f; int k; uint u; oc1(k, f, u); i = k; return i + f * 10.0 + u * 100.0 + s; }
+float c2(vec3 v) { oc2(v.y); oc2(v.z); return dot(v, vec3(1, 10, 100)); }
+vec3 c3(mat2x3 m) { oc3(m[1]); return m[0] + m[1]; }
+ivec3 c4(ivec3 v) { oc4(v, v.y); return v; }
+vec2 c6(float a[3]) { oc2(a[1]); oc2(a[2]); return vec2(a[0] + a[1], a[2]); }
+
+//@ ways_bits_expr
+uint d1(uint a, uint b) { return a & b | a ^ b << 2; }
+uint d2(uint a, int s) { return ~a >> s ^ a << (s & 3); }
+int d3(int a, int b) { return a - b >> 1 | -a >> 2; }
+uvec3 d4(uvec3 a, uvec3 b) { a ^= b; b ^= a; a ^= b; return a * 100u + b; }
+uint d5(uint x) { x |= x >> 1; x |= x >> 2; x |= x >> 4; return x + 1u; }
+uint d7(uint a) { return (a & 1u) == 0u ? a >> 1 : (a >> 1) ^ 0xEDB88320u; }
+ivec3 d8(ivec3 a) { return a << ivec3(1, 2, 3) | a >> 1 & 3; }
+uvec2 d9(uvec2 a) { a <<= 2; a |= 1u; a >>= uvec2(0, 1); return ~a; }
+
+//@ ways_ctor_forms
+mat2 h1(vec4 v) { return mat2(v); }
+mat2 h2(vec2 a, vec2 b) { return mat2(a, b); }
+mat3 h3(vec3 a, float s) { return mat3(a, s, a.xy, a.z, 1, s); }
+vec4 h4(vec2 a) { return vec4(a, 1, true); }
+ivec3 h5(vec3 a) { return ivec3(a); }
+vec3 h6(int a, uint b, bool c) { return vec3(a, b, c); }
+vec4 h7(mat2 m) { return vec4(m); }
+vec3 h8(mat3 m) { return vec3(m[1]) + vec3(m); }
+mat4 h9(mat2 m) { return mat4(m); }
+mat2 h10(mat4 m) { return mat2(m); }
+mat3x2 h11(vec2 a, vec4 b) { return mat3x2(a, b); }
+vec3 h12(vec4 v) { return vec3(v) + vec2(v).yxy; }
+float h13(vec3 v) { return float(v) + int(v) + float(mat2(v, 1)); }
+
+//@ ways_switch_more
+int m1(int i) { int r = 0; switch (i & 7) { case 0: case 1: r = 1; break; case 2: { int t = i * 2; r = t; } break; case 3: default: r = 9; break; case 5: r = 5; break; } return r; }
+float m2(uint i, float s) { switch (i % 3u) { case 0u: return s; case 1u: s *= 2.0; break; default: s = -s; break; } return s + 1.0; }
+int m3(int i) { int n = 0; for (int k = 0; k < 6; k++) { switch (k) { case 1: continue; case 3: n += 100; break; default: n += k; break; } n *= 2; if (n > 500) break; } return n + i; }
+int m4(int i) { int n = 1; switch (i & 3) { case 0: n += 1; case 1: n *= 3; case 2: n += 10; break; case 3: n = -n; } return n; }
+
+//@ ways_static_state
+int s_n = 0;
+vec3 s_v = vec3(1, 2, 3);
+float n2(float s) { s_v = vec3(1, 2, 3); s_v *= s; s_v.xy = s_v.yx; return dot(s_v, vec3(1, 10, 100)); }
+
+//@ ways_tern_nest
+float p1(float a, float b) { return a > b ? a > 1. ? 1. : a : b > 1. ? 2. : b; }
+vec3 p2(vec3 a, vec3 b) { return mix(b, a, greaterThan(a, b)); }
+vec2 p4(vec3 a, bool c) { return (c ? a.xy : a.zx).yx; }
+float p5(float a, int i) { return i > 3 ? i : a; }
+float p6(float a, uint i) { return i > 3u ? i : a * 0.1; }
+mat3 p8(mat3 a, mat3 b, bool c) { return c ? a * 2.0 : b; }
+
+//@ ways_num_lit
+float q1(float a) { return a * 1e-2 + .5e1 + 1.e-1f + 0x1F + 010 + 1E+2; }
+uint q2(uint a) { return a + 0xFFu + 4294967295u + 0x80000000u; }
+int q3(int a) { return a * -3 + - -2 + ~1; }
+float q4(float a) { return a / 3 + 1 / 2 + 1 / 2. + 7 % 4; }
+
+//@ ways_mul_forms
+vec2 r4(mat3x2 m, vec3 v) { return m * v * (v * transpose(m)); }
+mat3 r5(mat2x3 a, mat3x2 b) { return a * b; }
+mat2 r6(mat2 m, float s) { return m * s + s * m + m * m + matrixCompMult(m, m); }
+vec4 r9(mat4 m, vec3 p) { return m * vec4(p, 1) + vec4(p, 0) * m; }
+vec3 r10(mat3 m, vec3 v) { v *= m; return v; }
+mat3 r11(vec3 a, vec3 b) { return outerProduct(a, b) / 2.0 + 1.0; }
+mat3 r12(mat3 a, mat3 b) { a *= b; a /= 2.0; a -= b; return a; }
+
+//@ ways_mat_write
+mat3 t1(mat3 m, int i) { m[i][1] = 5.0; m[1][i] += 2.0; m[i].zx = m[2].xy; return m; }
+mat3 t2(mat3 m) { vec3 r = m[0]; m[0] = m[2]; m[2] = r; m[1] *= -1.0; return m; }
+mat4 t4(mat4 m) { m[3] = vec4(m[0].xyz, 1); m[0].w = 0.0; m[1].y = m[2].z = 1.0; return m; }
+mat3 t5(mat3 m) { m = -m; m++; m /= 2.0; m -= 0.5; return m; }
+bool t6(mat2 a, mat2 b) { return a == a && a != b; }
+
+//@ ways_frac_mod
+float u1(float a) { return fract(a) + fract(-a) * 10.0; }
+vec3 u2(vec3 a, vec3 b) { return mod(a, b) + mod(a, 2.0); }
+int u4(int a, int b) { return a % (b + 1) + a / (b + 1) * 100; }
+
+//@ ways_bool_vec
+bool x1(vec3 a, vec3 b) { return all(lessThan(a, b)) || any(greaterThan(a, b * 2.0)); }
+ivec3 x2(ivec3 a) { bvec3 b = greaterThan(a, ivec3(7)); return ivec3(b) * ivec3(1, 2, 4); }
+vec3 x3(vec3 a) { return vec3(greaterThan(a, vec3(0))) * a + vec3(lessThan(a, vec3(0))) * 2.0; }
+float x4(bool a, bool b) { return float(a) + float(b) * 2.5 + float(!a); }
+bvec3 x5(bvec3 a, bool b) { a.x = b; a.yz = a.xy; return a; }
+bool x8(int a, int b, int c) { return a < b == b < c; }
+
+//@ ways_num_conv
+float z1(uint a) { return a - 20u; }
+float z2(int a) { return (a - 20) * 0.5; }
+float z6(int a, int b) { return float(a) / (b + 1) + a / (b + 1) + a / (b + 1.0); }
+vec2 z8(ivec2 a) { vec2 r = a; r /= 3; r += a / 3; return r; }
+vec3 z9(ivec3 a, vec3 b) { return a * b + a + b * 2; }
+uint z10(int a, uint b) { return a + b * 2; }
+
+//@ ways_builtin_more
+float aa1(vec3 a, vec3 b) { return distance(a, b) + length(a - b) + dot(normalize(a + 4.0), b); }
+vec3 aa2(vec3 a) { return sign(a) * floor(abs(a)) + ceil(a) - trunc(a); }
+vec2 aa3(vec2 a) { return clamp(a, vec2(0), vec2(1, 2)) + smoothstep(vec2(0), vec2(1), a) + step(vec2(.5), a); }
+int aa4(int a) { return findLSB(a) + findMSB(a) * 100 + bitCount(a) * 10000; }
+uvec2 aa5(uvec2 a) { return bitfieldReverse(a) >> 24 | bitfieldExtract(a, 1, 2) << 10; }
+ivec3 aa6(ivec3 a, int b) { return max(a, b) * min(a, ivec3(b)) + clamp(a, 2, 9) + abs(a - 8) * sign(a - 8); }
+vec4 aa7(uint p) { return unpackUnorm4x8(p * 16777u) + unpackSnorm4x8(p * 7777777u); }
+uint aa8(vec4 v) { return packUnorm4x8(v) ^ packSnorm4x8(v); }
+
+//@ const_calls
+float a1(const vec3 v, const float s, const bool b) { return fract(mix(s, v.x, b) * 433.7) + fract(mix(v.y, s, b) * 77.3); }
+float a2(float s, vec3 v) { return fract(normalize(s) * 0.3) + fract(reflect(s, v.x) * 0.3) + fract(faceforward(s, v.x, v.y) * 77.3) + fract(refract(v.x * 0.1, v.y * 0.1, 0.9) * 433.7); }
+float a3(const float s, const vec3 v) { return fract(normalize(s) * 0.3) + fract(reflect(s, v.x) * 0.3) + fract(faceforward(s, v.x, v.y) * 77.3); }
+float a4(float s, const int e) { return fract(ldexp(s, 2) * 433.7) + fract(ldexp(s, e) * 0.37); }
+float a5(const vec3 v, const float s) { float i; int e; float r = fract(modf(s, i) * 433.7); r += fract(modf(v.y, i) * 91.7); r += i; r += fract(frexp(s, e) * 433.7); return r + e; }
+float a6(float s) { float i; int e; float r = fract(modf(s, i) * 433.7); r += i; r += fract(frexp(s + 7.0, e) * 433.7); return r + e; }
+float a7(const uint u) { const uint k = (u * 77777u) & 0x7fffffu | 0x3f800000u; const int j = int(k); return fract(uintBitsToFloat(k) * 433.7) + fract(intBitsToFloat(j) * 77.3); }
+bool a8(const uvec3 u) { const uvec3 k = u | 0x3f800001u; return uintBitsToFloat(k.x) * 0.1 == float(uintBitsToFloat(k.x)) * float(0.1); }
+
+//@ const_dbl_calls
+double b1(const dvec3 v, const double d, const float s, const bool b) { return mix(d, v.x, b) * s + reflect(d, v.y) * s + faceforward(d, v.x, v.y) * s; }
+double b2(double d, const double c, const int e, float s) { double i; double r = ldexp(d, 3) * s + ldexp(c, e) * s + modf(d, i) * s; r += i; r += modf(c, i) * s; return r + i; }
+double b3(const uvec2 u, const float s) { const uvec2 k = uvec2(u.x, 0x3ff00000u); return packDouble2x32(k) * s; }

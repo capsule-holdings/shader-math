@@ -326,6 +326,18 @@ bool int_compares(int3 i) {
     i.x = 16777217;  // 16777216 as a float
     return i.x == 16777216.0 && !(i.x > 16777216.0);
 }
+// what a function gives for const arguments is no C++ float, which would compute with 0.1 in double
+bool const_results(const float3 v, const float s, const float3x3 m, const bool b, const uint u) {
+    const uint bits = u | 0x3f800001u;
+    float whole, e;
+    return mul(v, v) * 0.1 == float(mul(v, v)) * float(0.1) && mul(s, v.x) * 0.1 == float(mul(s, v.x)) * float(0.1) &&
+           select(b, s, v.y) * 0.1 == float(select(b, s, v.y)) * float(0.1) && abs(m._12) * 0.1 == float(abs(m._12)) * float(0.1) &&
+           asfloat(bits) * 0.1 == float(asfloat(bits)) * float(0.1) && modf(s, whole) * 0.1 == float(modf(s, whole)) * float(0.1) &&
+           frexp(s, e) * 0.1 == float(frexp(s, e)) * float(0.1);
+}
+bool const_double_results(const double3 v, const double d, const float s) {
+    return mul(v, v) * s == double(mul(v, v)) * double(s) && fma(d, d, v.x) * s == double(fma(d, d, v.x)) * double(s);
+}
 // the C library's pow gives -27 for the first, and a double
 bool int_functions(int i) {
     int n = pow(2, i) + 1;
@@ -516,6 +528,15 @@ double user_names(dvec3 v) {  // its own variables may have the names
 }
 double det(dmat2 m, float b) { return determinant(m) * b; }
 // v.x * 0.1 would be a C++ double, and v.x < 0.1 compare with one
+bool const_results(const vec3 v, const float s, const bool b, const uint u) {
+    const uint bits = u | 0x3f800001u;
+    float whole;
+    int e;
+    return mix(s, v.y, b) * 0.1 == float(mix(s, v.y, b)) * float(0.1) && uintBitsToFloat(bits) * 0.1 == float(uintBitsToFloat(bits)) * float(0.1) &&
+           modf(s, whole) * 0.1 == float(modf(s, whole)) * float(0.1) && frexp(s, e) * 0.1 == float(frexp(s, e)) * float(0.1) &&
+           ldexp(s, 2) * 0.1 == float(ldexp(s, 2)) * float(0.1) && reflect(s, v.x) * 0.1 == float(reflect(s, v.x)) * float(0.1) &&
+           faceforward(s, v.x, v.y) * 0.1 == float(faceforward(s, v.x, v.y)) * float(0.1);
+}
 bool int_functions(int i) {
     return isnan(pow(-i, 3)) && fract(sqrt(i) * 433.7) == fract(sqrt(float(i)) * 433.7) && sin(i) == sin(float(i)) && mod(i, 2) == 1.0;
 }
@@ -609,8 +630,11 @@ void test_syntax() {
             const shader_math::hlsl::float3 hv(u, w, 1.0f);
             const shader_math::glsl::vec3 gv(u, w, 1.0f);
             CHECK(hlsl_code::int_compares(shader_math::hlsl::int3(0)));
+            CHECK(hlsl_code::const_results(shader_math::hlsl::float3(0.3f, 0.7f, 1.9f), 1.7f, shader_math::hlsl::float3x3(1, 0.7f, 2, 3, 4, 5, 6, 7, 8), true, 12345u));
+            CHECK(hlsl_code::const_double_results(shader_math::hlsl::double3(0.3, 0.7, 1.9), 1.7, 0.1f));
             CHECK(hlsl_code::int_functions(3));
             CHECK(glsl_code::int_functions(3));
+            CHECK(glsl_code::const_results(shader_math::glsl::vec3(0.3f, 0.7f, 1.9f), 1.7f, true, 12345u));
             CHECK(hlsl_code::long_literal(shader_math::hlsl::double3(0.0), 0.0));
             CHECK(static_cast<float>(hlsl_code::comp_product(hv)) == fr(p));
             CHECK(static_cast<float>(glsl_code::comp_product(gv)) == fr(p));

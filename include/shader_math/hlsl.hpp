@@ -1276,10 +1276,16 @@ SM_HLSL_INT_SCALARS(tanh, float)
 SM_HLSL_INT_SCALARS(trunc, float)
 
 // fma: double arguments only (next to literals), exact single rounding
+}  // namespace hlsl
+namespace detail {
+// syntax.hpp adds overloads with narrower constraints, hence the concepts here
 template <class... As>
-    requires(detail::HlslCallOf<3, As...> &&
-             ((std::is_same_v<detail::helem_t<As>, double> || detail::harg<As>::literal) && ...) &&
-             (std::is_same_v<detail::helem_t<As>, double> || ...))
+concept HlslFmaCall = HlslCallOf<3, As...> && ((std::is_same_v<helem_t<As>, double> || harg<As>::literal) && ...) &&
+                      (std::is_same_v<helem_t<As>, double> || ...);
+}  // namespace detail
+namespace hlsl {
+template <class... As>
+    requires detail::HlslFmaCall<As...>
 SHADER_MATH_INLINE auto fma(const As&... as) {
     return detail::hmap<double, detail::hfn_shape<As...>()>(
         [](const auto& x, const auto& y, const auto& z) { return detail::core::mad_impl(x, y, z); },
@@ -1585,11 +1591,13 @@ template <class T>
 SHADER_MATH_INLINE auto hselect(const T& c, const auto& x, const auto& y) {
     return core::select_impl(hmask(c), hlanes(x), hlanes(y));
 }
+template <class M, class A, class B>
+concept HlslSelectCall = hselect_shape<M, A, B>() != 0;
 }  // namespace detail
 namespace hlsl {
 // select(cond, a, b) (HLSL 2021): a where cond is true (not zero), else b
 template <class M, class A, class B>
-    requires(detail::hselect_shape<M, A, B>() != 0)
+    requires detail::HlslSelectCall<M, A, B>
 SHADER_MATH_INLINE auto select(const M& cond, const A& a, const B& b)
     SHADER_MATH_WARN_INT_CUT(SM_HLSL_CUT(A, a, hcommon_t<A, B>))
     SHADER_MATH_WARN_INT_CUT(SM_HLSL_CUT(B, b, hcommon_t<A, B>)) {
@@ -1649,6 +1657,10 @@ template <class A>
 inline constexpr bool hbits16_v = is_bits16_v<helem_t<A>> || std::is_same_v<std::remove_cvref_t<A>, int>;
 template <class A>
 using hbits16_t = std::conditional_t<is_bits16_v<helem_t<A>>, helem_t<A>, std::int16_t>;
+template <class A>
+concept HlslBits32Call = HlslCall<A> && hbits32_v<A>;
+template <class A>
+concept HlslBits16Call = HlslCall<A> && hbits16_v<A>;
 }  // namespace detail
 namespace hlsl {
 // asint / asuint / asfloat: the same bits as another 32-bit type; asint16 /
@@ -1656,18 +1668,18 @@ namespace hlsl {
 // one, which C++ promotes in every operation (asfloat16(asuint16(h) >> 1))
 #define SM_HLSL_BITCAST(name, U, cond, From)                                             \
     template <class A>                                                                   \
-        requires(detail::HlslCall<A> && cond)                                            \
+        requires cond<A>                                                                 \
     SHADER_MATH_INLINE auto name(const A& a) {                                           \
         using E = From;                                                                  \
         return detail::hmap_lanes<E, U>([](E x) { return detail::bitcast_lane<U>(x); }, a); \
     }
-SM_HLSL_BITCAST(asint, int, detail::hbits32_v<A>, detail::hbits32_t<A>)
-SM_HLSL_BITCAST(asuint, uint, detail::hbits32_v<A>, detail::hbits32_t<A>)
-SM_HLSL_BITCAST(asfloat, float, detail::hbits32_v<A>, detail::hbits32_t<A>)
-SM_HLSL_BITCAST(asint16, int16_t, detail::hbits16_v<A>, detail::hbits16_t<A>)
-SM_HLSL_BITCAST(asuint16, uint16_t, detail::hbits16_v<A>, detail::hbits16_t<A>)
+SM_HLSL_BITCAST(asint, int, detail::HlslBits32Call, detail::hbits32_t<A>)
+SM_HLSL_BITCAST(asuint, uint, detail::HlslBits32Call, detail::hbits32_t<A>)
+SM_HLSL_BITCAST(asfloat, float, detail::HlslBits32Call, detail::hbits32_t<A>)
+SM_HLSL_BITCAST(asint16, int16_t, detail::HlslBits16Call, detail::hbits16_t<A>)
+SM_HLSL_BITCAST(asuint16, uint16_t, detail::HlslBits16Call, detail::hbits16_t<A>)
 #if defined(SHADER_MATH_HAS_HALF)
-SM_HLSL_BITCAST(asfloat16, detail::half_t, detail::hbits16_v<A>, detail::hbits16_t<A>)
+SM_HLSL_BITCAST(asfloat16, detail::half_t, detail::HlslBits16Call, detail::hbits16_t<A>)
 #endif
 #undef SM_HLSL_BITCAST
 

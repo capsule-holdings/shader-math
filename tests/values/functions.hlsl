@@ -2176,3 +2176,181 @@ float d1(int i, uint u) { i &= 15; u &= 7; return pow(i + 1, 2.5) * 0.1 + atan2(
 float d2(int i) { i &= 7; return pow(-1 - i, 3); }
 int d3(int i) { i &= 15; int a = pow(i, 2) + 0.5, b = pow(2, i) - 0.5, c = fmod(i, 4); return a + b * 2 + c; }
 float d4(int i, float s, bool c) { i &= 7; s = abs(s) + 1; return pow(i, s) + pow(s, i) + (c ? pow(i, 2) : 0.0) + (c ? 1.0 : pow(2, i)) + (c ? pow(i, 2) : s); }
+
+//@ ways_se_assign
+float a2(float3 v) { float3 w; w.x = w.y = w.z = v.x * 2; return dot(w, v); }
+float3 a3(float3 v) { float3 w = v; (w += 1).x *= 3; return w; }
+float a4(float a) { float b = a; b -= b *= 2; return b; }
+int a5(int i) { int j = i; j = j++ + 1; return j; }
+int a6(int i) { int k = i++; k += i--; return k * 16 + i; }
+float a8(float3 v) { float s = 0; int i = 0; while (i < 3) s += v[i++]; return s; }
+float a9(float3 v) { int i = 2; float s = 0; do { s = s * 2 + v[i]; } while (--i >= 0); return s; }
+
+//@ ways_se_cond_side
+int g_n(inout int n) { n++; return n; }
+int b1(int i, bool c) { int n = i; int r = c ? g_n(n) : 5; return r * 100 + n; }
+int b2(int i, bool c) { int n = i; bool r = c && g_n(n) > 3; return (r ? 1000 : 0) + n; }
+int b3(int i, bool c) { int n = i; bool r = c || g_n(n) > 3; return (r ? 1000 : 0) + n; }
+float b4(float a, float b) { float m = a; if ((m = max(a, b)) > 1) m -= 1; return m; }
+int b5(int a, int b) { int n = 0; for (int i = 0, j = b; i < j; i++, j--) n += i * j; return n + a; }
+
+//@ ways_out_conv
+void oc1(out int i, out float f, out uint u) { i = 3.7; f = 2; u = 5; }
+void oc2(inout float v) { v = v * 1.5 + 0.25; }
+void oc3(out float3 v) { v = float3(1.5, 2.5, 3.5); }
+void oc4(inout int3 v, int k) { v += k; v.zx = v.xz; }
+float c1(float s) { int i; float f; uint u; oc1(i, f, u); return i + f * 10 + u * 100 + s; }
+float c2(float3 v) { oc2(v.y); oc2(v.z); return dot(v, float3(1, 10, 100)); }
+float3 c3(float2x3 m) { oc3(m[1]); return m[0] + m[1]; }
+int3 c4(int3 v) { oc4(v, v.y); return v; }
+float2 c6(float a[3]) { oc2(a[1]); oc2(a[2]); return float2(a[0] + a[1], a[2]); }
+
+//@ ways_bits_expr
+uint d1(uint a, uint b) { return a & b | a ^ b << 2; }
+uint d2(uint a, int s) { return ~a >> s ^ a << (s & 3); }
+int d3(int a, int b) { return a - b >> 1 | -a >> 2; }
+uint3 d4(uint3 a, uint3 b) { a ^= b; b ^= a; a ^= b; return a * 100 + b; }
+uint d5(uint x) { x |= x >> 1; x |= x >> 2; x |= x >> 4; return x + 1; }
+uint d7(uint a) { return (a & 1) == 0 ? a >> 1 : (a >> 1) ^ 0xEDB88320u; }
+uint d8(uint n) { uint c = n; for (int k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1; return c; }
+int d9(int a, uint b) { return a & b; }
+bool d10(int a, int b) { return a & b == 1; }
+int d11(bool a, bool b) { return a ^ b | a & b; }
+int d12(bool3 b) { return dot(b, int3(1, 2, 4)); }
+
+//@ ways_init_forms
+float2x2 h1(float4 v) { float2x2 m = { v }; return m; }
+float2x2 h2(float2 a, float2 b) { float2x2 m = { a, b }; return m; }
+float3x3 h3(float3 a, float s) { float3x3 m = { a, s, a.xy, a.z, 1, s }; return m; }
+float4 h4(float2 a) { float4 v = { a, 1, 2 }; return v; }
+int3 h5(float3 a) { int3 v = { a }; return v; }
+float3 h6(int a, uint b, bool c) { float3 v = { a, b, c }; return v; }
+float4 h7(float3 a) { const float4 v = { a.zyx * 2, dot(a, a) }; return v.wzyx; }
+
+//@ ways_cast_forms
+float3 k1(float4 v) { return (float3)v; }
+float3 k2(float4x4 m) { return (float3)m[1]; }
+float2x2 k3(float4x4 m) { return (float2x2)m; }
+float4 k4(float2x2 m) { return (float4)m; }
+float2x2 k5(float4 v) { return (float2x2)v; }
+int3 k6(bool3 b) { return (int3)b * 2 + (int)b.x; }
+bool3 k7(float3 v) { return (bool3)floor(v); }
+uint3 k8(int3 v) { return (uint3)(v - 20); }
+float k9(float3 v) { return (float)v + (int)v.y + (uint)v.z; }
+int k11(float a) { return (int)a * 2 + (int)(a * 2) + int(-a); }
+float3 k12(int i) { return ((float3)i).xyz / 2; }
+
+//@ ways_switch_more
+int m1(int i) { int r = 0; switch (i & 7) { case 0: case 1: r = 1; break; case 2: { int t = i * 2; r = t; } break; case 3: default: r = 9; break; case 5: r = 5; break; } return r; }
+float m2(uint i, float s) { switch (i % 3u) { case 0u: return s; case 1u: s *= 2; break; default: s = -s; break; } return s + 1; }
+int m3(int i) { int n = 0; for (int k = 0; k < 6; k++) { switch (k) { case 1: continue; case 3: n += 100; break; default: n += k; break; } n *= 2; if (n > 500) break; } return n + i; }
+
+//@ ways_static_state
+static int s_n = 0;
+static float3 s_v = float3(1, 2, 3);
+static const float s_w[4] = { 0.1, 0.2, 0.3, 0.4 };
+float n2(float s) { s_v = float3(1, 2, 3); s_v *= s; s_v.xy = s_v.yx; return dot(s_v, float3(1, 10, 100)); }
+float n3(float4 v) { float r = 0; [unroll] for (uint i = 0; i < 4; ++i) r += v[i] * s_w[i]; return r; }
+
+//@ ways_tern_nest
+float p1(float a, float b) { return a > b ? a > 1 ? 1 : a : b > 1 ? 2 : b; }
+float3 p3(float3 a, bool c) { return c ? a : 1; }
+float3 p4(float3 a, bool c) { return (c ? a.xy : a.zx).yxy; }
+float p5(float a, int i) { return i > 3 ? i : a; }
+int p7(float a) { return a > 0 ? 1 : a < 0 ? -1 : 0; }
+float3x3 p8(float3x3 a, float3x3 b, bool c) { return c ? a * 2 : b; }
+
+//@ ways_num_lit
+float q1(float a) { return a * 1e-2 + .5e1 + 1.e-1f + 0x1F + 010 + 1e3h; }
+uint q2(uint a) { return a + 0xFFu + 4294967295 + 0x80000000; }
+int q3(int a) { return a * -3 + - -2 + ~1 + !0; }
+float q4(float a) { return a / 3 + 1 / 2 + 1 / 2. + 7 % 4; }
+float q5(float a) { return -a * -2 - -a + +a; }
+
+//@ ways_mul_forms
+float r1(float3 a, float3 b) { return mul(a, b); }
+float3 r2(float3 a, float s) { return mul(a, s) + mul(s, a); }
+float2 r4(float2x3 m, float3 v) { return mul(m, v) * mul(v, transpose(m)); }
+float3x3 r5(float3x2 a, float2x3 b) { return mul(a, b); }
+float2x2 r6(float2x2 m, float s) { return mul(m, s) + mul(s, m) + m * m; }
+float r7(float1x3 a, float3x1 b) { return mul(a, b); }
+float3x3 r8(float3 a, float3 b) { return mul((float3x1)a, (float1x3)b); }
+float4 r9(float4x4 m, float3 p) { return mul(m, float4(p, 1)) + mul(float4(p, 0), m); }
+
+//@ ways_mat_write
+float3x3 t1(float3x3 m, int i) { m[i][1] = 5; m[1][i] += 2; m[i].zx = m[2].xy; return m; }
+float3x3 t2(float3x3 m) { float3 r = m[0]; m[0] = m[2]; m[2] = r; m[1] *= -1; return m; }
+float2x3 t3(float2x3 m) { m._11_23 = m._23_11; m._m01 = m._m12 * 2; return m; }
+float4x4 t4(float4x4 m) { m[3] = float4(m[0].xyz, 1); m[0].w = 0; m._22 = m._33 = 1; return m; }
+float3x3 t5(float3x3 m) { m = -m; m++; m /= 2; m -= 0.5; return m; }
+
+//@ ways_frac_mod
+float u1(float a) { return frac(a) + frac(-a) * 10; }
+float3 u2(float3 a, float3 b) { return a % b; }
+float u3(float a) { return fmod(a, 1) + fmod(-a, 1); }
+int3 u4(int3 a, int b) { return (a - 8) % (b + 1) + (a - 8) / (b + 1) * 100; }
+float u5(float a) { a %= 2; return a; }
+float3 u6(float3 a) { a %= 0.75; return a; }
+
+//@ ways_fn_ret_use
+struct FR { float3 p; float2x2 m; int a[2]; };
+FR fr(float3 v) { FR r; r.p = v * 2; r.m = float2x2(v.xy, v.yz); r.a[0] = 1; r.a[1] = 2; return r; }
+float w1(float3 v) { return fr(v).p.y + fr(v).m[1].x + fr(v).m._11 + fr(v).a[1]; }
+float w2(float3 v) { return length(fr(v).p.xy) + dot(fr(v).p, v) + fr(v.zyx).p[0]; }
+float3 w3(float3 v) { return normalize(v + 4).zyx * length(v) + cross(v, v.yzx).x; }
+float w4(float3 v) { return max(v.x, max(v.y, v.z)) - min(min(v.x, v.y), v.z) + clamp(v, 0, 1).y; }
+
+//@ ways_bool_vec
+bool x1(float3 a, float3 b) { return all(a < b) || any(a > b * 2); }
+int x2(int3 a) { bool3 b = a > 7; return b.x + b.y * 2 + b.z * 4; }
+float3 x3(float3 a) { return (a > 0) * a + (a < 0) * 2; }
+float x4(bool a, bool b) { return a + b * 2.5 + !a; }
+bool3 x5(bool3 a, bool b) { a.x = b; a.yz = !a.xy; return a; }
+bool x6(float a) { bool b = a; bool c = !a; return b != c; }
+int x7(bool a, int i) { i += a; i *= a + 1; return i; }
+bool x8(int a, int b, int c) { return a < b == b < c; }
+
+//@ ways_scope_names
+float y1(float x) { float y = x; { float x = y * 2; y += x; { float y = x; x = y + 1; } y += x; } return y * x; }
+float y2(float v) { for (int i = 0; i < 2; i++) { float v2 = v; v = v2 * 2 + i; } for (int i = 0; i < 2; i++) v -= i; return v; }
+float y3(float3 color) { float lum = dot(color, float3(0.3, 0.6, 0.1)); float min = lum, max = lum * 2; return min + max; }
+float y4(float2 uv) { float2 st = uv; float d = distance(st, 0.5), pi = 3.14159; return sin(d * pi) + step(d, .5); }
+
+//@ ways_num_conv
+float z1(uint a) { return a - 20; }
+float z2(int a) { return (a - 20) * 0.5; }
+int z3(float a, int b) { b += a; b -= 1.5; return b; }
+int z4(float a, int b) { b *= 1.5; b /= 2.0; return b; }
+uint z5(uint a) { a *= 2.6; a -= 1; return a; }
+float z6(int a, int b) { return (float)a / (b + 1) + a / (b + 1) + a / (b + 1.0); }
+int3 z7(float3 a, int3 b) { b += a; b = b * 1.5; return b; }
+float2 z8(int2 a) { float2 r = a; r /= 3; r += a / 3; return r; }
+
+//@ ways_sel_vec
+float3 p2(float3 a, float3 b) { return select(a > b, a, b); }
+float4 p9(float4 v, float s) { return select(v > s, v, float4(s.xxx, 1)); }
+int3 d6(int3 a) { return select((a & 1) != 0, a * 3 + 1, a / 2); }
+float3 p10(float3 a, bool3 c) { return select(c, a, 1); }
+float3 p11(float3 a, bool3 c) { return select(c, a.zyx, a.x) + select(c, 1, 0); }
+float3 p12(float3 a, bool c) { return select(c, a, a * 2); }
+int3 p13(int3 a, uint3 b, bool3 c) { return select(c, a, b) - 3; }
+
+//@ const_calls
+float a1(const float3 v, const float s) { return frac(mul(v, v) * 433.7) + frac(mul(s, v.x) * 77.3) + frac(mul(v.zyx, v) * 91.7); }
+float a2(const float3 v, const float s, const bool b) { return frac(select(b, s, v.x) * 433.7) + frac(select(b, v.y, s) * 77.3); }
+float a3(const float3x3 m) { return frac(abs(m._12) * 433.7) + frac(sqrt(abs(m._21)) * 433.7) + frac(saturate(m._33) * 77.3) + frac(floor(m._11) * 0.37); }
+bool a4(const float3x3 m) { return abs(m._12) * 0.1 == float(abs(m._12)) * float(0.1); }
+float a5(const float3 v, const float s) { float i; float e; float r = frac(modf(s, i) * 433.7); r += frac(modf(v.y, i) * 91.7); r += i; r += frac(frexp(abs(s), e) * 433.7); return r + e; }
+float a6(float s) { float i; float e; float r = frac(modf(s, i) * 433.7); r += i; r += frac(frexp(s + 7, e) * 433.7); return r + e; }
+float a7(const uint u, const int3 i) { return frac((asfloat(u & 0x7fffff | 0x3f800000) - 1.0) * 433.7) + frac(f16tof32(u + 0x3c00) * 433.7); }
+float a8(const uint u) { const uint k = (u * 77777u) & 0x7fffff | 0x3f800000; return frac(asfloat(k) * 433.7); }
+int a9(const float3x3 m) { int i = floor(m._12), j = ceil(m._21); return i + j * 10; }
+static const float3 K = float3(0.3, 0.59, 0.11);
+static const float3x3 M = float3x3(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9);
+float a10(float s) { return frac(mul(K, K) * 433.7) + frac(rcp(M._12) * 77.3) + frac(abs(M._23) * 433.7) * s; }
+
+//@ const_dbl_calls
+double b1(const double3 v, const double d, const float s) { return mul(v, v) * s + mul(d, v.x) * s + select(s > 0.5, d, v.y) * s; }
+double b2(const double3 v, const double d, const float s) { return fma(v.x, d, v.y) * s + fma(d, d, d) * s; }
+double b3(const double3x3 m, const float s) { return abs(m._12) * s + saturate(m._21) * s + rcp(m._33 + 9) * s; }
+double b4(const uint a, const float s) { return asdouble(a, 0x3ff00000u) * s + asdouble(a, a | 0x3ff00000u) * 0; }
