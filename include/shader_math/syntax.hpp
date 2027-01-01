@@ -947,6 +947,22 @@ concept FloatOrDouble = std::is_same_v<R, float> || std::is_same_v<R, double> ||
     SHADER_MATH_INLINE auto name(const shader_scalar<T, lang_tag>& a) {                 \
         return whole_result(SM_NS::name(a));                                            \
     }
+// Of integers and literals alone: the C library's pow would be chosen for
+// pow(i, 2.0), which computes in double. No templates, because those of the C++
+// library are as good. In HLSL the result converts to int, as what floor gives.
+// (sin(i) ... are plain functions of hlsl, which these cannot precede.)
+#define SM_INT_FN1_OF(name, A) \
+    SHADER_MATH_INLINE int_fn_result name(A a) { return int_fn_result(SM_NS::name(static_cast<float>(a))); }
+#define SM_INT_FN1(name) SM_INT_FN1_OF(name, int) SM_INT_FN1_OF(name, unsigned)
+#define SM_INT_FN2_OF(name, A, B)                                                        \
+    SHADER_MATH_INLINE int_fn_result name(A a, B b) {                                    \
+        return int_fn_result(SM_NS::name(static_cast<float>(a), static_cast<float>(b))); \
+    }
+#define SM_INT_FN2(name)                                                       \
+    SM_INT_FN2_OF(name, int, int) SM_INT_FN2_OF(name, int, unsigned)           \
+    SM_INT_FN2_OF(name, unsigned, int) SM_INT_FN2_OF(name, unsigned, unsigned) \
+    SM_INT_FN2_OF(name, int, double) SM_INT_FN2_OF(name, double, int)          \
+    SM_INT_FN2_OF(name, unsigned, double) SM_INT_FN2_OF(name, double, unsigned)
 namespace detail::hlsl_comp_fns {
 #define SM_NS ::shader_math::hlsl
 using lang_tag = hlsl::lang_tag;
@@ -966,6 +982,9 @@ SM_WHOLE_FN(ceil) SM_WHOLE_FN(floor) SM_WHOLE_FN(round) SM_WHOLE_FN(trunc)
 SM_COMP_FN2_IF(atan2, CompFnArgsC) SM_COMP_FN2_IF(fmod, CompFnArgsC) SM_COMP_FN2_IF(ldexp, CompFnArgsC) SM_COMP_FN2(max) SM_COMP_FN2(min)
 SM_COMP_FN2_IF(pow, CompFnArgsC) SM_COMP_FN2(step)
 SM_COMP_FN3(clamp) SM_COMP_FN3(lerp) SM_COMP_FN3(mad) SM_COMP_FN3(smoothstep)
+using int_fn_result = shader_whole<float, lang_tag>;
+SM_INT_FN1(degrees) SM_INT_FN1(radians) SM_INT_FN1(rcp) SM_INT_FN1(rsqrt) SM_INT_FN1(saturate)
+SM_INT_FN2(atan2) SM_INT_FN2(fmod) SM_INT_FN2(ldexp) SM_INT_FN2(pow) SM_INT_FN2(step)
 SM_COMP_RESULT_IF(asdouble, sizeof...(As) == 2)
 SM_COMP_RESULT_IF(asfloat, sizeof...(As) == 1) SM_COMP_RESULT_IF(f16tof32, sizeof...(As) == 1)
 SM_COMP_RESULT(fma) SM_COMP_RESULT(mul) SM_COMP_RESULT(select)
@@ -986,6 +1005,13 @@ SM_COMP_FN1(roundEven) SM_COMP_FN1(sign) SM_COMP_FN1(sin) SM_COMP_FN1(sinh) SM_C
 SM_COMP_FN1(tan) SM_COMP_FN1(tanh) SM_COMP_FN1(trunc)
 SM_COMP_FN2(atan) SM_COMP_FN2(max) SM_COMP_FN2(min) SM_COMP_FN2(mod) SM_COMP_FN2_IF(pow, CompFnArgsC) SM_COMP_FN2(step)
 SM_COMP_FN3(clamp) SM_COMP_FN3_IF(fma, CompFnArgsC) SM_COMP_FN3(mix) SM_COMP_FN3(smoothstep)
+using int_fn_result = shader_value<float, lang_tag>;
+SM_INT_FN1(acos) SM_INT_FN1(acosh) SM_INT_FN1(asin) SM_INT_FN1(asinh) SM_INT_FN1(atan)
+SM_INT_FN1(atanh) SM_INT_FN1(ceil) SM_INT_FN1(cos) SM_INT_FN1(cosh) SM_INT_FN1(degrees)
+SM_INT_FN1(exp) SM_INT_FN1(exp2) SM_INT_FN1(floor) SM_INT_FN1(fract) SM_INT_FN1(inversesqrt)
+SM_INT_FN1(log) SM_INT_FN1(log2) SM_INT_FN1(radians) SM_INT_FN1(round) SM_INT_FN1(roundEven)
+SM_INT_FN1(sin) SM_INT_FN1(sinh) SM_INT_FN1(sqrt) SM_INT_FN1(tan) SM_INT_FN1(tanh) SM_INT_FN1(trunc)
+SM_INT_FN2(atan) SM_INT_FN2(mod) SM_INT_FN2(pow) SM_INT_FN2(step)
 SM_COMP_RESULT(mix)
 SM_COMP_RESULT_IF(packDouble2x32, sizeof...(As) == 1)
 SM_COMP_RESULT_IF(intBitsToFloat, sizeof...(As) == 1)
@@ -1004,6 +1030,10 @@ SHADER_MATH_INLINE auto determinant(const glsl::matrix<N, N, T>& m) {
 #undef SM_COMP_RESULT
 #undef SM_COMP_RESULT_IF
 #undef SM_WHOLE_FN
+#undef SM_INT_FN1
+#undef SM_INT_FN1_OF
+#undef SM_INT_FN2
+#undef SM_INT_FN2_OF
 
 #define SM_IO(T) using T = SM_NS::T&;
 #define SM_IO_VEC(T) SM_IO(T##1) SM_IO(T##2) SM_IO(T##3) SM_IO(T##4)

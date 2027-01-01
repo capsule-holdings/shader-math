@@ -2158,3 +2158,21 @@ half3x3 w5(half3x3 h, float s) { h *= s; h._11 *= s; h[1][1] *= s; h[2] *= s; re
 float3 ix(half h, float3 v, half3 k) { v[0] = h; v[1] = k.x; v[2] = k[0] * 2.0; v.x += h; return v; }
 half3 ix2(half h, half3 k, float s) { k[0] = h; k[1] = s; k[2] = h * 0.1; return k; }
 float ix3(half h, bool c) { return (c ? h : 0.5) + (c ? h * 2 : 0) + (c ? h : half(1.0f)); }
+
+//@ fn_int
+float c3(int i) { i &= 7; return pow(1 + i, 3) + frac(log(i + 1) * 77.7) + frac(rsqrt(i + 2) * 99.1); }
+float c4(int i, float s) { i &= 15; return frac(pow(i + 1, 1.5) * 9.7) + lerp(i, 20, s) + smoothstep(0, 16, i) + step(i, 5) + fmod(i, 3) + atan2(i, 2) + frac(pow(1.1, i) * 77.1); }
+float c5(int3 i) { i &= 15; return frac(sqrt(i.x) * 433.7) + frac(sin(i.y) * 433.7) + pow(1 + i.z, 3); }
+int c6(int i, uint u) { i &= 255; u &= 255; int n = sqrt(i), k = floor(i / 2), j = pow(2, i & 7) + 1, m = ceil(log2(u + 1)); return n + k * 2 + j * 3 + m * 4 + int(sqrt(u) * 10); }
+float c7(int i, bool c) { i &= 7; return (c ? sqrt(i) : 1.0) + (c ? 2.0f : sqrt(i)) + (c ? sin(i) : i) + (sqrt(i) > 2 ? 1 : 0) + (c ? sqrt(i) : 0.0); }
+float c8(uint n) { float f = sqrt(2) * 3 + sin(1) + exp(1) + pow(2, 0.5) + floor(7 / 2); for (uint k = 0; k < 3; k++) f += cos(k) / pow(2, k); return f; }
+float2 c9(int i) { i &= 7; return float2(cos(i), sin(i)) * sqrt(i) + sqrt(i); }
+int c10(int i) { i &= 31; switch (i % 3) { case 0: return floor(sqrt(i)); case 1: return trunc(log2(i)); } return saturate(i) + frac(i); }
+static const float TAU2 = atan2(0, -1) * 2;
+static const int LOGN = log2(64);
+float c11(float s) { return TAU2 * s + LOGN; }
+//@ fn_int2
+float d1(int i, uint u) { i &= 15; u &= 7; return pow(i + 1, 2.5) * 0.1 + atan2(i, 3) * 0.3 + radians(i) * 0.7 + rsqrt(i + 1) * 0.9 + pow(u, 2) + fmod(i, 4) + step(2, i) + saturate(i) + ldexp(i, 2); }
+float d2(int i) { i &= 7; return pow(-1 - i, 3); }
+int d3(int i) { i &= 15; int a = pow(i, 2) + 0.5, b = pow(2, i) - 0.5, c = fmod(i, 4); return a + b * 2 + c; }
+float d4(int i, float s, bool c) { i &= 7; s = abs(s) + 1; return pow(i, s) + pow(s, i) + (c ? pow(i, 2) : 0.0) + (c ? 1.0 : pow(2, i)) + (c ? pow(i, 2) : s); }

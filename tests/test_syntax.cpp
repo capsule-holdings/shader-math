@@ -326,6 +326,11 @@ bool int_compares(int3 i) {
     i.x = 16777217;  // 16777216 as a float
     return i.x == 16777216.0 && !(i.x > 16777216.0);
 }
+// the C library's pow gives -27 for the first, and a double
+bool int_functions(int i) {
+    int n = pow(2, i) + 1;
+    return isnan(pow(-i, 3)) && n == 9 && pow(i, 2) * 0.1 == float(9) * 0.1 && frac(pow(i, 0.5) * 433.7) == frac(pow(float(i), 0.5) * 433.7);
+}
 bool long_literal(double3 v, double d) {  // 0.1L is a double
     v.x = 0.1L;
     d = v.x;
@@ -511,6 +516,9 @@ double user_names(dvec3 v) {  // its own variables may have the names
 }
 double det(dmat2 m, float b) { return determinant(m) * b; }
 // v.x * 0.1 would be a C++ double, and v.x < 0.1 compare with one
+bool int_functions(int i) {
+    return isnan(pow(-i, 3)) && fract(sqrt(i) * 433.7) == fract(sqrt(float(i)) * 433.7) && sin(i) == sin(float(i)) && mod(i, 2) == 1.0;
+}
 float comp_product(vec3 v) { return fract(v.x * 43758.5453); }
 float comp_sum(vec3 v) { return fract((v.x * 12.9898 + v.y * 78.233) * 43758.5453) + fract(max(v.x, v.y) * 43758.5453); }
 bool comp_equals(vec3 v) { return v.x == 0.1 && !(v.x > 0.1) && !(0.1 != v.x); }
@@ -601,6 +609,8 @@ void test_syntax() {
             const shader_math::hlsl::float3 hv(u, w, 1.0f);
             const shader_math::glsl::vec3 gv(u, w, 1.0f);
             CHECK(hlsl_code::int_compares(shader_math::hlsl::int3(0)));
+            CHECK(hlsl_code::int_functions(3));
+            CHECK(glsl_code::int_functions(3));
             CHECK(hlsl_code::long_literal(shader_math::hlsl::double3(0.0), 0.0));
             CHECK(static_cast<float>(hlsl_code::comp_product(hv)) == fr(p));
             CHECK(static_cast<float>(glsl_code::comp_product(gv)) == fr(p));

@@ -242,6 +242,9 @@ void bend(inout float3 p, float t) {
   (with a half in HLSL, in half)
 - An integer variable and a literal are C++'s as well: `i * 0.1` and `i > 16777216.0` with an `int i` compute in `double` (`iv.x * 0.1`
   in `float`). So does `(c ? v.x : 0.1) * 433.7`. Write `float(i)` and `c ? v.x : float(0.1)` where the last digit counts
+- HLSL's `sqrt(i)`, `sin(i)` and so on of an integer variable give a C++ `float`, so `sin(i) * 43758.5453` computes in `double`: write
+  `sin(float(i))`. `pow(i, 2.0)`, `fmod(i, 3)`, `atan2(i, 2)` and GLSL's functions give a shader `float`. As with what `floor` gives,
+  `int n = pow(2, i);` works and `c ? pow(i, 2) : 0` does not: write `0.0`
 - `c ? hv.x : 1` with a component of a half vector and an `int` does not compile. Write `c ? hv.x : half(1)`
 - HLSL `(S)0` works while the first member takes a 0, so not with a struct as the first member (write `S{}`). `(S)1` sets the first
   member only: C++ leaves the others 0
