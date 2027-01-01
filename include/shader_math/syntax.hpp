@@ -123,6 +123,17 @@ template <class T, class S, class Lg>
 using shader_operand_t = operand_t<shader_scalar<T, Lg>, S, Lg>;
 template <class T, class S, class Lg>
 using shader_result_t = shader_value<shader_operand_t<T, S, Lg>, Lg>;
+// a += b with a shader_scalar<T> on the left computes in a wider type than T.
+// Its own operators do that; g++ 13 finds them ambiguous with those of hlsl.hpp.
+template <class S, class T, class Lg>
+constexpr bool assigns_wide() {
+    if constexpr (is_shader_scalar_v<S> || ShaderOperand<S, Lg>)
+        return !std::is_same_v<shader_operand_t<T, S, Lg>, T>;
+    else
+        return false;
+}
+template <class T, class B>
+inline constexpr bool has_own_compound_v<shader_scalar<T, hlsl::lang_tag>, B> = assigns_wide<B, T, hlsl::lang_tag>();
 
 // what a shader_scalar<T> converts to besides T
 template <class S, class T>
@@ -263,8 +274,7 @@ struct SHADER_MATH_MAY_ALIAS shader_scalar {
 // HLSL: a half and a float compute in float, and the result is a half
 #define SM_SHADER_ASSIGN_WIDE(sym)                                                    \
     template <class S>                                                                \
-        requires(!is_glsl_v<Lg> && (is_shader_scalar_v<S> || ShaderOperand<S, Lg>) && \
-                 !std::is_same_v<shader_operand_t<T, S, Lg>, T>)                      \
+        requires(!is_glsl_v<Lg> && assigns_wide<S, T, Lg>())                          \
     SHADER_MATH_INLINE shader_scalar& operator sym##=(const S& b) {                   \
         value_ = static_cast<T>((*this sym b).value_);                                \
         return *this;                                                                 \
@@ -827,14 +837,18 @@ SM_HALF_OP(-)
 SM_HALF_OP(*)
 SM_HALF_OP(/)
 #undef SM_HALF_OP
-// v.x next to v[i] of a double vector, which is no literal
+// v.x next to v[i] of a double vector, which is no literal. D is always double:
+// with double& there, clang before 21 makes operator==(double&, const long
+// double&) of `v.x == 0.1L` before it looks at the constraint, which is an error.
 #define SM_COMP_DOUBLE(sym, ...)                                \
-    template <FloatComp A>                                      \
-    constexpr __VA_ARGS__ operator sym(const A& a, double& b) { \
+    template <class A, class D>                                 \
+        requires(FloatComp<A> && std::is_same_v<D, double>)     \
+    constexpr __VA_ARGS__ operator sym(const A& a, D& b) {      \
         return __VA_ARGS__(static_cast<double>(a) sym b);       \
     }                                                           \
-    template <FloatComp A>                                      \
-    constexpr __VA_ARGS__ operator sym(double& a, const A& b) { \
+    template <class D, class A>                                 \
+        requires(FloatComp<A> && std::is_same_v<D, double>)     \
+    constexpr __VA_ARGS__ operator sym(D& a, const A& b) {      \
         return __VA_ARGS__(a sym static_cast<double>(b));       \
     }
 SM_COMP_DOUBLE(+, comps_t<double, A, A>)

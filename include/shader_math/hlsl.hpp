@@ -919,6 +919,9 @@ concept HlslCompound =
       (!HlslScalar<B> ||
        (!hplain_v<B> && (is_half_elem_v<A> || is_half_elem_v<helem_t<B>> || is_int_elem_v<A>))))) &&
     HlslArg<B> && hassignable(hshape_v<A>, hshape_v<B>);
+// a += b is an operator of a's own class (syntax.hpp)
+template <class A, class B>
+inline constexpr bool has_own_compound_v = false;
 // The type a += b computes in. A double on the left is a variable, not a literal
 template <class A, class B>
 using hcompound_elem_t = std::conditional_t<std::is_same_v<A, double>, double, hop_elem_t<A, B>>;
@@ -1045,7 +1048,7 @@ void operator||(const A&, const B&) = delete;
 // computes in float); b may be longer than a, not shorter
 #define SM_HLSL_COMPOUND(sym, cond, Elem, fn)                                            \
     template <class A, class B>                                                          \
-        requires(detail::HlslCompound<A, B> && cond)                                     \
+        requires(detail::HlslCompound<A, B> && !detail::has_own_compound_v<A, B> && cond) \
     SHADER_MATH_INLINE A& operator sym##=(A& a, const B& b) {                            \
         using E = Elem;                                                                  \
         detail::hassign(a, detail::hmap<E, detail::hshape_v<A>>(fn, a, b));              \

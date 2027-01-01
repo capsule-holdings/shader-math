@@ -695,8 +695,8 @@ void test_matrix_elements() {
     sincos(0.0f, m._m00, m._m01);
     CHECK(m[0][0] == 0.0f && m[0][1] == 1.0f);
     // the value converts as before
-    const float f = i._m00;
-    const bool c = f == 1.0f;
+    const int k = i._m00;
+    const bool c = k == 1;
     CHECK((c ? m._m01 : 0.5) == 1.0 && int(m._m02) == 3 && i._m11 * 0.5f == 2.0f);
     static_assert(!std::is_convertible_v<decltype((m._m00)), int> && !std::is_convertible_v<const decltype(m._m00)&, float&>);
 }

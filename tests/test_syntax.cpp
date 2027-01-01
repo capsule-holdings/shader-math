@@ -694,9 +694,9 @@ void test_syntax() {
 #endif
         {
             const double f = static_cast<double>(b), p = a * f;
-            const double e = y * f + z * f + p * f + (p > 1.0 ? p : 1.0) * f + x * f + y * f;
-            CHECK(near(hlsl_code::of_functions(a, b, shader_math::hlsl::double3(x, y, z)), e));
-            CHECK(near(glsl_code::of_functions(a, b, shader_math::glsl::dvec3(x, y, z)), e));
+            const double want = y * f + z * f + p * f + (p > 1.0 ? p : 1.0) * f + x * f + y * f;
+            CHECK(near(hlsl_code::of_functions(a, b, shader_math::hlsl::double3(x, y, z)), want));
+            CHECK(near(glsl_code::of_functions(a, b, shader_math::glsl::dvec3(x, y, z)), want));
             CHECK(near(hlsl_code::user_names(shader_math::hlsl::double3(x, y, z)), x * y));
             CHECK(near(glsl_code::user_names(shader_math::glsl::dvec3(x, y, z)), x * y));
             CHECK(near(glsl_code::det(shader_math::glsl::dmat2(x, y, z, a), b), (x * a - y * z) * f));
@@ -712,7 +712,10 @@ void test_syntax() {
             const shader_math::glsl::vec3 gv(u, w, 1.0f);
             CHECK(hlsl_code::int_compares(shader_math::hlsl::int3(0)));
             CHECK(hlsl_code::const_results(shader_math::hlsl::float3(0.3f, 0.7f, 1.9f), 1.7f, shader_math::hlsl::float3x3(1, 0.7f, 2, 3, 4, 5, 6, 7, 8), true, 12345u));
-            CHECK(static_cast<float>(hlsl_code::own_constants(1.0f, 2.0f)) == 27.0f && M_PI > 3.14 && M_PI < 3.15 && INFINITY > 1e30f);
+            CHECK(static_cast<float>(hlsl_code::own_constants(1.0f, 2.0f)) == 27.0f && INFINITY > 1e30f);
+#if defined(M_PI)  // MSVC has it with _USE_MATH_DEFINES only
+            CHECK(M_PI > 3.14 && M_PI < 3.15);
+#endif
             CHECK(static_cast<float>(hlsl_code::first_of_bools(shader_math::hlsl::bool3x3(true))) == 4.0f);
             CHECK(hlsl_code::element_results(shader_math::hlsl::float3(0.3f, 0.7f, 1.9f), 3));
             CHECK(hlsl_code::const_double_results(shader_math::hlsl::double3(0.3, 0.7, 1.9), 1.7, 0.1f));

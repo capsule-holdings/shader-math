@@ -160,16 +160,16 @@ int main() {
     // classification of element lists
     {
         const float zero = float(m._m00) * 0.0f;
-        float3x3 c(1.0f);
-        c._m11 = 1.0f / (zero + 1e-45f);
-        c._m22 = sqrt(zero - 1.0f);
-        const bool2 inf = isinf(c._m00_m11);
+        float3x3 cls(1.0f);
+        cls._m11 = 1.0f / (zero + 1e-45f);
+        cls._m22 = sqrt(zero - 1.0f);
+        const bool2 inf = isinf(cls._m00_m11);
         CHECK(!inf[0] && inf[1]);
-        const bool2 nan = isnan(c._m22_m11);
+        const bool2 nan = isnan(cls._m22_m11);
         CHECK(nan[0] && !nan[1]);
-        const bool2 finite = isfinite(c._11_33);
+        const bool2 finite = isfinite(cls._11_33);
         CHECK(finite[0] && !finite[1]);
-        const bool2 normal = isnormal(c._m00_m22);
+        const bool2 normal = isnormal(cls._m00_m22);
         CHECK(normal[0] && !normal[1]);
         CHECK(!any(isnan(int2x2(1)._m00_m11)));
     }
@@ -185,8 +185,8 @@ int main() {
         CHECK(all((b._m00_m01 | b._m01_m11) == bool2(true)));
         const float2 f = b._m00_m01;
         CHECK(f[0] == 1.0f && f[1] == 0.0f);
-        const float2 s = select(b._m01_m00, float2(1.0f, 2.0f), 5.0f);
-        CHECK(s[0] == 5.0f && s[1] == 2.0f);
+        const float2 sel = select(b._m01_m00, float2(1.0f, 2.0f), 5.0f);
+        CHECK(sel[0] == 5.0f && sel[1] == 2.0f);
         b._m00_m01 = b._m01_m00;
         CHECK(!b._m00 && b._m01 && b._m11);
         b._m02_m12 = bool2(true, false);
@@ -202,12 +202,12 @@ int main() {
         b[0].xy = b._m01_m00;
         CHECK(b._m00 && !b._m01);
 
-        bool3x1 col(true, false, true);
-        CHECK(all(col._m00_m20));
-        col._m00_m10 = bool2(false, true);
-        CHECK(!col._m00 && col._m10 && col._m20);
-        col._m00_m20[0] = true;
-        CHECK(col._m00 && col._m20);
+        bool3x1 bcol(true, false, true);
+        CHECK(all(bcol._m00_m20));
+        bcol._m00_m10 = bool2(false, true);
+        CHECK(!bcol._m00 && bcol._m10 && bcol._m20);
+        bcol._m00_m20[0] = true;
+        CHECK(bcol._m00 && bcol._m20);
 #if defined(SHADER_MATH_MATRIX_SWIZZLE3)
         const bool3 d = b._11_22_23;
         CHECK(d[0] == b._m00 && d[1] == b._m11 && d[2] == b._m12);
