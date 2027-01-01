@@ -190,8 +190,8 @@ macros so that it can, and `syntax_end.hpp` puts them back. Nothing changes for 
 
 ```cpp
 #include <shader_math/syntax.hpp>
+namespace shaders {
 using namespace shader_math::hlsl;
-
 #include <shader_math/hlsl_syntax_begin.hpp>
 float3 desaturate(in float3 c, float k) {
     float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
@@ -201,6 +201,7 @@ void bend(inout float3 p, float t) {
     [unroll] for (int i = 0; i < 2; i++) p.x += p.y % t;
 }
 #include <shader_math/syntax_end.hpp>
+}  // namespace shaders
 ```
 
 | Shader code | Between the headers |
@@ -222,15 +223,26 @@ void bend(inout float3 p, float t) {
 - Include `syntax.hpp` with the other headers, outside every namespace, and no C++ header between begin and end (the C++ standard
   library does not allow a redefined `float`)
 - `begin` goes at namespace scope: not inside a class or a function
+- Give the shader code a namespace of its own, as above. The operators that make `v.x * 0.1` a shader `float` stay in that namespace after
+  `syntax_end.hpp`, and C++ code there would need `float(v.x * v.y)` for `double d = v.x * v.y;` or `printf`
 - `c ? s : 1.0` and `c ? s : dot(a, b)` work, but next to a half, a `uint` or a vector C++ finds no common type: write
-  `c ? s : float(u)`, `c ? float3(s) : v`, `c ? v.xy : float2(0)`. The same holds next to a C++ `float`, which is what `1.0f`, `v.x * v.y` and HLSL's
-  `floor` `ceil` `round` `trunc` are: `c ? s : float(1.0f)`
+  `c ? s : float(u)`, `c ? float3(s) : v`, `c ? v.xy : float2(0)`. The same holds for a variable next to `1.0f`, a C++ `float`: `c ? s : float(1.0f)`.
+  What operators and functions give takes both (`c ? s * 2.0f : 0.0f`, `c ? dot(a, b) : 1.0f`)
 - C++ leaves the order open in which it evaluates the arguments of a function and the two sides of an operator: g++ and MSVC can start
   on the right. This matters when one of them changes a variable that another one uses. `float3(rand(seed), rand(seed), rand(seed))`
   goes from left to right as in a shader (between the headers the constructors are macros for `float3{...}`). For
   `f(rand(seed), rand(seed))`, `rand(seed) - rand(seed)`, `s * next(s)` and `v.x * next(v)`, which give another value without an error,
   put the calls in statements of their own: `float a = rand(seed); float b = rand(seed);`
-- `int i = s;` needs `int(s)`
+- `int i = s;` needs `int(s)`, and so does what is computed (`int i = v.x * 8.0;`). So does `v[0] = s` for a `v` of
+  another element type (`v.x = s` works). HLSL's `floor` `ceil` `round` `trunc` convert, also with
+  literals and with each other: `int i = clamp(floor(s) + 1, 0, 3);`
+- A result has a type of its own, so `add(s, s * 2.0)` of a `template <typename T> T add(T a, T b)` needs `add<float>(s, s * 2.0)`
+- `v[0] * 0.1` and `m[0][1] * 0.1` are C++'s own operators, which compute in `double`. Where the last digit counts (`frac(v[0] * 43758.5453)`),
+  write `v.x`, `m._12` or `float(v[0])`. `v.x * 0.1` and `v.x < 0.1` compute in `float`, as `s * 0.1` does
+- HLSL `(S)0` works while the first member takes a 0, so not with a struct as the first member (write `S{}`). `(S)1` sets the first
+  member only: C++ leaves the others 0
+- Integer variables are C++'s: a shift by 32 or more is undefined, two `int16_t` variables add up as `int` (write `int16_t(a + b)`), and
+  `i > 0xfffffff0` with an `int i` compares as `uint`
 - With a double, `c ? d : 1.0` and `c ? d * s : 1.0` work. Write `c ? f(x) : double(1.0)` for a function `f` of the shader that returns a
   double, and in HLSL `c ? d : double(s)`, because both convert to each other there
 - What C++ makes a plain `double` counts as a literal next to a `float`: `v[0] * v[1]`, `abs(v[0])`, `v[0]` of a `const` vector, and

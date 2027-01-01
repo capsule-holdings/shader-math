@@ -175,13 +175,14 @@ A three-layer approach: concepts + not declaring the overloads + the equivalent 
   takes macros, one of them for `float`. The class behind that word is `detail::shader_float`. C++ gives `c ? a : b` no type when both
   sides convert to each other: `1.0` and `v.x` convert to it, and it does not convert to `int` or `double` by itself. It converts to
   `float`: `m[0][1] = s` needs that and `c ? s : 1.0f` needs its absence. The first was chosen because the second has a workaround
-  that is valid shader code, `c ? s : float(1.0f)`, and because `s` passes to C++ functions this way. What operators, the scalar
-  functions and `dot` / `length` / `distance` give is a `shader_float` again, except HLSL's `floor` `ceil` `round` `trunc`: a C++ float,
-  for `int i = floor(s)`. `double` is the same class with another element type (`shader_scalar<T, Lg>`): with the C++ type, `d * s` was a
-  float. A variable of it converts to a C++ double only as an rvalue, for `c ? d : 1.0`, and an operator's result is a `shader_value`,
-  which a literal does not convert to, for `c ? d * s : 1.0`. Functions that would give a C++
-  double (`max(v.x, v.y)`, `abs(d * s)`) have overloads in `detail::hlsl_double_fns` / `glsl_double_fns`, which only the begin headers
-  bring in (by a using-directive, so a shader can still name its own things `max`). The constructors are function-like macros for
+  that is valid shader code, `c ? s : float(1.0f)`, and because `s` passes to C++ functions this way. What operators and functions give is
+  a `shader_value` of it: a C++ value of the element type does not convert to that, for `c ? s * 2.0f : 1.0f`. HLSL's `floor` `ceil` `round`
+  `trunc` give a `shader_whole`, which also converts to int, for `int i = floor(s) + 1`. `double` is the same class with another element
+  type (`shader_scalar<T, Lg>`): with the C++ type, `d * s` was a float. A variable of it converts to a C++ double only as an rvalue, for
+  `c ? d : 1.0`. Components would give a plain C++ value: `v.x * 0.1` a double, `max(v.x, v.y)` a float whose product with `0.1` is one.
+  The operators of `detail::syntax_names` (`float_comps`) and the functions of `detail::hlsl_comp_fns` / `glsl_comp_fns` give a
+  `shader_value` for them. Only the begin headers bring them in, the functions by a using-directive, so that a shader can still name its
+  own things `max`. C++ cannot take a using-declaration back, so they stay in that namespace after the end header. The constructors are function-like macros for
   `T{...}` (`detail/*_constructors.hpp`), the only way to a fixed order of evaluation in C++. HLSL's `float f = v` is implicit from a vector or a matrix, which excludes `c ? v : s`. From a swizzle it would
   make `f(v.xyz)` ambiguous for a function overloaded for `float` and `float3`
 - `float2 a = v.xyz` is an error in HLSL for the same reason (`detail::CutProxy`): C++ cannot rank the exact conversion of a

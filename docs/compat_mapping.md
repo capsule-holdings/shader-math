@@ -233,7 +233,7 @@ warn), and `?:` with a vector condition.
   `pow` and `atan` have no `double` overload and compute in float; half with a 16-bit integer computes in half.
 
 Differences that appear only in values: in a scalar-only expression, `1.0` is a double in C++, so `s * (1.0 / 3.0)` is
-computed in double and then rounded to float (shaders compute in float). Operations with vectors convert the scalar to
+computed in double and then rounded to float (shaders compute in float). Between the syntax headers, only `1.0 / 3.0` itself is. Operations with vectors convert the scalar to
 the element type before computing, so this difference does not occur there.
 
 ## Features not in the languages

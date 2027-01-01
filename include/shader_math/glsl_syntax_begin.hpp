@@ -169,7 +169,19 @@ using namespace ::shader_math::detail::glsl_inout;
 }
 
 #if !defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)
-using namespace ::shader_math::detail::glsl_double_fns;
+using namespace ::shader_math::detail::glsl_comp_fns;
+using ::shader_math::glsl::operator==;
+using ::shader_math::glsl::operator!=;
+using ::shader_math::detail::syntax_names::float_comps::operator+;
+using ::shader_math::detail::syntax_names::float_comps::operator-;
+using ::shader_math::detail::syntax_names::float_comps::operator*;
+using ::shader_math::detail::syntax_names::float_comps::operator/;
+using ::shader_math::detail::syntax_names::float_comps::operator==;
+using ::shader_math::detail::syntax_names::float_comps::operator!=;
+using ::shader_math::detail::syntax_names::float_comps::operator<;
+using ::shader_math::detail::syntax_names::float_comps::operator<=;
+using ::shader_math::detail::syntax_names::float_comps::operator>;
+using ::shader_math::detail::syntax_names::float_comps::operator>=;
 #endif
 
 #if defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)

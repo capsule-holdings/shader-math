@@ -1684,3 +1684,132 @@ double f3(double3 v, float s, bool c) { double r = max(v.x, v.y); if (c) r = min
 float f4(double3 v, float s) { float f = max(v.x, v.y); f += abs(v.z); int i = (int)max(v.x, v.y); return f * s + i; }
 double3 f5(double3 v, float s) { return v * max(v.x, v.y) + double3(abs(v.x), max(v.y, v.z), s) * abs(v.z); }
 bool f6(double3 v, float s) { return max(v.x, v.y) > s || abs(v.z) < 1.0; }
+
+//@ misc_struct_cast
+struct S { float a; float3 b; int c; };
+float zc0(float k) { S s = (S)0; return s.a + dot(s.b, 1) + s.c + k; }
+
+//@ misc_round_half
+float rh2(float3 v) { float f = floor(v.x) + .5; return round(f) + round(f * 1.0) * 10; }
+float rh5(int3 i) { return round(i.x * .5) + round(i.y / 2.0) * 100 + round(i.z * 0.5f) * 10000; }
+
+//@ misc_int_literals
+uint il1(uint u) { return u + 3000000000 + 0x80000000 + (u / 3000000000); }
+int il2(int i) { return (i + 0x7fffffff) ^ 0x80000000; }
+float il3(int i) { return i / 2 * 2.0 + 7 / 2 + 7 / 2. + -7 / 2 + -7 % 3 + 1 / 3 * i; }
+int il6(int i) { return i < 0 ? -2147483647 - 1 : 2147483647; }
+
+//@ misc_int16_steps
+int s1(int16_t a, int16_t b) { a = (int16_t)(a * 9000); b = (int16_t)(b * 7000); int16_t c = a + b; return c / 2; }
+int s5(int16_t2 a) { a *= 9000; return (a.x + a.y) / 2; }
+
+//@ misc_int_args
+float ia1(int i, uint u) { u &= 7; return sqrt(u) + pow(2, u) + exp2(i & 3) + log2(u + 1) + sqrt(2) + pow(2, 3) + exp2(3) + log2(8); }
+float ia2(int i, uint u) { return max(i, 2.5) + min(1, 0.5) + abs(-3) + clamp(i, 0, 2.5) + lerp(1, 3, 0.25) + step(1, i) + fmod(7, 4) + frac(2.75) + sign(-2.5); }
+float ia3(int i) { return floor(i / 2) + floor(i / 2.0) + ceil(i * .3) + trunc(-2.5) + atan2(1, 2) + ldexp(1, 3) + saturate(3) + rcp(4) + degrees(1) + radians(90) + distance(1.0, 3.0) + length(-3.0) + smoothstep(0, 4, 1); }
+uint ia4(int i, uint u) { return max(i, u) + min(u, 5) + clamp(u, 1, 9) + abs(i); }
+
+//@ misc_index_rvalue
+float ir1(float4 v, int i) { i &= 1; return v.zyx[1] + (v * 2)[i] + v.wz[i] * 3 + (v.xy + v.zw)[1] + (-v)[2]; }
+float ir2(float3x3 m, float3 v) { return transpose(m)[0].yzx[1] + mul(m, v)[2] + (m * 2)[1][0] + (m + m)[2].zx.y + m[1].zyx[0] + m[2].xz.x; }
+
+//@ misc_cond_assign
+float ca1(float a, float b) { float r; if ((r = a - b) > 0) r *= 2; while ((a -= 1.0) > 0.0) r += a; return r; }
+int ca2(int a) { int n = 0; for (int b; (b = a) > 0 && n < 9; a >>= 1) n += b & 1; return n; }
+float3 ca3(float3 v) { float3 r = 0; for (float3 p = 0; p.x < 3; p += 1) r += p * v; return r; }
+
+//@ misc_overload_builtin2
+float pow(float a) { return a * a; }
+float3 saturate(float3 v, float k) { return clamp(v, 0, k); }
+float ob3(float a) { a = abs(a); return pow(a) + pow(a, 3); }
+float3 ob4(float3 v) { return saturate(v, 2) + saturate(v) + saturate(v.x); }
+
+//@ misc_c_names
+float gamma(float x) { return x * x; }
+float3 hypot(float3 a, float b) { return sqrt(a * a + b * b); }
+float exp10(float x) { return exp2(x * 3); }
+float y1(float x) { return x + 1; }
+float remainder(float a, float b) { return a - b * floor(a / b); }
+float cn(float3 v) { float index = 2, time = 3, read = 1, j0 = 4, abs_ = 1; return gamma(v.x) + hypot(v, 2).y + exp10(v.y * .1) + y1(v.z) + remainder(v.x, 2) + index * time * read * j0; }
+
+//@ misc_const_params
+float cp1(const float3 v, const float3x3 m, const int3 i) { return v.x * m._12 + m[1][2] * v.zy.x + i.x * v.y + m[2].x + dot(v.xy, v.yz) + abs(i.y) + max(i.z, i.x) + max(v.x, v.y) + -v.z + i[1] * v[2]; }
+int cp2(const uint2 u, const int2 i, const bool2 b) { return u.x - i.x + (u.y >> 3) + b.x * 5 + (b.y ? i.y : u.y) + max(u.x, 3) + ~i.x + !b.x; }
+
+//@ misc_bitfield_struct
+struct B { uint a : 4; uint b : 12; uint c : 16; };
+uint bf(uint x) { B v; v.a = x; v.b = x >> 3; v.c = x * 7; v.a += 3; return v.a + v.b * 16 + v.c * 65536; }
+
+//@ misc_bool_math
+int bm1(bool a, bool b) { return a + b + a * 2 - b + (a == b) + -a + ~(int)b; }
+float bm2(bool3 a, float s) { return a.x * s + a.y / 2.0 + (a.z ? s : -s) + dot(a, 1) + a.x / 2; }
+bool3 bm3(bool3 a, bool3 b) { a.x = b.y + b.z; a.yz = b.xy * 2; return a; }
+float3 bm4(bool3 a, float3 v) { v += a; v.xy *= a.yz; v[2] -= a.x; return v; }
+
+//@ misc_uint_float_conv
+uint uf1(float3 v) { return (uint)abs(v.x * 1e9) + uint(v.y > 0 ? v.y : 0) + (uint)(int)v.z; }
+float uf2(uint u, int i) { return u + (float)i + u / 2 + u * .5 + (float)(u * 16777619u) * 1e-6 + (i - u) * 1e-6; }
+
+//@ val_hash
+float h2(float2 p) { return frac(p.x * 43758.5453); }
+float h4(float s) { return frac(s * 43758.5453); }
+float h5(float2 p) { return frac((p.x * 12.9898 + p.y * 78.233) * 43758.5453); }
+float h6(float2 p) { float n = p.x + p.y * 57.0; return frac(n * 1e4) + frac(floor(p.x) * 0.1031 * 1e5); }
+float h7(float2 p) { return frac(length(p) * 1e5) + frac(max(p.x, p.y) * 1e5) + frac(sqrt(p.x * p.x) * 1e5); }
+float h8(float3x3 m) { return frac(m._12 * 43758.5453) + frac(determinant(m) * 10.1); }
+
+//@ val_cond
+float c1(float3 v, float s, bool c) { return c ? v.x * 2.0 : 0; }
+float c2(float3 v, float s, bool c) { return c ? v.x * 2.0f : 0.0f; }
+float c3(float3 v, float s, bool c) { return (c ? -v.x : v.x) + (c ? v.x : -v.x) + (c ? v.x * v.y : v.z); }
+float c4(float3 v, float s, bool c) { return (c ? v.x * v.y : s) + (c ? s : v.x * v.y) + (c ? v.x * 0.5 : v.x * v.y); }
+float c5(float3 v, float s, bool c) { return (c ? s * 2.0 : 0.0f) + (c ? 1.0f : s * v.x) + (c ? sin(v.x) : 1.0) + (c ? 0 : max(v.x, v.y)); }
+float c6(float3 v, float s, bool c) { return (c ? floor(s) : s) + (c ? floor(v.x) : 1.0) + (c ? floor(s) : ceil(v.y)) + (c ? floor(v.x) : v.x) + (c ? round(s) : 0.0f); }
+float c7(float3 v, float s, bool c) { return (c ? floor(s) : s * 2.0) + (c ? frac(v.x) : floor(v.y)) + (c ? dot(v, v) : v.x * 0.1) + (c ? length(v) : 0.0f); }
+
+//@ val_int
+int i1(float3 v, float s) { int i = floor(s); int j = floor(v.x * 8.0) + 1; int k = clamp(floor(v.y * 4.0), 0, 3); return i + j * 10 + k * 100; }
+int i2(float3 v, float s) { int i = min(floor(s), 7); int j = floor(v.x) + floor(v.y) * 8; int k = -ceil(s); int l = trunc(v.z) * 0.5; return i + j + k + l; }
+uint i3(float3 v, float s) { uint a = abs(v.x) * 10.0; uint b = max(v.y, 0.0) * 3; uint c = floor(abs(s)); return a + b * 100 + c * 10000; }
+int i4(float3 v, float s) { float a[4] = { 1, 2, 3, 4 }; int k = (int)(v.x * 1.5) & 3; return (int)a[k] + (int)max(v.x, v.y) + int(s * v.y) + (int)floor(v.x); }
+float i5(int3 i, uint3 u) { return i.x / 2.0 + u.y * 0.25 + i.x / 2 + (i.y + 0.5) / 3.0 + sqrt(u.x) * 0.1 + (float)i.x / u.z; }
+int i6(int3 i) { int a = max(i.x, i.y); int b = abs(i.z) + min(i.x, 3); return a + b * clamp(i.x, 0, 5); }
+
+//@ val_cmp
+bool q1(float3 v) { v.x = 0.1; return v.x > 0.1 || v.x < 0.1 || v.x != 0.1; }
+bool q2(float3 v) { v.y = 0.7; return v.y == 0.7 && v.y >= 0.7 && v.y <= 0.7 && 0.7 == v.y; }
+bool3 q3(float3 v, float s) { return bool3(v.x < v.y, v.x > s, s <= v.z); }
+int q4(float3 v, int3 i) { return (v.x > 0) + (v.y == 1) * 2 + (i.x == 1) * 4 + (i.y < 2.5) * 8 + (v.x < i.z) * 16 + (v.x > 1.0f) * 32; }
+
+//@ val_types
+float t1(half3 h, float3 v) { return h.x * v.x + h.y * 0.1 + v.z / h.z + h.x * h.y; }
+half t2(half3 h, float3 v) { half a = v.x * 2.0; half b = max(v.x, v.y); half c = h.x * 0.1; h.x = v.y * 0.3; return a + b + c + h.x; }
+double t3(double3 d, float3 v, float s) { return d.x * v.x + d[0] * v.y + v.z * d[1] + d.y * s + v.x * v.y + max(d.x, v.x); }
+float t4(bool3 b, float3 v) { return b.x * v.x + b.y * 0.1 + v.z * b.z; }
+float3 t5(float3 v) { v.x *= 0.1; v.y = v.y * 0.1 + v.x; v.z += v.x * 43.7 - 1; v.xy = v.x * 0.3; v[0] = v.y * 0.7; return v * (v.x * 0.7) + sin(v.x) * v; }
+float t6(float3 v, float3x3 m) { m._11 = v.x * 0.1; m[1][2] = v.y * 0.1; m._21 *= 0.3; return m._11 * 0.7 + m._12 * m._21 + m[1][2] + m[0].x * 0.1 + m._m22 * 3 + abs(m._11); }
+float t7(float3 v) { return v.x % 0.25 + (v.y * 2.0) % 1.0 + (-v.z * 0.1) + (v.xxx * 0.1).y + (v.x * 0.1).xxx.y; }
+
+//@ val_user
+float g(float a) { return a * 0.1; }
+float3 h(float3 a, float b) { return a * b; }
+void w(inout float a, float b) { a += b * 0.1; }
+float u1(float3 v) { return g(v.x * 0.1) + g(max(v.x, v.y)) + h(v, v.x * 0.3).y + g(floor(v.y)) + h(v.x * 2.0, sin(v.y)).z; }
+float u2(float3 v) { float a = v.x * 0.1; w(a, v.y * 0.3); w(a, floor(v.z)); return a; }
+template <typename T> T sq(T x) { return x * x; }
+float u3(float3 v, float s) { return sq<float>(v.x * 0.1) + sq(s) + sq(s * 0.3) + sq(floor(s) * 0.1); }
+float u4(const float3 v, const float s) { return frac(max(v.x, v.y) * 43758.5453) + max(v.x, 0.5) * 0.1 + max(v.x, s) * 0.1 + floor(v.y) * 0.1 + min(s, v.z) * 0.7; }
+
+//@ val_bits
+float b1(uint n) { return asfloat((n >> 9) | 0x3f800000) - 1.0; }
+float b2(uint n) { n = n * 1664525u + 1013904223u; return n * (1.0 / 4294967296.0) + (n >> 8) * 0.00001 + float(n) * 2.3283064365386963e-10; }
+float b3(uint3 n) { return n.x * (1.0 / 4294967295.0) + float(n.y & 0xffff) / 65535.0 + f16tof32(n.z & 0x3fff) * 0.1; }
+float b4(float3x3 m, float3 v) { return determinant(m) * 0.1 + mul(v, v) * 0.1 + mul(v, mul(m, v)) * 0.3 + select(v.x > 0, v.y, v.z) * 0.1; }
+
+//@ val_rem
+float r2(float3 v) { return (v.y * 2.0) % 1.0; }
+float r6(float3 v) { return v.x % v.y; }
+float r7(float3 v) { return (v.x * 0.1) % v.y + -v.x % 0.5; }
+
+//@ val_indexed
+float vi1(float3 v, float3x3 m) { return fmod(v[0], 0.5) + atan2(v[0], 2.0) + ldexp(v[1], 2.0) + pow(abs(v[0]), 2.0) + max(v[0], 0.5) + clamp(m[1][0], 0.0, 1.0) + min(v[1], m[1][0]) + step(0.5, v[2]); }

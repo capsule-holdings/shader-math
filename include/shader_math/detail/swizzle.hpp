@@ -210,14 +210,18 @@ struct SHADER_MATH_MAY_ALIAS swz_store<3, T, N, glsl::lang_tag, I0, I1, I2> {
 // The float and double of the opt-in syntax headers (syntax.hpp)
 template <class T, class Lg>
 struct shader_scalar;
-template <class Lg>
+template <class T, class Lg>
 struct shader_value;
+template <class Lg>
+struct shader_whole;
 template <class S>
 inline constexpr bool is_shader_scalar_v = false;
 template <class T, class Lg>
 inline constexpr bool is_shader_scalar_v<shader_scalar<T, Lg>> = true;
+template <class T, class Lg>
+inline constexpr bool is_shader_scalar_v<shader_value<T, Lg>> = true;
 template <class Lg>
-inline constexpr bool is_shader_scalar_v<shader_value<Lg>> = true;
+inline constexpr bool is_shader_scalar_v<shader_whole<Lg>> = true;
 
 // Swizzle proxies. They live inside fvec's union; d overlays the register
 // storage. T = element type, N = parent vector width, Lg = language tag,

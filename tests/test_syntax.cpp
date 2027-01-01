@@ -246,7 +246,7 @@ template <typename T>
 T add(T a, T b) {
     return a + b;
 }
-float added(float s) { return add(s, s * 2.0) + add(dot(s, s), s); }
+float added(float s) { return add<float>(s, s * 2.0) + add(dot(s, s), s * s); }
 
 float mixed_types(float s, double3 d, uint3 u) { return float(s * d.x) + u.y * s; }
 
@@ -298,6 +298,17 @@ double user_names(double3 v) {  // its own variables may have the names
     double max = v.x, abs = v.y;
     return max * abs;
 }
+// v.x * 0.1 would be a C++ double, and v.x < 0.1 compare with one
+float comp_product(float3 v) { return frac(v.x * 43758.5453); }
+float comp_sum(float3 v) { return frac((v.x * 12.9898 + v.y * 78.233) * 43758.5453) + frac(max(v.x, v.y) * 43758.5453); }
+bool comp_equals(float3 v) { return v.x == 0.1 && !(v.x > 0.1) && !(0.1 != v.x); }
+float results(float3 v, float s, bool c) {
+    return (c ? v.x * 2.0f : 0.0f) + (c ? s * 2.0f : 1.0f) + (c ? dot(v, v) : 1.0f) + (c ? -v.x : v.x) + (c ? max(v.x, v.y) : 1.0);
+}
+int whole(float3 v, float s) {
+    int i = floor(s) + 1, j = clamp(floor(v.x * 8.0), 0, 3), k = -ceil(v.y) * 0.5;
+    return i + j * 10 + k * 100;
+}
 float next(inout float s) {
     s = s * 2.0 + 1.0;
     return s;
@@ -311,6 +322,10 @@ float narrowed(double a) {
 }
 #include <shader_math/syntax_end.hpp>
 
+}  // namespace hlsl_code
+
+namespace hlsl_plain {
+using namespace shader_math::hlsl;
 // float stays the C++ float: overloads of float and float3 take a literal
 #define SHADER_MATH_SYNTAX_PLAIN_FLOAT
 #include <shader_math/hlsl_syntax_begin.hpp>
@@ -322,7 +337,7 @@ void squares(inout float3 v, out float s) {
 }
 #include <shader_math/syntax_end.hpp>
 #undef SHADER_MATH_SYNTAX_PLAIN_FLOAT
-}  // namespace hlsl_code
+}  // namespace hlsl_plain
 
 namespace glsl_code {
 using namespace shader_math::glsl;
@@ -463,6 +478,13 @@ double user_names(dvec3 v) {  // its own variables may have the names
     return max * abs;
 }
 double det(dmat2 m, float b) { return determinant(m) * b; }
+// v.x * 0.1 would be a C++ double, and v.x < 0.1 compare with one
+float comp_product(vec3 v) { return fract(v.x * 43758.5453); }
+float comp_sum(vec3 v) { return fract((v.x * 12.9898 + v.y * 78.233) * 43758.5453) + fract(max(v.x, v.y) * 43758.5453); }
+bool comp_equals(vec3 v) { return v.x == 0.1 && !(v.x > 0.1) && !(0.1 != v.x); }
+float results(vec3 v, float s, bool c) {
+    return (c ? v.x * 2.0f : 0.0f) + (c ? s * 2.0f : 1.0f) + (c ? dot(v, v) : 1.0f) + (c ? -v.x : v.x) + (c ? max(v.x, v.y) : 1.0);
+}
 float next(inout float s) {
     s = s * 2.0 + 1.0;
     return s;
@@ -525,6 +547,28 @@ void test_syntax() {
             CHECK(near(glsl_code::user_names(shader_math::glsl::dvec3(x, y, z)), x * y));
             CHECK(near(glsl_code::det(shader_math::glsl::dmat2(x, y, z, a), b), (x * a - y * z) * f));
         }
+        {
+            const float u = 0.1f, w = 0.7f, k = 43758.5453f;
+            const auto fr = [](float f) { return f - std::floor(f); };
+            // in steps, so that no compiler fuses or widens them
+            volatile float p = u * k, q = w * k, m = u * 12.9898f, n = w * 78.233f;
+            volatile float t = m + n;
+            t = t * k;
+            const shader_math::hlsl::float3 hv(u, w, 1.0f);
+            const shader_math::glsl::vec3 gv(u, w, 1.0f);
+            CHECK(static_cast<float>(hlsl_code::comp_product(hv)) == fr(p));
+            CHECK(static_cast<float>(glsl_code::comp_product(gv)) == fr(p));
+            CHECK(std::fabs(static_cast<float>(hlsl_code::comp_sum(hv)) - (fr(t) + fr(q))) < 1e-6f);
+            CHECK(std::fabs(static_cast<float>(glsl_code::comp_sum(gv)) - (fr(t) + fr(q))) < 1e-6f);
+            CHECK(hlsl_code::comp_equals(hv) && glsl_code::comp_equals(gv));
+            const shader_math::hlsl::float3 h1(1.0f, 2.0f, 2.0f);
+            const shader_math::glsl::vec3 g1(1.0f, 2.0f, 2.0f);
+            CHECK(static_cast<float>(hlsl_code::results(h1, 3.0f, true)) == 18.0f);
+            CHECK(static_cast<float>(hlsl_code::results(h1, 3.0f, false)) == 4.0f);
+            CHECK(static_cast<float>(glsl_code::results(g1, 3.0f, true)) == 18.0f);
+            CHECK(static_cast<float>(glsl_code::results(g1, 3.0f, false)) == 4.0f);
+            CHECK(hlsl_code::whole(shader_math::hlsl::float3(0.3f, 3.5f, 0.0f), 2.7f) == 3 + 2 * 10 - 2 * 100);
+        }
         // from left to right with every compiler
         CHECK(all(hlsl_code::in_order(0.0f) == shader_math::hlsl::float3(1.0f, 3.0f, 7.0f)));
         CHECK(glsl_code::in_order(0.0f) == shader_math::glsl::vec3(1.0f, 3.0f, 7.0f));
@@ -576,10 +620,10 @@ void test_syntax() {
         c::gains = float4(2.0f);
         // n = 1 + 1, v = {1, 5, 3}, 3 % 2
         CHECK(static_cast<float>(c::library_words(v, 1.0f)) == 14.0f);
-        CHECK(static_cast<float>(c::added(3.0f)) == 21.0f);
+        CHECK(static_cast<float>(c::added(3.0f)) == 27.0f);
         float3 q = v;
         float s = 0.0f;
-        c::squares(q, s);
+        hlsl_plain::squares(q, s);
         CHECK(all(q == float3(1.0f, 4.0f, 9.0f)) && s == 4.0f + 1.0f + 98.0f);
 #if defined(SHADER_MATH_NO_OPERATOR_NAMES)
         const bool3 b = c::both(v, float3(1.0f, 5.0f, 1.0f));

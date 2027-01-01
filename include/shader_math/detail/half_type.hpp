@@ -22,14 +22,18 @@ using half_t = _Float16;
 // the scalars of syntax.hpp convert to half by themselves
 template <class T, class Lg>
 struct shader_scalar;
-template <class Lg>
+template <class T, class Lg>
 struct shader_value;
+template <class Lg>
+struct shader_whole;
 template <class P>
 inline constexpr bool converts_to_half_v = false;
 template <class T, class Lg>
 inline constexpr bool converts_to_half_v<shader_scalar<T, Lg>> = true;
+template <class T, class Lg>
+inline constexpr bool converts_to_half_v<shader_value<T, Lg>> = true;
 template <class Lg>
-inline constexpr bool converts_to_half_v<shader_value<Lg>> = true;
+inline constexpr bool converts_to_half_v<shader_whole<Lg>> = true;
 
 // Software binary16 for compilers without _Float16 (MSVC): the bits, with
 // every operation through float (half_bits converts). It converts and mixes as

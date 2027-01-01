@@ -150,7 +150,7 @@ python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner bu
 ```
 
 The stored cases are the ones that both sides accept and that agree, with SSE2, AVX2, NEON and the scalar backend. About 1 to 2 % of the
-new cases that compile differ, so look at each one. Known reasons are results that the languages leave undefined (`clamp` with
+new cases that compile differ, so look at each one. Known reasons are writes through an index of a swizzle (`v.zy[0] = 5`), which DXC drops, and results that the languages leave undefined (`clamp` with
 min > max, a negative `float` converted to `uint`, integers beyond `half`), sums that cancel out, lavapipe's precision, a 64-bit integer to `float` (DXC's SPIR-V goes through 32 bits, its DXIL does
 not), and plain C++ scalars, which follow C++ (`~` of a `uint16_t` is an `int`).
 The tolerance is wider than that of `run.py` (relative 4e-6 for `float` and 1e-2 for `half`, absolute below 1; sums of products in `half`
@@ -180,10 +180,10 @@ on x64 and ARM, clang for `x86-64-v2`, the sanitizers, MSVC on x64 and ARM64, an
 
 ### Whole functions
 
-`tests/values/functions.hlsl` and `functions.glsl` hold about 790 small groups of declarations written as in a shader: structs and their
+`tests/values/functions.hlsl` and `functions.glsl` hold about 820 small groups of declarations written as in a shader: structs and their
 methods, arrays, `out` parameters, overloads, templates, namespaces, macros and loops. `function_cases.py` gives each group to DXC or
 glslang and, between the opt-in syntax headers, to a C++ compiler. It calls each function whose parameters can be filled from numbers
-(about 1200) with the same 12 sets of arguments on both sides, and compares the result and the `out` parameters. The arguments are
+(about 1350) with the same 12 sets of arguments on both sides, and compares the result and the `out` parameters. The arguments are
 ordinary values: the edge values are in `run.py`, one operation at a time. A function that indexes an array gets 0 and 1 for its integers.
 
 ```bash

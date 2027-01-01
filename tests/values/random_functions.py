@@ -915,6 +915,9 @@ class Maker:
             to, v, index = self.place()
             a = self.expr(to.type, rng.choice([1, 2, 2, 3]))
             self.store(v, index, a.values, mask)
+            # HLSL's determinant of doubles is a float, which v[i] of a double vector takes with a cast between the headers
+            if self.hlsl and self.syntax and to.type == scalar("double") and to.code[-1] == "]":
+                return f"{to.code} = double({a.code});"
             return f"{to.code} = {a.code};"
 
         def compound():

@@ -20,7 +20,7 @@
 //   interface I { ... };         a struct
 //   cbuffer C { float4 a; }      variables (not with : register(b0)), also tbuffer
 //   this.a                       (*this).a, so this->a does not work
-//   dot, length, distance        what they give is that float, too
+//   max(v.x, v.y), v.x * 0.1     that float too, not a C++ float or double
 //   vector<float, 3>             float3, and matrix<float, 3, 3> float3x3
 //   double                       a class like float, so that d * s is a double
 //   int, bool                    the same types under another name
@@ -168,7 +168,23 @@ using namespace ::shader_math::detail::hlsl_inout;
 namespace sm_hlsl_unsigned = ::shader_math::detail::syntax_names::sm_hlsl_unsigned;
 
 #if !defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)
-using namespace ::shader_math::detail::hlsl_double_fns;
+using namespace ::shader_math::detail::hlsl_comp_fns;
+using ::shader_math::hlsl::operator==;
+using ::shader_math::hlsl::operator!=;
+using ::shader_math::hlsl::operator<;
+using ::shader_math::hlsl::operator<=;
+using ::shader_math::hlsl::operator>;
+using ::shader_math::hlsl::operator>=;
+using ::shader_math::detail::syntax_names::float_comps::operator+;
+using ::shader_math::detail::syntax_names::float_comps::operator-;
+using ::shader_math::detail::syntax_names::float_comps::operator*;
+using ::shader_math::detail::syntax_names::float_comps::operator/;
+using ::shader_math::detail::syntax_names::float_comps::operator==;
+using ::shader_math::detail::syntax_names::float_comps::operator!=;
+using ::shader_math::detail::syntax_names::float_comps::operator<;
+using ::shader_math::detail::syntax_names::float_comps::operator<=;
+using ::shader_math::detail::syntax_names::float_comps::operator>;
+using ::shader_math::detail::syntax_names::float_comps::operator>=;
 #endif
 
 #if defined(SHADER_MATH_SYNTAX_PLAIN_FLOAT)

@@ -186,8 +186,8 @@ HLSL / GLSL には、そのままでは C++ で書けない構文がある。`hl
 
 ```cpp
 #include <shader_math/syntax.hpp>
+namespace shaders {
 using namespace shader_math::hlsl;
-
 #include <shader_math/hlsl_syntax_begin.hpp>
 float3 desaturate(in float3 c, float k) {
     float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
@@ -197,6 +197,7 @@ void bend(inout float3 p, float t) {
     [unroll] for (int i = 0; i < 2; i++) p.x += p.y % t;
 }
 #include <shader_math/syntax_end.hpp>
+}  // namespace shaders
 ```
 
 | シェーダーのコード | ヘッダーの間での扱い |
@@ -218,14 +219,25 @@ void bend(inout float3 p, float t) {
 - `syntax.hpp` はほかのヘッダーと同じ場所、どの名前空間にも入らない所で include する。begin と end の間では C++ のヘッダーを include
   しない（C++ の標準ライブラリは `float` の再定義を認めない）
 - begin は名前空間スコープに置く。クラスや関数の中には置けない
+- シェーダーのコードは、上の例のように専用の名前空間に入れる。`v.x * 0.1` をシェーダーの `float` にする演算子は、`syntax_end.hpp` の後もその
+  名前空間に残る。そこに C++ のコードを書くと、`double d = v.x * v.y;` や `printf` に `float(v.x * v.y)` が要る
 - `c ? s : 1.0` と `c ? s : dot(a, b)` は書けるが、相手が half、`uint`、ベクトルのときは、C++ では共通の型が決まらない。
-  `c ? s : float(u)`、`c ? float3(s) : v`、`c ? v.xy : float2(0)` と書く。相手が C++ の `float` のときも同じで、`1.0f`、`v.x * v.y`、HLSL の
-  `floor` `ceil` `round` `trunc` の結果がこれに当たる。`c ? s : float(1.0f)` と書く
+  `c ? s : float(u)`、`c ? float3(s) : v`、`c ? v.xy : float2(0)` と書く。変数と、C++ の `float` である `1.0f` の
+  組み合わせも同じで、`c ? s : float(1.0f)` と書く。演算子や関数の結果はどちらとも書ける（`c ? s * 2.0f : 0.0f`、`c ? dot(a, b) : 1.0f`）
 - 関数の引数と演算子の左右を計算する順は、C++ では決まっておらず、g++ と MSVC は右から計算することがある。片方が書き換える変数を
   もう片方が使うときに、結果が変わる。`float3(rand(seed), rand(seed), rand(seed))` は、シェーダーと同じく左から計算する（ヘッダーの間では、
   コンストラクタが `float3{...}` になるマクロだから）。`f(rand(seed), rand(seed))`、`rand(seed) - rand(seed)`、`s * next(s)`、`v.x * next(v)` は、
   エラーにならずに値が変わるので、`float a = rand(seed); float b = rand(seed);` のように文を分ける
-- `int i = s;` は `int(s)` と書く
+- `int i = s;` は `int(s)` と書く。計算の結果も同じ（`int i = v.x * 8.0;`）。要素の型が違うベクトルへの `v[0] = s` にも変換が
+  要る（`v.x = s` は書ける）。HLSL の `floor` `ceil` `round` `trunc` は、リテラルや互いとの計算も
+  含めて、そのまま `int` にできる（`int i = clamp(floor(s) + 1, 0, 3);`）
+- 計算の結果は変数と別の型になるので、`template <typename T> T add(T a, T b)` の `add(s, s * 2.0)` は `add<float>(s, s * 2.0)` と書く
+- `v[0] * 0.1` と `m[0][1] * 0.1` は C++ 自身の演算子で、`double` で計算される。最後の桁が効くところ（`frac(v[0] * 43758.5453)`）では、`v.x`、
+  `m._12`、`float(v[0])` と書く。`v.x * 0.1` と `v.x < 0.1` は、`s * 0.1` と同じく `float` で計算する
+- HLSL の `(S)0` は、先頭のメンバーが 0 を受け取れるときに書ける。先頭が構造体のときは書けない（`S{}` と書く）。`(S)1` は先頭のメンバーだけを
+  1 にする（C++ は残りを 0 にする）
+- 整数の変数は C++ のもの。32 以上のシフトは未定義、`int16_t` の変数どうしの和は `int` になり（`int16_t(a + b)` と書く）、`int i` の
+  `i > 0xfffffff0` は `uint` として比べる
 - double では、`c ? d : 1.0` と `c ? d * s : 1.0` は書ける。double を返すシェーダーの関数 `f` は `c ? f(x) : double(1.0)` と書く。HLSL の
   `c ? d : s` は、互いに変換できて型が決まらないので `c ? d : double(s)` と書く
 - C++ が普通の `double` にする式は、`float` の隣ではリテラルとみなす。`v[0] * v[1]`、`abs(v[0])`、`const` のベクトルの `v[0]`、
