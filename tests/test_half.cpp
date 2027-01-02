@@ -446,7 +446,90 @@ static void test_half_select_matrix() {
     }
 }
 
+// The geometric functions against float computation where every step is rounded
+// to half, as a GPU computes them.
+static float in_half(float f) { return d::half_bits::to_f32(d::half_bits::from_f32(f)); }
+static bool same_half(float a, float b) {
+    if (a != a || b != b) return a != a && b != b;
+    return a == b && std::signbit(a) == std::signbit(b);
+}
+template <int N, class V>
+static void half_geometry(std::uint32_t& state) {
+    using H = d::half_t;
+    const auto r = in_half;
+    const auto random = [&](int mode) {
+        state = state * 1664525u + 1013904223u;
+        const std::uint32_t b = state >> 12;
+        // any bits, or exponents around 1
+        const std::uint32_t h = mode == 0 ? b & 0xFFFFu : (b & 0x83FFu) | ((12u + (b >> 16) % 6u) << 10);
+        return d::half_bits::to_f32(static_cast<unsigned short>(h));
+    };
+    for (int t = 0; t < 2000; ++t) {
+        float a[N], b[N], c[N];
+        V va, vb, vc;
+        for (int i = 0; i < N; ++i) {
+            a[i] = random(t % 4), b[i] = random(t % 4), c[i] = random(t % 4);
+            va[i] = H(a[i]), vb[i] = H(b[i]), vc[i] = H(c[i]);
+        }
+        const float eta = random(1);
+        const auto dot = [&](const float* x, const float* y) {
+            float p[4];
+            for (int i = 0; i < N; ++i) p[i] = r(x[i] * y[i]);
+            const float xy = r(p[0] + p[1]);
+            return N == 2 ? xy : N == 3 ? r(xy + p[2]) : r(xy + r(p[2] + p[N - 1]));
+        };
+        const float ab = dot(a, b), len = r(std::sqrt(dot(a, a)));
+        const float k = r(1.0f - r(r(eta * eta) * r(1.0f - r(ab * ab))));
+        const float s = r(r(eta * ab) + r(std::sqrt(k)));
+        const V unit = h::normalize(va), mirror = h::reflect(va, vb), bent = h::refract(va, vb, H(eta)), front = h::faceforward(va, vb, vc);
+        bool ok = same_half(static_cast<float>(h::dot(va, vb)), ab) && same_half(static_cast<float>(h::length(va)), len);
+        for (int i = 0; i < N; ++i) {
+            ok = ok && same_half(static_cast<float>(H(unit[i])), r(a[i] / len));
+            ok = ok && same_half(static_cast<float>(H(mirror[i])), r(a[i] - r(b[i] * r(2.0f * ab))));
+            ok = ok && same_half(static_cast<float>(H(bent[i])), k < 0.0f ? 0.0f : r(r(a[i] * eta) - r(b[i] * s)));
+            ok = ok && same_half(static_cast<float>(H(front[i])), dot(c, b) < 0.0f ? a[i] : -a[i]);
+        }
+        if constexpr (N == 3) {
+            const V x = h::cross(va, vb);
+            for (int i = 0; i < 3; ++i) {
+                const int p = (i + 1) % 3, q = (i + 2) % 3;
+                ok = ok && same_half(static_cast<float>(H(x[i])), r(r(a[p] * b[q]) - r(a[q] * b[p])));
+            }
+        }
+        // one component
+        const float n = r(b[0] * a[0]), k1 = r(1.0f - r(r(eta * eta) * r(1.0f - r(n * n))));
+        const float s1 = r(r(eta * n) + r(std::sqrt(k1)));
+        ok = ok && same_half(static_cast<float>(H(h::reflect(H(a[0]), H(b[0])))), r(a[0] - r(b[0] * r(2.0f * n))));
+        ok = ok && same_half(static_cast<float>(H(h::refract(H(a[0]), H(b[0]), H(eta)))),
+                             k1 < 0.0f ? 0.0f : r(r(a[0] * eta) - r(b[0] * s1)));
+        CHECK(ok);
+    }
+}
+static void test_half_geometry() {
+    std::uint32_t state = 1;
+    half_geometry<2, h::half2>(state);
+    half_geometry<3, h::half3>(state);
+    half_geometry<4, h::half4>(state);
+#if !defined(SHADER_MATH_HAS_FP16)
+    // a float rounded to half in registers, around the halves and between them
+    for (std::uint32_t b = 0; b < 0x10000u; ++b) {
+        const float f = d::half_bits::to_f32(static_cast<unsigned short>(b));
+        if (f != f) continue;
+        std::uint32_t u;
+        std::memcpy(&u, &f, sizeof u);
+        const std::uint32_t near[4] = {u + 0xFFFu, u + 0x1000u, u + 0x1001u, u - 1u};
+        float x[4], y[4];
+        std::memcpy(x, near, sizeof x);
+        d::ops::store4(d::hops::rounded(d::ops::load4(x)), y);
+        bool ok = true;
+        for (int i = 0; i < 4; ++i) ok = ok && same_half(y[i], in_half(x[i]));
+        CHECK(ok);
+    }
+#endif
+}
+
 void test_half() {
+    test_half_geometry();
     test_half_select<shader_math::hlsl::half3, shader_math::hlsl::half4>();
     test_half_select<shader_math::glsl::f16vec3, shader_math::glsl::f16vec4>();
     test_half_select_matrix();

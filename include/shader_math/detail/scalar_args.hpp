@@ -465,7 +465,12 @@ SHADER_MATH_INLINE auto reflect(const A& i0, const B& n0) {
     using T = scalar_call_t<A, B>;
     const T i = static_cast<T>(i0);
     const T n = static_cast<T>(n0);
-    return static_cast<T>(i - n * (T(2.0f) * (n * i)));
+    if constexpr (is_half_elem_v<T>) {  // (each step in half, as in refract)
+        const T d = n * i, c = d + d, nc = n * c;
+        return static_cast<T>(i - nc);
+    } else {
+        return static_cast<T>(i - n * (T(2.0f) * (n * i)));
+    }
 }
 template <class A, class B, class S>
     requires(GlslDoubleOrFloatScalarCall<A, B, S> && FnScalars<hlsl::lang_tag, A, B, S>)
@@ -475,13 +480,23 @@ SHADER_MATH_INLINE auto refract(const A& i0, const B& n0, const S& eta0) {
     const T n = static_cast<T>(n0);
     const T eta = static_cast<T>(eta0);
     const T d = n * i;
-    const T k = T(1.0f) - eta * eta * (T(1.0f) - d * d);
-    if (k < T(0.0f)) return T(0.0f);
-    if constexpr (std::is_same_v<T, double>)
-        return i * eta - n * (eta * d + std::sqrt(k));
-    else {
+    if constexpr (is_half_elem_v<T>) {
+        // a variable for each step: within an expression _Float16 may keep the
+        // excess precision of float, which a GPU does not
+        const T dd = d * d, ee = eta * eta, rest = T(1.0f) - dd, er = ee * rest, k = T(1.0f) - er;
+        if (k < T(0.0f)) return T(0.0f);
         const T root = static_cast<T>(std::sqrt(static_cast<float>(k)));
-        return static_cast<T>(i * eta - n * (eta * d + root));
+        const T ed = eta * d, c = ed + root, ie = i * eta, nc = n * c;
+        return static_cast<T>(ie - nc);
+    } else {
+        const T k = T(1.0f) - eta * eta * (T(1.0f) - d * d);
+        if (k < T(0.0f)) return T(0.0f);
+        if constexpr (std::is_same_v<T, double>)
+            return i * eta - n * (eta * d + std::sqrt(k));
+        else {
+            const T root = static_cast<T>(std::sqrt(static_cast<float>(k)));
+            return static_cast<T>(i * eta - n * (eta * d + root));
+        }
     }
 }
 template <class A, class B, class C>

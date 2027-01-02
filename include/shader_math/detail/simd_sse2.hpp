@@ -93,6 +93,12 @@ struct ops {
         return _mm_xor_ps(a, _mm_set1_ps(-0.0f));
 #endif
     }
+#if !defined(__GNUC__) || defined(__clang__)  // (gcc: see neg)
+    // m ? a : -a
+    static SHADER_MATH_INLINE freg neg_unless(mreg m, freg a) {
+        return _mm_xor_ps(a, _mm_andnot_ps(m, _mm_set1_ps(-0.0f)));
+    }
+#endif
     // a*b + c: single rounding with FMA3, two roundings on plain SSE2
     static SHADER_MATH_INLINE freg fmadd(freg a, freg b, freg c) {
 #if defined(SHADER_MATH_HAS_FMA)

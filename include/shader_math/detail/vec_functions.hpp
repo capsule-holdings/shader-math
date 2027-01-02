@@ -15,6 +15,51 @@ namespace detail {
 // (hlsl::max, glsl::max), whose rules for mixed arguments differ. The hlsl
 // ones convert their arguments first and then run these on glsl vectors.
 namespace core {
+// The square root without the library call that gcc and MSVC add to std::sqrt for
+// negative numbers (errno)
+SHADER_MATH_INLINE float root(float x) {
+#if defined(SHADER_MATH_ISA_SSE2)
+    return _mm_cvtss_f32(_mm_sqrt_ss(_mm_set_ss(x)));
+#elif defined(SHADER_MATH_ISA_NEON)
+    return vget_lane_f32(vsqrt_f32(vdup_n_f32(x)), 0);
+#else
+    return std::sqrt(x);
+#endif
+}
+SHADER_MATH_INLINE double root(double x) {
+#if defined(SHADER_MATH_ISA_SSE2)
+    return _mm_cvtsd_f64(_mm_sqrt_pd(_mm_set1_pd(x)));
+#elif defined(SHADER_MATH_ISA_NEON)
+    return vget_lane_f64(vsqrt_f64(vdup_n_f64(x)), 0);
+#else
+    return std::sqrt(x);
+#endif
+}
+// Half without an ALU for it: the geometric functions stay in float registers,
+// where each step is rounded to half, rather than convert to and from the 16 bits
+// around each. (_Float16 without one carries the excess precision of float through
+// an expression, which a GPU and ARM do not.)
+template <class T>
+inline constexpr bool half_in_float = false;
+#if defined(SHADER_MATH_HAS_HALF) && (defined(SHADER_MATH_ISA_SSE2) || defined(SHADER_MATH_ISA_NEON))
+template <class T>
+    requires(std::is_same_v<T, half_t> && requires { vops<T>::rounded(ops::zero()); })
+inline constexpr bool half_in_float<T> = true;
+#endif
+template <class O>  // hops
+struct half_steps {
+    static SHADER_MATH_INLINE freg add(freg a, freg b) { return O::rounded(ops::add(a, b)); }
+    static SHADER_MATH_INLINE freg sub(freg a, freg b) { return O::rounded(ops::sub(a, b)); }
+    static SHADER_MATH_INLINE freg mul(freg a, freg b) { return O::rounded(ops::mul(a, b)); }
+    static SHADER_MATH_INLINE freg div(freg a, freg b) { return O::rounded(ops::div(a, b)); }
+    static SHADER_MATH_INLINE freg sqrt(freg a) { return O::rounded(ops::sqrt(a)); }
+    // in every lane, the last addition not yet rounded (which leaves its sign)
+    template <int N>
+    static SHADER_MATH_INLINE freg raw_dot(freg a, freg b) { return O::template sum<N>(mul(a, b)); }
+    template <int N>
+    static SHADER_MATH_INLINE freg dot(freg a, freg b) { return O::rounded(raw_dot<N>(a, b)); }
+};
+
 template <class A, class B>
     requires SameFloatVec<A, B>
 SHADER_MATH_INLINE vec_elem_t<A> dot(const A& a0, const B& b0) {
@@ -34,7 +79,10 @@ SHADER_MATH_INLINE vec_elem_t<A> dot(const A& a0, const B& b0) {
         const T xy = t[0] + t[1];
         if constexpr (n == 2) return xy;
         else if constexpr (n == 3) return xy + t[2];
-        else return xy + (t[2] + t[3]);
+        else {
+            const T zw = t[2] + t[3];  // (a variable: see half_in_float)
+            return xy + zw;
+        }
     }
 }
 template <class A, class B>
@@ -54,6 +102,10 @@ SHADER_MATH_INLINE auto cross(const A& a0, const B& b0) {
         // x y z of a x b = yzx(a * yzx(b) - yzx(a) * b): the same products and
         // differences as below, in registers
         return vec_t<A>(O::yzx(O::sub(O::mul(a.q_, O::yzx(b.q_)), O::mul(O::yzx(a.q_), b.q_))));
+    } else if constexpr (half_in_float<vec_elem_t<A>>) {
+        using H = half_steps<O>;
+        const freg x = O::widen(a.q_), y = O::widen(b.q_);
+        return vec_t<A>(O::narrow(ops::yzx(ops::sub(H::mul(x, ops::yzx(y)), H::mul(ops::yzx(x), y)))));
     } else {
         // Every product in a statement of its own: written as one expression,
         // a compiler that fuses within an expression rounds one product of each
@@ -75,17 +127,27 @@ template <class A>
     requires GlslDoubleOrFloatVec<A>
 SHADER_MATH_INLINE vec_elem_t<A> length(const A& a) {
     using T = vec_elem_t<A>;
-    if constexpr (std::is_same_v<T, double>)
-        return std::sqrt(dot(a, a));
-    else
-        return static_cast<T>(std::sqrt(static_cast<float>(dot(a, a))));
+    if constexpr (half_in_float<T>) {
+        const freg v = vops<T>::widen(to_vec(a).q_);
+        return vops<T>::template lane_c<0>(vops<T>::narrow(ops::sqrt(half_steps<vops<T>>::template dot<vec_size_v<A>>(v, v))));
+    } else if constexpr (std::is_same_v<T, double>) {
+        return root(dot(a, a));
+    } else {
+        return static_cast<T>(root(static_cast<float>(dot(a, a))));
+    }
 }
 
 template <class A>
     requires GlslDoubleOrFloatVec<A>
 SHADER_MATH_INLINE auto normalize(const A& a) {
+    using T = vec_elem_t<A>;
     const vec_t<A> v = to_vec(a);
-    return v / length(v);
+    if constexpr (half_in_float<T>) {
+        const freg f = vops<T>::widen(v.q_);
+        return vec_t<A>(vops<T>::narrow(ops::div(f, half_steps<vops<T>>::sqrt(half_steps<vops<T>>::template dot<vec_size_v<A>>(f, f)))));
+    } else {
+        return v / length(v);
+    }
 }
 
 // ---- component-wise functions (same meaning in both languages) --------------
@@ -354,7 +416,14 @@ SHADER_MATH_INLINE auto reflect(const A& i0, const B& n0) {
     using T = vec_elem_t<A>;
     const auto i = to_vec(i0);
     const auto nv = to_vec(n0);
-    return i - nv * (T(2.0f) * dot(nv, i));
+    if constexpr (half_in_float<T>) {
+        using H = half_steps<vops<T>>;
+        const freg x = vops<T>::widen(i.q_), n = vops<T>::widen(nv.q_);
+        const freg d = H::template dot<vec_size_v<A>>(n, x);
+        return vec_t<A>(vops<T>::narrow(ops::sub(x, H::mul(n, H::add(d, d)))));
+    } else {
+        return i - nv * (T(2.0f) * dot(nv, i));
+    }
 }
 template <class A, class B>
     requires(FnMixedVec<A, B> && GlslDoubleOrFloatVec<mixed_t<A, B>>)
@@ -371,13 +440,32 @@ SHADER_MATH_INLINE auto refract(const A& i0, const B& n0, const S& eta0) {
     const vec_t<A> i = to_vec(i0);
     const vec_t<A> nv = to_vec(n0);
     const T eta = static_cast<T>(eta0);
-    const T d = dot(nv, i);
-    const T k = T(1.0f) - eta * eta * (T(1.0f) - d * d);
-    if (k < T(0.0f)) return vec_t<A>();
-    if constexpr (std::is_same_v<T, double>)
-        return i * eta - nv * (eta * d + std::sqrt(k));
-    else
-        return i * eta - nv * (eta * d + static_cast<T>(std::sqrt(static_cast<float>(k))));
+    if constexpr (half_in_float<T>) {
+        using H = half_steps<vops<T>>;
+        const freg x = vops<T>::widen(i.q_), n = vops<T>::widen(nv.q_), e = vops<T>::widen(vops<T>::splat(eta));
+        const freg one = ops::splat(1.0f), d = H::template dot<vec_size_v<A>>(n, x);
+        // d * d, d * eta, eta * d and eta * eta
+        const freg ddee = ops::even(d, e), p = H::mul(ddee, ops::even(ddee, ddee));
+        const freg k = H::sub(one, H::mul(ops::bcast<3>(p), H::sub(one, ops::bcast<0>(p))));
+        if (ops::lane_c<0>(k) < 0.0f) return vec_t<A>();
+        const freg c = H::add(ops::bcast<1>(p), H::sqrt(k));
+        return vec_t<A>(vops<T>::narrow(ops::sub(H::mul(x, e), H::mul(n, c))));
+    } else if constexpr (is_half_elem_v<T>) {
+        // a variable for each step, so that none is fused or skips its rounding
+        const T d = dot(nv, i);
+        const T dd = d * d, ee = eta * eta, rest = T(1.0f) - dd, er = ee * rest, k = T(1.0f) - er;
+        if (k < T(0.0f)) return vec_t<A>();
+        const T ed = eta * d, c = ed + static_cast<T>(std::sqrt(static_cast<float>(k)));
+        return i * eta - nv * c;
+    } else {
+        const T d = dot(nv, i);
+        const T k = T(1.0f) - eta * eta * (T(1.0f) - d * d);
+        if (k < T(0.0f)) return vec_t<A>();
+        if constexpr (std::is_same_v<T, double>)
+            return i * eta - nv * (eta * d + std::sqrt(k));
+        else
+            return i * eta - nv * (eta * d + static_cast<T>(std::sqrt(static_cast<float>(k))));
+    }
 }
 template <class A, class B, class S>
     requires(FnMixedVec<A, B> && GlslDoubleOrFloatVec<mixed_t<A, B>> &&
@@ -393,7 +481,31 @@ template <class A, class B, class C>
 SHADER_MATH_INLINE auto faceforward(const A& n0, const B& i, const C& nref) {
     using T = vec_elem_t<A>;
     const auto nv = to_vec(n0);
-    return dot(nref, i) < T(0.0f) ? nv : -nv;
+    using O = vops<T>;
+    if constexpr (half_in_float<T>) {
+        const freg d = half_steps<O>::template raw_dot<vec_size_v<A>>(O::widen(to_vec(nref).q_), O::widen(to_vec(i).q_));
+        return vec_t<A>(O::neg_unless(ops::cmp_lt(d, ops::zero()), nv.q_));
+    } else {
+        const T d = dot(nref, i);
+#if defined(SHADER_MATH_ISA_SSE2)
+        // a mask where the compiler would branch on the sign, which a processor
+        // often cannot predict (clang selects by itself, for float from AVX on)
+#  if !defined(__clang__)
+        constexpr bool by_mask = true;
+#  elif !defined(SHADER_MATH_HAS_AVX)
+        constexpr bool by_mask = std::is_same_v<T, float>;
+#  else
+        constexpr bool by_mask = false;
+#  endif
+        if constexpr (by_mask) {
+            const auto m = O::cmp_lt(O::splat(d), O::zero());
+            if constexpr (requires { O::neg_unless(m, nv.q_); }) return vec_t<A>(O::neg_unless(m, nv.q_));
+            else return vec_t<A>(O::sel(m, nv.q_, O::neg(nv.q_)));
+        }
+        else
+#endif
+        return d < T(0.0f) ? nv : -nv;
+    }
 }
 template <class A, class B, class C>
     requires(FnMixedVec3<A, B, C> && GlslDoubleOrFloatVec<mixed3_t<A, B, C>>)

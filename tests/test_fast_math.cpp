@@ -145,6 +145,21 @@ void test_glsl() {
 }  // namespace
 
 int main() {
+#if defined(SHADER_MATH_HAS_HALF)
+    {
+        // the steps of the half functions keep their rounding
+        namespace d = shader_math::detail;
+        namespace h = shader_math::hlsl;
+        bool ok = true;
+        for (int n = 1; n < 2000; ++n) {
+            const float a = d::half_bits::to_f32(d::half_bits::from_f32(static_cast<float>(n) * 0.0371f));
+            const float want = d::half_bits::to_f32(d::half_bits::from_f32(a * a));
+            const h::half3 v(a, 0.0f, 0.0f);
+            ok = ok && static_cast<float>(h::dot(v, v)) == want && static_cast<float>(h::half(h::normalize(v).x)) > 0.99f;
+        }
+        CHECK(ok);
+    }
+#endif
     test_hlsl();
     test_glsl();
     test_remainders();
