@@ -27,7 +27,7 @@ SHADER_MATH_INLINE float root(float x) {
 #endif
 }
 SHADER_MATH_INLINE double root(double x) {
-#if defined(SHADER_MATH_ISA_SSE2)
+#if defined(SHADER_MATH_DOUBLE_PACK)
     return _mm_cvtsd_f64(_mm_sqrt_pd(_mm_set1_pd(x)));
 #elif defined(SHADER_MATH_ISA_NEON)
     return vget_lane_f64(vsqrt_f64(vdup_n_f64(x)), 0);

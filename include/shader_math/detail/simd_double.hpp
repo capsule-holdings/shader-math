@@ -32,7 +32,13 @@ struct alignas(16) dreg {
 #endif
 SHADER_MATH_INLINE const double* data(const dreg& r) { return reinterpret_cast<const double*>(&r); }
 
-#if defined(SHADER_MATH_ISA_SSE2)
+// SHADER_MATH_DOUBLE_PACK: the operations work on whole registers. Not where MSVC
+// loses lanes: 19.52 drops the low 32 bits of one in max(x, y), min, modf and
+// asdouble of scalars, however the registers are made.
+#if defined(SHADER_MATH_ISA_SSE2) && !defined(SHADER_MATH_MSVC_SLP_BUG)
+#  define SHADER_MATH_DOUBLE_PACK 1
+#endif
+#if defined(SHADER_MATH_DOUBLE_PACK)
 // The four lanes of a dreg in registers: one of 256 bits or two of 128. The
 // operations load and store whole registers of one size, because a load that
 // spans several smaller stores waits for them to reach the cache.
@@ -74,14 +80,7 @@ struct dpack {
     __m128d l, h;
     SHADER_MATH_INLINE dpack(__m128d x, __m128d y) : l(x), h(y) {}
     static SHADER_MATH_INLINE dpack load(const double* p) { return {_mm_loadu_pd(p), _mm_loadu_pd(p + 2)}; }
-#    if defined(SHADER_MATH_MSVC_SLP_BUG)  // through memory (see dops::splat)
-    static SHADER_MATH_INLINE __m128d pair(double x, double y) {
-        const double t[2] = {x, y};
-        return _mm_loadu_pd(t);
-    }
-    static SHADER_MATH_INLINE dpack splat(double s) { return {pair(s, s), pair(s, s)}; }
-    static SHADER_MATH_INLINE dpack set(double x, double y, double z, double w) { return {pair(x, y), pair(z, w)}; }
-#    elif defined(_MSC_VER) && !defined(__clang__)  // as integers, like d_splat and d_set
+#    if defined(_MSC_VER) && !defined(__clang__)  // as integers, like d_splat and d_set
     static SHADER_MATH_INLINE __m128i bits(const double& s) { return _mm_loadl_epi64(reinterpret_cast<const __m128i*>(&s)); }
     static SHADER_MATH_INLINE __m128d pair(const double& x, const double& y) {
         return _mm_castsi128_pd(_mm_unpacklo_epi64(bits(x), bits(y)));
@@ -144,10 +143,7 @@ struct dpack {
 #endif
 
 struct dops {
-    // 19.52 loses the low 32 bits of the lanes where whole registers write a dreg
-    // that is then read as a single lane: max(x, y), modf(x, y) and asdouble of
-    // scalars. So it makes, loads and stores them lane by lane.
-#if defined(SHADER_MATH_ISA_SSE2) && (!defined(SHADER_MATH_MSVC_SLP_BUG) || defined(SHADER_MATH_HAS_D256))
+#if defined(SHADER_MATH_DOUBLE_PACK)
     static SHADER_MATH_INLINE dreg zero() { return dpack::splat(0.0); }
     static SHADER_MATH_INLINE dreg splat(double s) { return dpack::splat(s); }
     static SHADER_MATH_INLINE dreg set(double x, double y, double z, double w) { return dpack::set(x, y, z, w); }
@@ -213,7 +209,7 @@ struct dops {
     }
 #endif
 
-#if defined(SHADER_MATH_ISA_SSE2)
+#if defined(SHADER_MATH_DOUBLE_PACK)
     static SHADER_MATH_INLINE dreg add(const dreg& a, const dreg& b) { return dpack(a) + dpack(b); }
     static SHADER_MATH_INLINE dreg sub(const dreg& a, const dreg& b) { return dpack(a) - dpack(b); }
     static SHADER_MATH_INLINE dreg mul(const dreg& a, const dreg& b) { return dpack(a) * dpack(b); }
@@ -261,38 +257,34 @@ struct dops {
     static SHADER_MATH_INLINE dreg fused(const dreg& a, const dreg& b, const dreg& c) {
 #if defined(SHADER_MATH_ISA_NEON)
         return fmadd(a, b, c);
-#elif defined(SHADER_MATH_ISA_SSE2) && defined(SHADER_MATH_HAS_FMA)
+#elif defined(SHADER_MATH_DOUBLE_PACK) && defined(SHADER_MATH_HAS_FMA)
         // the instruction itself: not every compiler inlines std::fma
         return dpack::fma(a, b, c);
+#elif defined(SHADER_MATH_ISA_SSE2) && defined(SHADER_MATH_HAS_FMA)
+        // the instruction itself: not every compiler inlines std::fma
+        dreg r;
+        for (int i = 0; i < 4; i += 2)
+            _mm_storeu_pd(r.v + i, vex::fmadd(_mm_loadu_pd(a.v + i), _mm_loadu_pd(b.v + i), _mm_loadu_pd(c.v + i)));
+        return r;
 #else
         return {{std::fma(a.v[0], b.v[0], c.v[0]), std::fma(a.v[1], b.v[1], c.v[1]),
                  std::fma(a.v[2], b.v[2], c.v[2]), std::fma(a.v[3], b.v[3], c.v[3])}};
 #endif
     }
 
-#if defined(SHADER_MATH_ISA_SSE2) && (defined(SHADER_MATH_HAS_FMA) || !defined(SHADER_MATH_FUSES))
+#if defined(SHADER_MATH_DOUBLE_PACK) && (defined(SHADER_MATH_HAS_FMA) || !defined(SHADER_MATH_FUSES))
     // coeff[0] * regs[0] + ... + coeff[K - 1] * regs[K - 1], with the steps and the
     // rounding of mul and fmadd; the sum stays in registers
     template <int K, class V>
     static SHADER_MATH_INLINE dreg combine(const dreg& coeff, const V* regs) {
-        // all lanes are coeff[i]
-        const auto by = [&](int i) {
-#  if defined(SHADER_MATH_MSVC_SLP_BUG) && !defined(SHADER_MATH_HAS_D256)
-            const __m128d c = _mm_loadu_pd(coeff.v + (i & 2));  // (splat goes through memory)
-            const __m128d l = (i & 1) ? _mm_unpackhi_pd(c, c) : _mm_unpacklo_pd(c, c);
-            return dpack(l, l);
-#  else
-            return dpack::splat(coeff.v[i]);
-#  endif
-        };
         const auto step = [&](int i, dpack acc) {
 #  if defined(SHADER_MATH_HAS_FMA)
-            return dpack::fma(by(i), regs[i].q_, acc);
+            return dpack::fma(dpack::splat(coeff.v[i]), regs[i].q_, acc);
 #  else
-            return by(i) * regs[i].q_ + acc;
+            return dpack::splat(coeff.v[i]) * regs[i].q_ + acc;
 #  endif
         };
-        dpack acc = by(0) * regs[0].q_;
+        dpack acc = dpack::splat(coeff.v[0]) * regs[0].q_;
         if constexpr (K > 1) acc = step(1, acc);
         if constexpr (K > 2) acc = step(2, acc);
         if constexpr (K > 3) acc = step(3, acc);
@@ -316,7 +308,7 @@ struct dops {
         vst1q_f64(r.v + 2, two(c, d));
         return r;
     }
-#elif defined(SHADER_MATH_ISA_SSE2)
+#elif defined(SHADER_MATH_DOUBLE_PACK)
     template <int K>
     static SHADER_MATH_INLINE dreg sums(const dreg& a, const dreg& b, const dreg& c, const dreg& d) {
         const auto two = [](const dpack& p, const dpack& q) {
@@ -368,17 +360,11 @@ struct dops {
     }
 #endif
 
-#if defined(SHADER_MATH_ISA_SSE2)
-#  if defined(SHADER_MATH_MSVC_SLP_BUG) && !defined(SHADER_MATH_HAS_D256)
-    static SHADER_MATH_INLINE dreg abs(const dreg& a) {
-        return {{std::fabs(a.v[0]), std::fabs(a.v[1]), std::fabs(a.v[2]), std::fabs(a.v[3])}};
-    }
-#  else
+#if defined(SHADER_MATH_DOUBLE_PACK)
     static SHADER_MATH_INLINE dreg abs(const dreg& a) { return dpack::andnot(dpack::splat(-0.0), a); }
-#  endif
     static SHADER_MATH_INLINE dreg sqrt(const dreg& a) { return dpack::sqrt(a); }
 #endif
-#if defined(SHADER_MATH_ISA_SSE2) && defined(SHADER_MATH_HAS_SSE41)
+#if defined(SHADER_MATH_DOUBLE_PACK) && defined(SHADER_MATH_HAS_SSE41)
     static SHADER_MATH_INLINE dreg rnd_floor(const dreg& a) { return dpack::round<_MM_FROUND_TO_NEG_INF | _MM_FROUND_NO_EXC>(a); }
     static SHADER_MATH_INLINE dreg rnd_ceil(const dreg& a) { return dpack::round<_MM_FROUND_TO_POS_INF | _MM_FROUND_NO_EXC>(a); }
     static SHADER_MATH_INLINE dreg rnd_trunc(const dreg& a) { return dpack::round<_MM_FROUND_TO_ZERO | _MM_FROUND_NO_EXC>(a); }
@@ -389,11 +375,11 @@ struct dops {
         auto f = [](double x) { return expr; };                                      \
         return {{f(a.v[0]), f(a.v[1]), f(a.v[2]), f(a.v[3])}};                       \
     }
-#if !defined(SHADER_MATH_ISA_SSE2)
+#if !defined(SHADER_MATH_DOUBLE_PACK)
     SM_DOUBLE_MAP1(abs, std::fabs(x))
     SM_DOUBLE_MAP1(sqrt, std::sqrt(x))
 #endif
-#if !defined(SHADER_MATH_ISA_SSE2) || !defined(SHADER_MATH_HAS_SSE41)
+#if !defined(SHADER_MATH_DOUBLE_PACK) || !defined(SHADER_MATH_HAS_SSE41)
     SM_DOUBLE_MAP1(rnd_floor, std::floor(x))
     SM_DOUBLE_MAP1(rnd_ceil, std::ceil(x))
     SM_DOUBLE_MAP1(rnd_trunc, std::trunc(x))
@@ -425,7 +411,7 @@ struct dops {
     static SHADER_MATH_INLINE uint64x2_t nan_lanes(float64x2_t v) {
         return vreinterpretq_u64_u32(vmvnq_u32(vreinterpretq_u32_u64(vceqq_f64(v, v))));
     }
-#elif defined(SHADER_MATH_ISA_SSE2)
+#elif defined(SHADER_MATH_DOUBLE_PACK)
     static SHADER_MATH_INLINE dreg min(const dreg& a, const dreg& b) {
         const dpack x = a, y = b;
         return dpack::pick(dpack::lt(x, y) | dpack::unord(y), x, y);
@@ -433,6 +419,25 @@ struct dops {
     static SHADER_MATH_INLINE dreg max(const dreg& a, const dreg& b) {
         const dpack x = a, y = b;
         return dpack::pick(dpack::lt(y, x) | dpack::unord(y), x, y);
+    }
+#elif defined(SHADER_MATH_ISA_SSE2)
+    static SHADER_MATH_INLINE dreg min(dreg a, dreg b) {
+        dreg r;
+        for (int i = 0; i < 4; i += 2) {
+            const __m128d x = _mm_loadu_pd(a.v + i), y = _mm_loadu_pd(b.v + i);
+            const __m128d m = _mm_or_pd(_mm_cmplt_pd(x, y), _mm_cmpunord_pd(y, y));
+            _mm_storeu_pd(r.v + i, _mm_or_pd(_mm_and_pd(m, x), _mm_andnot_pd(m, y)));
+        }
+        return r;
+    }
+    static SHADER_MATH_INLINE dreg max(dreg a, dreg b) {
+        dreg r;
+        for (int i = 0; i < 4; i += 2) {
+            const __m128d x = _mm_loadu_pd(a.v + i), y = _mm_loadu_pd(b.v + i);
+            const __m128d m = _mm_or_pd(_mm_cmpgt_pd(x, y), _mm_cmpunord_pd(y, y));
+            _mm_storeu_pd(r.v + i, _mm_or_pd(_mm_and_pd(m, x), _mm_andnot_pd(m, y)));
+        }
+        return r;
     }
 #else
     static SHADER_MATH_INLINE dreg min(dreg a, dreg b) {
@@ -447,20 +452,29 @@ struct dops {
 
     // m ? a : b, per lane
     static SHADER_MATH_INLINE dreg sel(mreg m, const dreg& a, const dreg& b) {
-#if defined(SHADER_MATH_HAS_D256)
+#if defined(SHADER_MATH_DOUBLE_PACK) && defined(SHADER_MATH_HAS_D256)
         return dpack(vex::d_sel(_mm_castps_si128(m), dpack(a).q, dpack(b).q));
-#elif defined(SHADER_MATH_ISA_SSE2)
+#elif defined(SHADER_MATH_DOUBLE_PACK)
         // each lane of the mask (its sign, as lane_b reads it) twice, for a double
         const __m128i s = _mm_srai_epi32(_mm_castps_si128(m), 31);
         const dpack w(_mm_castsi128_pd(_mm_unpacklo_epi32(s, s)), _mm_castsi128_pd(_mm_unpackhi_epi32(s, s)));
         return dpack::pick(w, a, b);
+#elif defined(SHADER_MATH_ISA_SSE2)
+        // each lane of the mask (its sign, as lane_b reads it) twice, for a double
+        const __m128i s = _mm_srai_epi32(_mm_castps_si128(m), 31);
+        const __m128d w[2] = {_mm_castsi128_pd(_mm_unpacklo_epi32(s, s)), _mm_castsi128_pd(_mm_unpackhi_epi32(s, s))};
+        dreg r;
+        for (int i = 0; i < 2; ++i)
+            _mm_storeu_pd(r.v + 2 * i, _mm_or_pd(_mm_and_pd(w[i], _mm_loadu_pd(a.v + 2 * i)),
+                                                 _mm_andnot_pd(w[i], _mm_loadu_pd(b.v + 2 * i))));
+        return r;
 #else
         return {{ops::lane_b(m, 0) ? a.v[0] : b.v[0], ops::lane_b(m, 1) ? a.v[1] : b.v[1],
                  ops::lane_b(m, 2) ? a.v[2] : b.v[2], ops::lane_b(m, 3) ? a.v[3] : b.v[3]}};
 #endif
     }
 
-#if defined(SHADER_MATH_ISA_SSE2)
+#if defined(SHADER_MATH_DOUBLE_PACK)
     // one half of each 64-bit mask
     static SHADER_MATH_INLINE mreg mask(dpack m) {
         return _mm_shuffle_ps(_mm_castpd_ps(m.lo()), _mm_castpd_ps(m.hi()), _MM_SHUFFLE(2, 0, 2, 0));

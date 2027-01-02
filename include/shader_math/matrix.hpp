@@ -850,7 +850,7 @@ SHADER_MATH_INLINE void pack_dense(const fvec<L, T, Lg>* regs, T* p) {
 }
 template <int N, int L, class T, class Lg>
 SHADER_MATH_INLINE void unpack_dense(const T* q, fvec<L, T, Lg>* regs) {
-#if defined(SHADER_MATH_ISA_SSE2) && defined(_MSC_VER) && !defined(__clang__)
+#if defined(SHADER_MATH_DOUBLE_PACK) && defined(_MSC_VER) && !defined(__clang__)
     // whole registers: the copies of the result that follow load them whole
     // (gcc and clang do better from the lanes)
     if constexpr (std::is_same_v<T, double> && L > 1) {
