@@ -102,8 +102,6 @@ SHADER_MATH_INLINE mreg lanes_below(freg r, float limit) { return ops::cmp_lt(op
 
 SM_VEC_LIBM_FN(exp, exp, SM_ALWAYS)
 SM_VEC_LIBM_FN_N(exp2, exp2, SM_ALWAYS, min_lanes_exp2)
-SM_VEC_LIBM_FN(log, log, SM_POSITIVE)
-SM_VEC_LIBM_FN_N(log2, log2, SM_POSITIVE, min_lanes_log2)
 SM_VEC_LIBM_FN(sin, sin, SM_BELOW(simd_math::reduce_max))
 SM_VEC_LIBM_FN(cos, cos, SM_BELOW(simd_math::reduce_max))
 SM_VEC_LIBM_FN(tan, tan, SM_BELOW(simd_math::reduce_max))
@@ -114,11 +112,54 @@ SM_VEC_LIBM_FN(sinh, sinh, SM_ALWAYS)
 SM_VEC_LIBM_FN(cosh, cosh, SM_ALWAYS)
 SM_VEC_LIBM_FN(tanh, tanh, SM_ALWAYS)
 // language-specific cores (exposed under their names by hlsl.hpp / glsl.hpp only)
-SM_VEC_LIBM_FN(log10_impl, log10, SM_POSITIVE)  // hlsl::log10
 SM_VEC_LIBM_FN(asinh_impl, asinh, SM_BELOW(1e30f))  // glsl::asinh
 SM_VEC_LIBM_FN(acosh_impl, acosh,  // glsl::acosh, for 1 and more
                SM_WHERE(lanes_between(ops::splat(0.99999994f), r, ops::splat(1e30f))))
-SM_VEC_LIBM_FN(atanh_impl, atanh, SM_BELOW(1.0f))  // glsl::atanh
+#if defined(SHADER_MATH_HAS_SIMD_MATH) && !defined(SHADER_MATH_FINITE_MATH)
+// The functions with arguments that shaders do pass and that Microsoft's library
+// takes long for: log of 0 and below, atanh of 1 and more. Such lanes are set
+// here, and the kernel gets an argument it takes in their place.
+inline constexpr float inf_f = std::numeric_limits<float>::infinity();
+inline constexpr float nan_f = std::numeric_limits<float>::quiet_NaN();
+SHADER_MATH_INLINE freg log_edges(freg r) {
+    const freg inf = ops::splat(inf_f);
+    return ops::sel(ops::cmp_eq(r, ops::zero()), ops::neg(inf), ops::sel(ops::cmp_eq(r, inf), inf, ops::splat(nan_f)));
+}
+SHADER_MATH_INLINE freg atanh_edges(freg r) {
+    const freg one = ops::splat(1.0f), inf = ops::splat(inf_f);
+    return ops::sel(ops::cmp_eq(r, one), inf, ops::sel(ops::cmp_eq(r, ops::neg(one)), ops::neg(inf), ops::splat(nan_f)));
+}
+#  define SM_VEC_EDGE_FN(fn, name, inside, safe, edges, lanes, lane)                       \
+      template <class A>                                                                   \
+          requires NonDoubleFloatVec<A>                                                    \
+      SHADER_MATH_INLINE auto fn(const A& a) {                                             \
+          using T = vec_elem_t<A>;                                                         \
+          constexpr int N = vec_size_v<A>;                                                 \
+          const vec_t<A> v = to_vec(a);                                                    \
+          if constexpr (N >= lanes) {                                                      \
+              const freg r = to_f32_regs<T>(v.q_);                                         \
+              const mreg in = inside;                                                      \
+              if (ops::all_n(in, N)) return vec_t<A>(from_f32_regs<T>(simd_math::name##_regs(r))); \
+              const freg o = simd_math::name##_regs(ops::sel(in, r, ops::splat(safe)));    \
+              return vec_t<A>(from_f32_regs<T>(ops::sel(in, o, edges(r))));                \
+          } else {                                                                         \
+              return map_lanes(v, [](float x) { return lane; });                           \
+          }                                                                                \
+      }
+#  define SM_LOG_LANE(name) (x > 0.0f ? std::name(x) : (x == 0.0f ? -inf_f : nan_f))
+SM_VEC_EDGE_FN(log, log, lanes_positive(r), 1.0f, log_edges, min_lanes, SM_LOG_LANE(log))
+SM_VEC_EDGE_FN(log2, log2, lanes_positive(r), 1.0f, log_edges, min_lanes_log2, SM_LOG_LANE(log2))
+SM_VEC_EDGE_FN(log10_impl, log10, lanes_positive(r), 1.0f, log_edges, min_lanes, SM_LOG_LANE(log10))  // hlsl::log10
+SM_VEC_EDGE_FN(atanh_impl, atanh, lanes_below(r, 1.0f), 0.0f, atanh_edges, min_lanes,  // glsl::atanh
+               (std::fabs(x) > 1.0f ? nan_f : std::atanh(x)))
+#  undef SM_VEC_EDGE_FN
+#  undef SM_LOG_LANE
+#else
+SM_VEC_LIBM_FN(log, log, SM_POSITIVE)
+SM_VEC_LIBM_FN_N(log2, log2, SM_POSITIVE, min_lanes_log2)
+SM_VEC_LIBM_FN(log10_impl, log10, SM_POSITIVE)
+SM_VEC_LIBM_FN(atanh_impl, atanh, SM_BELOW(1.0f))
+#endif
 #undef SM_ALWAYS
 #undef SM_WHERE
 #undef SM_POSITIVE
@@ -132,6 +173,10 @@ SM_VEC_LIBM_FN(atanh_impl, atanh, SM_BELOW(1.0f))  // glsl::atanh
 SHADER_MATH_INLINE float pow_lane(float x, float y) {
     if (y == 2.0f) return x * x;
     if (!(x >= 0.0f) || y != y) return std::numeric_limits<float>::quiet_NaN();
+#if !defined(SHADER_MATH_FINITE_MATH)
+    // (Microsoft's library takes long for an infinite result)
+    if (x == 0.0f) return y > 0.0f ? 0.0f : (y < 0.0f ? std::numeric_limits<float>::infinity() : 1.0f);
+#endif
     return std::pow(std::fabs(x), y);
 }
 template <class A, class B>
@@ -150,6 +195,17 @@ SHADER_MATH_INLINE auto pow(const A& a, const B& b) {
             const freg r = ops::sel(ops::cmp_eq(y, ops::splat(2.0f)), ops::mul(x, x), simd_math::pow_regs(x, y));
             return vec_t<A>(from_f32_regs<T>(r));
         }
+#if !defined(SHADER_MATH_FINITE_MATH)
+        const mreg zero = ops::cmp_eq(x, ops::zero());
+        if (ops::all_n(ops::m_and(ops::m_or(lanes_positive(x), zero), finite), N)) {
+            const freg one = ops::splat(1.0f);
+            const freg r = ops::sel(ops::cmp_eq(y, ops::splat(2.0f)), ops::mul(x, x),
+                                    simd_math::pow_regs(ops::sel(zero, one, x), y));
+            const freg of_zero = ops::sel(ops::cmp_gt(y, ops::zero()), ops::zero(),
+                                          ops::sel(ops::cmp_lt(y, ops::zero()), ops::splat(std::numeric_limits<float>::infinity()), one));
+            return vec_t<A>(from_f32_regs<T>(ops::sel(zero, of_zero, r)));
+        }
+#endif
     }
 #endif
     return map_lanes2(av, bv, [](float s, float t) { return pow_lane(s, t); });

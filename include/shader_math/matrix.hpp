@@ -830,8 +830,42 @@ SHADER_MATH_INLINE void unpack_dense(const T* q, fvec<L, T, Lg>* regs) {
         for (int j = 0; j < L; ++j) regs[i][j] = q[i * L + j];
 }
 
+#if defined(SHADER_MATH_ISA_SSE2) && !defined(SHADER_MATH_FUSES) && !defined(__clang__)
+// det4 on the rows themselves: the same operations in the same order, the
+// minors four at a time (clang does that itself, and with FMA the lanes are faster)
+SHADER_MATH_INLINE float det4_regs(freg r0, freg r1, freg r2, freg r3) {
+    const auto minors = [](freg a, freg b, freg c, freg d) {
+        const freg ab = _mm_mul_ps(a, b);
+        const freg cd = _mm_mul_ps(c, d);
+        return _mm_sub_ps(ab, cd);
+    };
+    // s0 s1 s2 s3, c5 c4 c3 c2 and s4 s5 c1 c0 of minors4
+    const freg s = minors(_mm_shuffle_ps(r0, r0, _MM_SHUFFLE(1, 0, 0, 0)), _mm_shuffle_ps(r1, r1, _MM_SHUFFLE(2, 3, 2, 1)),
+                          _mm_shuffle_ps(r0, r0, _MM_SHUFFLE(2, 3, 2, 1)), _mm_shuffle_ps(r1, r1, _MM_SHUFFLE(1, 0, 0, 0)));
+    const freg c = minors(_mm_shuffle_ps(r2, r2, _MM_SHUFFLE(0, 1, 1, 2)), _mm_shuffle_ps(r3, r3, _MM_SHUFFLE(3, 2, 3, 3)),
+                          _mm_shuffle_ps(r2, r2, _MM_SHUFFLE(3, 2, 3, 3)), _mm_shuffle_ps(r3, r3, _MM_SHUFFLE(0, 1, 1, 2)));
+    const freg q = minors(_mm_shuffle_ps(r0, r2, _MM_SHUFFLE(0, 0, 2, 1)), _mm_shuffle_ps(r1, r3, _MM_SHUFFLE(1, 2, 3, 3)),
+                          _mm_shuffle_ps(r0, r2, _MM_SHUFFLE(1, 2, 3, 3)), _mm_shuffle_ps(r1, r3, _MM_SHUFFLE(0, 0, 2, 1)));
+    const auto lane1 = [](freg v) { return _mm_shuffle_ps(v, v, _MM_SHUFFLE(1, 1, 1, 1)); };
+    const auto high = [](freg v) { return _mm_movehl_ps(v, v); };
+    const freg p = _mm_mul_ps(s, c), e = _mm_mul_ps(q, high(q));
+    const freg p23 = high(p);
+    freg d = _mm_sub_ss(p, lane1(p));
+    d = _mm_add_ss(d, p23);
+    d = _mm_add_ss(d, lane1(p23));
+    d = _mm_sub_ss(d, e);
+    d = _mm_add_ss(d, lane1(e));
+    return _mm_cvtss_f32(d);
+}
+#endif
+
 template <int N, class T, class Lg>
 SHADER_MATH_INLINE T det_regs(const fvec<N, T, Lg>* regs) {
+#if defined(SHADER_MATH_ISA_SSE2) && !defined(SHADER_MATH_FUSES) && !defined(__clang__)
+    if constexpr (N == 4 && std::is_same_v<T, float>)
+        return det4_regs(regs[0].q_, regs[1].q_, regs[2].q_, regs[3].q_);
+    else
+#endif
     if constexpr (N == 1) {
         return regs[0][0];
     } else {

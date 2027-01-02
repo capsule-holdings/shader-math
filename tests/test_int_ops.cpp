@@ -355,10 +355,55 @@ void test_whole_registers() {
     CHECK(same);
 }
 
+// 64-bit quotients and remainders around the limits of double, against the
+// operators of C++; x / 0 and x % 0 are all bits set
+template <class T>
+void test_wide_division() {
+    using namespace shader_math;
+    using V = hlsl::vector<T, 4>;
+    using U = std::uint64_t;
+    const auto slow = [](T x, T y, bool rem) -> T {
+        if (y == T(0)) return static_cast<T>(~U(0));
+        if (std::is_signed_v<T> && y == static_cast<T>(~U(0))) return rem ? T(0) : static_cast<T>(U(0) - static_cast<U>(x));
+        return static_cast<T>(rem ? x % y : x / y);
+    };
+    std::uint64_t seed = 88172645463325252ull;
+    const auto next = [&] {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        return seed;
+    };
+    for (int i = 0; i < 4000; ++i) {
+        T a[4], b[4];
+        const int top = i % 4 == 0 ? 0 : 12 + i % 3;  // from 64 bits down to the edge at 51 and 52
+        for (int k = 0; k < 4; ++k) {
+            const U y = next() >> (top + static_cast<int>(next() % static_cast<U>(64 - top)));
+            U x = next() >> top;
+            if (i % 2 == 0 && y != 0) x = x / y * y - (next() & 1);  // a multiple, or one below it
+            if (i % 7 == 0) x = (U(1) << (50 + next() % 4)) - (next() & 1);
+            a[k] = static_cast<T>(i % 3 == 0 ? U(0) - x : x);
+            b[k] = static_cast<T>(i % 5 == 0 ? U(0) - y : y);
+            if (i % 11 == k) b[k] = T(0);
+        }
+        const V x(a[0], a[1], a[2], a[3]), y(b[0], b[1], b[2], b[3]);
+        const V q = x / y, r = x % y, s = x / T(7);
+        const hlsl::vector<T, 3> q3 = x.xyz / y.xyz;
+        for (int k = 0; k < 4; ++k) {
+            CHECK(q[k] == slow(a[k], b[k], false));
+            CHECK(r[k] == slow(a[k], b[k], true));
+            CHECK(s[k] == slow(a[k], T(7), false));
+            if (k < 3) CHECK(q3[k] == slow(a[k], b[k], false));
+        }
+    }
+}
+
 }  // namespace
 
 void test_int_ops() {
     test_whole_registers();
+    test_wide_division<std::int64_t>();
+    test_wide_division<std::uint64_t>();
     test_binary_ops<iops>();
     test_binary_ops<uops>();
     test_unary_ops<iops>();
