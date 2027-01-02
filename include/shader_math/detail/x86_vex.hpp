@@ -66,6 +66,8 @@ using d256 = double __attribute__((__vector_size__(32), __may_alias__));
 using l256 = long long __attribute__((__vector_size__(32), __may_alias__));
 using i256 = int __attribute__((__vector_size__(32), __may_alias__));
 SHADER_MATH_INLINE d256 d_splat(double s) { return d256{s, s, s, s}; }
+SHADER_MATH_INLINE d256 d_load(const double* p) { return __builtin_ia32_loadupd256(p); }
+SHADER_MATH_INLINE void d_store(double* p, d256 a) { __builtin_ia32_storeupd256(p, a); }
 SHADER_MATH_INLINE d256 d_add(d256 a, d256 b) { return a + b; }
 SHADER_MATH_INLINE d256 d_sub(d256 a, d256 b) { return a - b; }
 SHADER_MATH_INLINE d256 d_mul(d256 a, d256 b) { return a * b; }
@@ -98,6 +100,8 @@ SHADER_MATH_INLINE __m128i d_hi32(d256 a) {
 #  else
 using d256 = __m256d;
 SHADER_MATH_INLINE d256 d_splat(double s) { return _mm256_set1_pd(s); }
+SHADER_MATH_INLINE d256 d_load(const double* p) { return _mm256_loadu_pd(p); }
+SHADER_MATH_INLINE void d_store(double* p, d256 a) { _mm256_storeu_pd(p, a); }
 SHADER_MATH_INLINE d256 d_add(d256 a, d256 b) { return _mm256_add_pd(a, b); }
 SHADER_MATH_INLINE d256 d_sub(d256 a, d256 b) { return _mm256_sub_pd(a, b); }
 SHADER_MATH_INLINE d256 d_mul(d256 a, d256 b) { return _mm256_mul_pd(a, b); }

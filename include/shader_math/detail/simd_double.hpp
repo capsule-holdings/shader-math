@@ -133,6 +133,51 @@ struct dops {
 #endif
     }
 
+#if defined(SHADER_MATH_ISA_SSE2) && (defined(SHADER_MATH_HAS_FMA) || !defined(SHADER_MATH_FUSES))
+    // coeff[0] * regs[0] + ... + coeff[K - 1] * regs[K - 1], with the steps and the
+    // rounding of mul and fmadd. In registers: between those functions gcc and
+    // MSVC write four doubles one by one and read them back in pairs, which stalls.
+    template <int K, class V>
+    static SHADER_MATH_INLINE dreg combine(const dreg& coeff, const V* regs) {
+        dreg r;
+#  if defined(SHADER_MATH_HAS_D256)
+        vex::d256 acc = vex::d_mul(vex::d_splat(coeff.v[0]), vex::d_load(regs[0].q_.v));
+        if constexpr (K > 1) acc = vex::d_fmadd(vex::d_splat(coeff.v[1]), vex::d_load(regs[1].q_.v), acc);
+        if constexpr (K > 2) acc = vex::d_fmadd(vex::d_splat(coeff.v[2]), vex::d_load(regs[2].q_.v), acc);
+        if constexpr (K > 3) acc = vex::d_fmadd(vex::d_splat(coeff.v[3]), vex::d_load(regs[3].q_.v), acc);
+        vex::d_store(r.v, acc);
+#  else
+        const auto step = [](__m128d a, __m128d b, __m128d c) {
+#    if defined(SHADER_MATH_HAS_FMA)
+            return vex::fmadd(a, b, c);
+#    else
+            return _mm_add_pd(_mm_mul_pd(a, b), c);
+#    endif
+        };
+        const __m128d c0 = _mm_set1_pd(coeff.v[0]);
+        __m128d lo = _mm_mul_pd(c0, _mm_loadu_pd(regs[0].q_.v)), hi = _mm_mul_pd(c0, _mm_loadu_pd(regs[0].q_.v + 2));
+        if constexpr (K > 1) {
+            const __m128d c = _mm_set1_pd(coeff.v[1]);
+            lo = step(c, _mm_loadu_pd(regs[1].q_.v), lo);
+            hi = step(c, _mm_loadu_pd(regs[1].q_.v + 2), hi);
+        }
+        if constexpr (K > 2) {
+            const __m128d c = _mm_set1_pd(coeff.v[2]);
+            lo = step(c, _mm_loadu_pd(regs[2].q_.v), lo);
+            hi = step(c, _mm_loadu_pd(regs[2].q_.v + 2), hi);
+        }
+        if constexpr (K > 3) {
+            const __m128d c = _mm_set1_pd(coeff.v[3]);
+            lo = step(c, _mm_loadu_pd(regs[3].q_.v), lo);
+            hi = step(c, _mm_loadu_pd(regs[3].q_.v + 2), hi);
+        }
+        _mm_storeu_pd(r.v, lo);
+        _mm_storeu_pd(r.v + 2, hi);
+#  endif
+        return r;
+    }
+#endif
+
 #if defined(SHADER_MATH_ISA_NEON)
     // The sums of the first K lanes of a, b, c and d; four lanes are added in
     // pairs, (x + y) + (z + w). (On x86, compilers do as well from dot.)

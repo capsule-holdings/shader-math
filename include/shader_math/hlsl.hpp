@@ -1925,14 +1925,15 @@ SHADER_MATH_INLINE auto mul(const A& a, const B& b)
     } else if constexpr (detail::HlslVec<A> && detail::HlslVec<B>) {
         return ::shader_math::hlsl::dot(a, b);
     } else if constexpr (detail::HlslVec<A>) {
+        // (references here and below: MSVC keeps copies of the operands in memory)
         constexpr int K = X::cols < Y::rows ? X::cols : Y::rows;
-        const vector<E, K> v = detail::hconv<E, detail::hshape_vec(K)>(a);
-        const matrix<E, K, Y::cols> m = detail::hconv<E, detail::hshape_mat(K, Y::cols)>(b);
+        const vector<E, K>& v = detail::hconv<E, detail::hshape_vec(K)>(a);
+        const matrix<E, K, Y::cols>& m = detail::hconv<E, detail::hshape_mat(K, Y::cols)>(b);
         return detail::mul_row<K, Y::cols>(v, m.row_);
     } else if constexpr (detail::HlslVec<B>) {
         constexpr int K = X::cols < Y::cols ? X::cols : Y::cols;
-        const matrix<E, X::rows, K> m = detail::hconv<E, detail::hshape_mat(X::rows, K)>(a);
-        const vector<E, K> v = detail::hconv<E, detail::hshape_vec(K)>(b);
+        const matrix<E, X::rows, K>& m = detail::hconv<E, detail::hshape_mat(X::rows, K)>(a);
+        const vector<E, K>& v = detail::hconv<E, detail::hshape_vec(K)>(b);
         if constexpr (X::rows >= 2 && K >= 2 && !std::is_same_v<E, bool>) {
             return vector<E, X::rows>(detail::dot_regs<K, X::rows>(m.row_, v));
         } else {
@@ -1942,8 +1943,8 @@ SHADER_MATH_INLINE auto mul(const A& a, const B& b)
         }
     } else {
         constexpr int K = X::cols < Y::rows ? X::cols : Y::rows;
-        const matrix<E, X::rows, K> l = detail::hconv<E, detail::hshape_mat(X::rows, K)>(a);
-        const matrix<E, K, Y::cols> m = detail::hconv<E, detail::hshape_mat(K, Y::cols)>(b);
+        const matrix<E, X::rows, K>& l = detail::hconv<E, detail::hshape_mat(X::rows, K)>(a);
+        const matrix<E, K, Y::cols>& m = detail::hconv<E, detail::hshape_mat(K, Y::cols)>(b);
         matrix<E, X::rows, Y::cols> o;
 #if defined(SHADER_MATH_HAS_AVX_2ROW)
         // the shared YMM kernel (AVX1 + FMA3), bit-identical to the 128-bit path
@@ -1951,7 +1952,7 @@ SHADER_MATH_INLINE auto mul(const A& a, const B& b)
             detail::avx2row::mul4x4(l.row_, m.row_, o.row_);
         else
 #endif
-        for (int r = 0; r < X::rows; ++r) o.row_[r] = detail::mul_row<K, Y::cols>(l.row_[r], m.row_);
+            detail::each_row<X::rows, E>([&](int r) { o.row_[r] = detail::mul_row<K, Y::cols>(l.row_[r], m.row_); });
         return o;
     }
 }

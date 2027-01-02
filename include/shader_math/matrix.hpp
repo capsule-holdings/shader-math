@@ -697,6 +697,20 @@ SHADER_MATH_INLINE void inv4(const T* m, T* o) {
 // mathematical correctness of reusing the row-major det/inv cores for the
 // column-major pack is det(A) == det(A^T) and inv(A^T) == inv(A)^T.
 
+// f(0) to f(N - 1), the rows of a product. Written out for float and double: MSVC
+// keeps a loop, and with it the matrices in memory. The other products are longer.
+template <int N, class T, class F>
+SHADER_MATH_INLINE void each_row(const F& f) {
+    if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>) {
+        f(0);
+        if constexpr (N > 1) f(1);
+        if constexpr (N > 2) f(2);
+        if constexpr (N > 3) f(3);
+    } else {
+        for (int i = 0; i < N; ++i) f(i);
+    }
+}
+
 // acc = sum_J bcast<J>(coeff) * regs[J]   (the matrix-product accumulator).
 // It starts from the first product, not from zero: the sum of terms that are
 // all -0 is -0, as in dot and in the compilers' output.
@@ -711,6 +725,8 @@ SHADER_MATH_INLINE vreg<T> mad_accum(vreg<T> coeff, const fvec<L, T, Lg>* regs) 
             acc = ops::fmadd(ops::bcast<J + 1>(c), O::widen(regs[J + 1].q_), O::rounded(acc));
         });
         return O::narrow(acc);
+    } else if constexpr (requires { vops<T>::template combine<K>(coeff, regs); }) {
+        return vops<T>::template combine<K>(coeff, regs);
     } else {
         vreg<T> acc = vops<T>::mul(vops<T>::template bcast<0>(coeff), regs[0].q_);
         unroll<K>([&]<int J>() {

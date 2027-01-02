@@ -54,15 +54,21 @@ struct avx2row {
     // call sites.
     template <class V>
     static SHADER_MATH_INLINE void mul4x4(const V* pk, const V* bc, V* out) {
-        for (int j = 0; j < 4; j += 2) {
-            const dreg p2 = pack(pk[j].q_, pk[j + 1].q_);
-            dreg acc = mul(bcast_per_lane<0>(p2), bcast128(bc[0].q_));
-            acc = fmadd(bcast_per_lane<1>(p2), bcast128(bc[1].q_), acc);
-            acc = fmadd(bcast_per_lane<2>(p2), bcast128(bc[2].q_), acc);
-            acc = fmadd(bcast_per_lane<3>(p2), bcast128(bc[3].q_), acc);
-            out[j] = V(lo(acc));
-            out[j + 1] = V(hi(acc));
-        }
+        // written out: MSVC keeps a loop, and with it both matrices in memory
+        const dreg b0 = bcast128(bc[0].q_), b1 = bcast128(bc[1].q_);
+        const dreg b2 = bcast128(bc[2].q_), b3 = bcast128(bc[3].q_);
+        const dreg p = pack(pk[0].q_, pk[1].q_), q = pack(pk[2].q_, pk[3].q_);
+        dreg r = mul(bcast_per_lane<0>(p), b0), s = mul(bcast_per_lane<0>(q), b0);
+        r = fmadd(bcast_per_lane<1>(p), b1, r);
+        s = fmadd(bcast_per_lane<1>(q), b1, s);
+        r = fmadd(bcast_per_lane<2>(p), b2, r);
+        s = fmadd(bcast_per_lane<2>(q), b2, s);
+        r = fmadd(bcast_per_lane<3>(p), b3, r);
+        s = fmadd(bcast_per_lane<3>(q), b3, s);
+        out[0] = V(lo(r));
+        out[1] = V(hi(r));
+        out[2] = V(lo(s));
+        out[3] = V(hi(s));
     }
 };
 
