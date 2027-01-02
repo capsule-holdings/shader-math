@@ -91,16 +91,21 @@ void test_kernels() {
         const float x = in;
         const h::float4 v(x, -x, x * 0.1f, x + 0.5f);
         const h::float4 e = h::exp2(v), n = h::exp(v), p = h::pow(h::abs(v), 1.37f), l = h::log2(h::abs(v)), s = h::sin(v),
-                        c = h::tanh(v), a = h::atan(v), o = h::cos(v), t = h::atan2(v, v.wzyx);
+                        c = h::tanh(v), a = h::atan(v), o4 = h::cos(v), t = h::atan2(v, v.wzyx);
         for (int k = 0; k < 4; ++k) {
             const double d = static_cast<double>(static_cast<float>(v[k])), m = std::fabs(d);
             const double off[9] = {
                 e[k] / std::exp2(d) - 1.0, n[k] / std::exp(d) - 1.0, p[k] / std::pow(m, static_cast<double>(1.37f)) - 1.0,
                 l[k] - std::log2(m),       s[k] - std::sin(d),       c[k] - std::tanh(d),
-                a[k] - std::atan(d),       o[k] - std::cos(d),
+                a[k] - std::atan(d),       o4[k] - std::cos(d),
                 t[k] - std::atan2(d, static_cast<double>(static_cast<float>(v[3 - k])))};
             for (const double o : off) worst = std::fabs(o) > worst ? std::fabs(o) : worst;
         }
+        // two components have kernels of their own with AVX2
+        const h::float2 w = v.xy, e2 = h::exp2(w), s2 = h::sin(w), c2 = h::cos(w);
+        for (int k = 0; k < 2; ++k)
+            for (const float o : {e2[k] / e[k] - 1.0f, s2[k] - s[k], c2[k] - o4[k]})
+                worst = std::fabs(static_cast<double>(o)) > worst ? std::fabs(static_cast<double>(o)) : worst;
     }
     CHECK(worst < 1e-6);
 
