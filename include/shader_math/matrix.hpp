@@ -697,18 +697,25 @@ SHADER_MATH_INLINE void inv4(const T* m, T* o) {
 // mathematical correctness of reusing the row-major det/inv cores for the
 // column-major pack is det(A) == det(A^T) and inv(A^T) == inv(A)^T.
 
-// f(0) to f(N - 1), the rows of a product. Written out for float and double: MSVC
-// keeps a loop, and with it the matrices in memory. The other products are longer.
-template <int N, class T, class F>
+// f(0) to f(N - 1) for the N registers of a matrix, written out: MSVC keeps a
+// loop, and with it the matrices in memory.
+template <int N, class F>
 SHADER_MATH_INLINE void each_row(const F& f) {
-    if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>) {
-        f(0);
-        if constexpr (N > 1) f(1);
-        if constexpr (N > 2) f(2);
-        if constexpr (N > 3) f(3);
-    } else {
-        for (int i = 0; i < N; ++i) f(i);
-    }
+    static_assert(N >= 1 && N <= 4);
+    f(0);
+    if constexpr (N > 1) f(1);
+    if constexpr (N > 2) f(2);
+    if constexpr (N > 3) f(3);
+}
+
+// The copy of a matrix: gcc keeps a loop, MSVC and clang do better from one
+template <int N, class V>
+SHADER_MATH_INLINE void copy_rows(const V* in, V* out) {
+#if defined(__GNUC__) && !defined(__clang__)
+    each_row<N>([&](int i) { out[i] = in[i]; });
+#else
+    for (int i = 0; i < N; ++i) out[i] = in[i];
+#endif
 }
 
 // acc = sum_J bcast<J>(coeff) * regs[J]   (the matrix-product accumulator).
@@ -807,6 +814,18 @@ SHADER_MATH_INLINE void pack_dense(const fvec<L, T, Lg>* regs, T* p) {
 }
 template <int N, int L, class T, class Lg>
 SHADER_MATH_INLINE void unpack_dense(const T* q, fvec<L, T, Lg>* regs) {
+#if defined(SHADER_MATH_ISA_SSE2) && defined(_MSC_VER) && !defined(__clang__)
+    // whole registers: the copies of the result that follow load them whole
+    // (gcc and clang do better from the lanes)
+    if constexpr (std::is_same_v<T, double>) {
+        each_row<N>([&](int i) {
+            const T* p = q + i * L;
+            regs[i] = fvec<L, T, Lg>(vops<T>::set(p[0], L > 1 ? p[L > 1 ? 1 : 0] : T(0), L > 2 ? p[L > 2 ? 2 : 0] : T(0),
+                                                  L > 3 ? p[L > 3 ? 3 : 0] : T(0)));
+        });
+        return;
+    }
+#endif
     for (int i = 0; i < N; ++i)
         for (int j = 0; j < L; ++j) regs[i][j] = q[i * L + j];
 }
@@ -961,6 +980,13 @@ SHADER_MATH_INLINE void transpose_regs(const fvec<LI, T, LgI>* in, fvec<NI, T, L
         put(1, ops::even(b, d));
         if constexpr (LI > 2) put(2, ops::odd(a, c));
         if constexpr (LI > 3) put(3, ops::odd(b, d));
+    } else if constexpr (NI >= 2 && LI >= 2 && requires(vreg<T> r) { vops<T>::template column<0>(r, r, r, r); }) {
+        const auto row = [in](int i) { return i < NI ? in[i].q_ : vops<T>::zero(); };
+        const vreg<T> a = row(0), b = row(1), c = row(2), d = row(3);
+        out[0] = fvec<NI, T, LgO>(vops<T>::template column<0>(a, b, c, d));
+        out[1] = fvec<NI, T, LgO>(vops<T>::template column<1>(a, b, c, d));
+        if constexpr (LI > 2) out[2] = fvec<NI, T, LgO>(vops<T>::template column<2>(a, b, c, d));
+        if constexpr (LI > 3) out[3] = fvec<NI, T, LgO>(vops<T>::template column<3>(a, b, c, d));
 #if defined(SHADER_MATH_ISA_NEON)
     } else if constexpr (NI >= 2 && LI >= 2) {
         // whole registers in and out (slower than lanes on x86)
@@ -973,8 +999,7 @@ SHADER_MATH_INLINE void transpose_regs(const fvec<LI, T, LgI>* in, fvec<NI, T, L
         for (int j = 0; j < LI; ++j) out[j] = fvec<NI, T, LgO>(vops<T>::load4(t[j]));
 #endif
     } else {
-        for (int i = 0; i < NI; ++i)
-            for (int j = 0; j < LI; ++j) out[j][i] = in[i][j];
+        each_row<NI>([&](int i) { each_row<LI>([&](int j) { out[j][i] = in[i][j]; }); });
     }
 }
 
@@ -1024,10 +1049,10 @@ struct matrix
 
     SHADER_MATH_INLINE matrix() SM_HMAT_INIT {}
     SHADER_MATH_INLINE matrix(const matrix& o) SM_HMAT_INIT {
-        for (int r = 0; r < R; ++r) row_[r] = o.row_[r];
+        detail::copy_rows<R>(o.row_, row_);
     }
     SHADER_MATH_INLINE matrix& operator=(const matrix& o) {
-        for (int r = 0; r < R; ++r) row_[r] = o.row_[r];
+        detail::copy_rows<R>(o.row_, row_);
         return *this;
     }
 
@@ -1035,7 +1060,7 @@ struct matrix
     template <class S>
         requires detail::CvtScalar<S, T>
     SHADER_MATH_INLINE matrix(const S& s) SM_HMAT_INIT {
-        for (int r = 0; r < R; ++r) row_[r] = detail::hvec<C, T>(detail::elem_cast<T>(s));
+        detail::each_row<R>([&](int r) { row_[r] = detail::hvec<C, T>(detail::elem_cast<T>(s)); });
     }
 
     // R*C scalars, row-major fill (HLSL constructor order).
@@ -1136,7 +1161,7 @@ struct matrix
         if constexpr (C == 1) {
             for (int r = 0; r < R; ++r) row_[r][0] = detail::elem_cast<T>(o.row_[r][0]);
         } else {
-            for (int r = 0; r < R; ++r) row_[r] = detail::hvec<C, T>(o.row_[r]);
+            detail::each_row<R>([&](int r) { row_[r] = detail::hvec<C, T>(o.row_[r]); });
         }
     }
 
@@ -1214,10 +1239,10 @@ struct matrix<bool, R, C>
 
     SHADER_MATH_INLINE matrix() SM_HMAT_INIT {}
     SHADER_MATH_INLINE matrix(const matrix& o) SM_HMAT_INIT {
-        for (int r = 0; r < R; ++r) row_[r] = o.row_[r];
+        detail::copy_rows<R>(o.row_, row_);
     }
     SHADER_MATH_INLINE matrix& operator=(const matrix& o) {
-        for (int r = 0; r < R; ++r) row_[r] = o.row_[r];
+        detail::copy_rows<R>(o.row_, row_);
         return *this;
     }
     template <class S>
@@ -1368,12 +1393,12 @@ struct matrix {
     template <class U>
         requires(detail::implicit_elem_v<U, T, glsl::lang_tag>)
     SHADER_MATH_INLINE matrix(const matrix<Cn, Rn, U>& o) {
-        for (int c = 0; c < Cn; ++c) col_[c] = detail::gvec<Rn, T>(o.col_[c]);
+        detail::each_row<Cn>([&](int c) { col_[c] = detail::gvec<Rn, T>(o.col_[c]); });
     }
     template <class U>
         requires(!std::is_same_v<U, T> && !detail::implicit_elem_v<U, T, glsl::lang_tag>)
     SHADER_MATH_INLINE explicit matrix(const matrix<Cn, Rn, U>& o) {
-        for (int c = 0; c < Cn; ++c) col_[c] = detail::gvec<Rn, T>(o.col_[c]);
+        detail::each_row<Cn>([&](int c) { col_[c] = detail::gvec<Rn, T>(o.col_[c]); });
     }
 
     // Explicit conversion from the corresponding HLSL matrix (same math object).

@@ -1710,8 +1710,8 @@ SHADER_MATH_INLINE void asuint(const A& a, Lo&& lo, Hi&& hi) {
         return detail::hmap<double, shape>(
             [k](const auto& x) {
                 uint t[8];
-                static_assert(sizeof t == sizeof x.q_.v);
-                std::memcpy(t, x.q_.v, sizeof t);
+                static_assert(sizeof t == sizeof x.q_);
+                std::memcpy(t, &x.q_, sizeof t);
                 return detail::lvec<std::remove_cvref_t<decltype(x)>::size_v, uint>(
                     detail::vops<uint>::set(t[k], t[2 + k], t[4 + k], t[6 + k]));
             },
@@ -1952,7 +1952,7 @@ SHADER_MATH_INLINE auto mul(const A& a, const B& b)
             detail::avx2row::mul4x4(l.row_, m.row_, o.row_);
         else
 #endif
-            detail::each_row<X::rows, E>([&](int r) { o.row_[r] = detail::mul_row<K, Y::cols>(l.row_[r], m.row_); });
+            detail::each_row<X::rows>([&](int r) { o.row_[r] = detail::mul_row<K, Y::cols>(l.row_[r], m.row_); });
         return o;
     }
 }
