@@ -192,6 +192,12 @@ jobs:
             runner: blacksmith-2vcpu-ubuntu-2404
             cxx: clang++
             cmake_extra: -DCMAKE_CXX_STANDARD=23
+          # the same build on a Celesto runner (2 vCPU / 8 GB), to compare its
+          # time with the job above
+          - name: linux-x64-clang-cxx23-celesto
+            runner: celesto-memory
+            cxx: clang++
+            cmake_extra: -DCMAKE_CXX_STANDARD=23
           # /std:c++latest
           - name: windows-x64-msvc-cxx23
             runner: blacksmith-2vcpu-windows-2025
