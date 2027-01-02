@@ -280,6 +280,34 @@ struct int_ops {
         const ireg by_zero = _mm_cmpeq_epi32(b, _mm_setzero_si128());
         return _mm_or_si128(sub(a, mul(quotient(a, b, by_zero), b)), by_zero);
     }
+    // a / s and a % s. For |s| > 1 every quotient is an int, so that it takes one
+    // multiplication in double; scaled up as in quotient below.
+    template <bool Rem>
+    static SHADER_MATH_INLINE ireg divide_by(ireg a, T s) {
+#if defined(__clang__)
+        // (clang finds an integer multiplication for a constant)
+        if (__builtin_constant_p(s)) return Rem ? rem(a, splat(s)) : div(a, splat(s));
+#endif
+        if (s == T(0)) return splat(static_cast<T>(-1));
+        if (s == T(1)) return Rem ? zero() : a;
+        if constexpr (Signed)
+            if (s == T(-1)) return Rem ? zero() : neg(a);
+        const double inverse = (1.0 + 0x1p-45) / static_cast<double>(s);
+        // unsigned ones through a shift by 2^31
+        const ireg x = Signed ? a : _mm_xor_si128(a, _mm_set1_epi32(INT32_MIN));
+#if defined(SHADER_MATH_HAS_D256)
+        const vex::d256 wide = vex::d_from_i32(x), by = vex::d_splat(inverse);
+        const ireg q = vex::d_truncate(vex::d_mul(Signed ? wide : vex::d_add(wide, vex::d_splat(2147483648.0)), by));
+#else
+        const auto two = [&](ireg v) {
+            const __m128d wide = _mm_cvtepi32_pd(v);
+            return _mm_cvttpd_epi32(
+                _mm_mul_pd(Signed ? wide : _mm_add_pd(wide, _mm_set1_pd(2147483648.0)), _mm_set1_pd(inverse)));
+        };
+        const ireg q = _mm_unpacklo_epi64(two(x), two(_mm_unpackhi_epi64(x, x)));
+#endif
+        return Rem ? sub(a, mul(q, splat(s))) : q;
+    }
     static SHADER_MATH_INLINE bool known(ireg b) {
 #if defined(__GNUC__) || defined(__clang__)
         const T x = lane_c<0>(b), y = lane_c<1>(b), z = lane_c<2>(b), w = lane_c<3>(b);

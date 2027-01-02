@@ -9,8 +9,23 @@
 namespace shader_math {
 namespace detail {
 
+// a / s and a % s for a scalar s, which 64-bit integers have operations for
+template <bool Rem, class T>
+SHADER_MATH_INLINE vreg<T> divide_by(const vreg<T>& a, T s) {
+    using O = vops<T>;
+    if constexpr (requires { O::template divide_by<Rem>(a, s); })
+        return O::template divide_by<Rem>(a, s);
+    else if constexpr (Rem)
+        return O::rem(a, O::splat(s));
+    else
+        return O::div(a, O::splat(s));
+}
+#define SM_BY_SPLAT(fn, a, s) vops<T>::fn(a, vops<T>::splat(s))
+#define SM_BY_DIV(fn, a, s) divide_by<false, T>(a, s)
+#define SM_BY_REM(fn, a, s) divide_by<true, T>(a, s)
+
 // ---- component-wise vector operators (identical in HLSL and GLSL) ---------
-#define SM_VEC_BINOP(sym, fn)                                                          \
+#define SM_VEC_BINOP(sym, fn, by)                                                      \
     template <class A, class B>                                                        \
         requires SameVec<A, B>                                                         \
     SHADER_MATH_INLINE auto operator sym(const A& a, const B& b) {                     \
@@ -22,7 +37,7 @@ namespace detail {
     SHADER_MATH_INLINE auto operator sym(const A& a, const S& s)                       \
         SHADER_MATH_WARN_INT_CUT((int_cut_v<S, A> && SHADER_MATH_MAY_CUT(s))) {        \
         using T = vec_elem_t<A>;                                                       \
-        return vec_t<A>(vops<T>::fn(to_vec(a).q_, vops<T>::splat(static_cast<T>(s)))); \
+        return vec_t<A>(by(fn, to_vec(a).q_, static_cast<T>(s)));                      \
     }                                                                                  \
     template <class B, class S>                                                        \
         requires VecScalar<S, B>                                                       \
@@ -32,10 +47,10 @@ namespace detail {
         return vec_t<B>(vops<T>::fn(vops<T>::splat(static_cast<T>(s)), to_vec(b).q_)); \
     }
 
-SM_VEC_BINOP(+, add)
-SM_VEC_BINOP(-, sub)
-SM_VEC_BINOP(*, mul)
-SM_VEC_BINOP(/, div)
+SM_VEC_BINOP(+, add, SM_BY_SPLAT)
+SM_VEC_BINOP(-, sub, SM_BY_SPLAT)
+SM_VEC_BINOP(*, mul, SM_BY_SPLAT)
+SM_VEC_BINOP(/, div, SM_BY_DIV)
 #undef SM_VEC_BINOP
 
 template <class A>
@@ -270,7 +285,7 @@ SM_MIXED_BINOP(/)
 // ---- integer operators (int / uint vectors, both languages) ----------------
 // % truncates like / (the sign follows the dividend); x / 0, x % 0 and
 // INT_MIN / -1 have the results of detail/int_lane.hpp
-#define SM_INT_BINOP(sym, fn)                                                          \
+#define SM_INT_BINOP(sym, fn, by)                                                      \
     template <class A, class B>                                                        \
         requires(SameVec<A, B> && IntVec<A>)                                           \
     SHADER_MATH_INLINE auto operator sym(const A& a, const B& b) {                     \
@@ -282,7 +297,7 @@ SM_MIXED_BINOP(/)
     SHADER_MATH_INLINE auto operator sym(const A& a, const S& s)                       \
         SHADER_MATH_WARN_INT_CUT((int_cut_v<S, A> && SHADER_MATH_MAY_CUT(s))) {        \
         using T = vec_elem_t<A>;                                                       \
-        return vec_t<A>(vops<T>::fn(to_vec(a).q_, vops<T>::splat(static_cast<T>(s)))); \
+        return vec_t<A>(by(fn, to_vec(a).q_, static_cast<T>(s)));                      \
     }                                                                                  \
     template <class B, class S>                                                        \
         requires(IntVec<B> && VecScalar<S, B>)                                         \
@@ -291,11 +306,14 @@ SM_MIXED_BINOP(/)
         using T = vec_elem_t<B>;                                                       \
         return vec_t<B>(vops<T>::fn(vops<T>::splat(static_cast<T>(s)), to_vec(b).q_)); \
     }
-SM_INT_BINOP(%, rem)
-SM_INT_BINOP(&, band)
-SM_INT_BINOP(|, bor)
-SM_INT_BINOP(^, bxor)
+SM_INT_BINOP(%, rem, SM_BY_REM)
+SM_INT_BINOP(&, band, SM_BY_SPLAT)
+SM_INT_BINOP(|, bor, SM_BY_SPLAT)
+SM_INT_BINOP(^, bxor, SM_BY_SPLAT)
 #undef SM_INT_BINOP
+#undef SM_BY_SPLAT
+#undef SM_BY_DIV
+#undef SM_BY_REM
 // int with uint: both convert to uint
 #define SM_MIXED_INT_BINOP(sym)                                                     \
     template <class A, class B>                                                     \

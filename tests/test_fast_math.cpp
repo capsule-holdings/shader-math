@@ -3,6 +3,7 @@
 // classification functions look at the bits.
 #include <shader_math/shader_math.hpp>
 
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 
@@ -80,6 +81,44 @@ void test_remainders() {
     CHECK(ok);
 }
 
+// steps that only work in the order they are written in: rounding to an integer
+// by adding 2^52, and the sums that hold the digits a reduction leaves
+void test_kernels() {
+    namespace h = shader_math::hlsl;
+    double worst = 0.0;
+    for (int i = 1; i < 2000; ++i) {
+        volatile float in = static_cast<float>(i) * 0.0117f;
+        const float x = in;
+        const h::float4 v(x, -x, x * 0.1f, x + 0.5f);
+        const h::float4 e = h::exp2(v), n = h::exp(v), p = h::pow(h::abs(v), 1.37f), l = h::log2(h::abs(v)), s = h::sin(v),
+                        c = h::tanh(v), a = h::atan(v);
+        for (int k = 0; k < 4; ++k) {
+            const double d = static_cast<double>(static_cast<float>(v[k])), m = std::fabs(d);
+            const double off[7] = {
+                e[k] / std::exp2(d) - 1.0, n[k] / std::exp(d) - 1.0, p[k] / std::pow(m, static_cast<double>(1.37f)) - 1.0,
+                l[k] - std::log2(m),       s[k] - std::sin(d),       c[k] - std::tanh(d),
+                a[k] - std::atan(d)};
+            for (const double o : off) worst = std::fabs(o) > worst ? std::fabs(o) : worst;
+        }
+    }
+    CHECK(worst < 1e-6);
+
+    bool ok = true;
+    for (int i = -3000; i < 3000; ++i) {
+        volatile std::int64_t x = std::int64_t{1234567891} * i, y = i % 2 == 0 ? 7 : -1000;
+        volatile std::int32_t z = 700001 * i, w = i % 2 == 0 ? 7 : -1000;
+        const std::int64_t a = x, b = y;
+        const std::int32_t c = z, d = w;
+        const h::int64_t4 q = h::int64_t4(a, b, a + 1, a - 1) / b, r = h::int64_t4(a, b, a + 1, a - 1) % b;
+        const h::int64_t4 each = h::int64_t4(a, b, a + 1, a - 1) / h::int64_t4(b, a == 0 ? 1 : a, 7, b);
+        const h::int4 u = h::int4(c, d, c + 1, c - 1) / d, t = h::int4(c, d, c + 1, c - 1) % d;
+        ok = ok && q.x == a / b && q.y == 1 && q.z == (a + 1) / b && q.w == (a - 1) / b && r.x == a % b && r.z == (a + 1) % b &&
+             r.w == (a - 1) % b && each.x == a / b && each.y == b / (a == 0 ? 1 : a) && each.z == (a + 1) / 7 && u.x == c / d &&
+             u.z == (c + 1) / d && u.w == (c - 1) / d && t.x == c % d && t.y == 0 && t.w == (c - 1) % d;
+    }
+    CHECK(ok);
+}
+
 void test_glsl() {
     using namespace shader_math::glsl;
     volatile float in[4] = {1.25f, -2.5f, 0.0f, 7.75f};
@@ -103,6 +142,7 @@ int main() {
     test_hlsl();
     test_glsl();
     test_remainders();
+    test_kernels();
     std::printf("[shader-math] fast-math: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

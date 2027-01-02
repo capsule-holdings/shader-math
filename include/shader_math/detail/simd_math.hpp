@@ -100,6 +100,8 @@ SHADER_MATH_INLINE m2 odd(i2 n) {
 }
 SHADER_MATH_INLINE d2 bit1_sign(i2 n) { return vex::d_bits_shl<62>(_mm_and_si128(n, _mm_set1_epi32(2))); }
 SHADER_MATH_INLINE d2 pow2(i2 n) { return vex::d_bits_shl<52>(_mm_add_epi32(n, _mm_set1_epi32(1023))); }
+// a * 2^n for the n in the low bits of b
+SHADER_MATH_INLINE d2 add_exponent(d2 a, d2 b) { return vex::d_add_shl52(a, b); }
 SHADER_MATH_INLINE void split(d2 a, d2& m, d2& e) {
     // on the high half of each lane, as below
     const __m128i k = _mm_srai_epi32(_mm_sub_epi32(vex::d_hi32(a), _mm_set1_epi32(0x3FE6A09E)), 20);
@@ -158,6 +160,10 @@ SHADER_MATH_INLINE d2 bit1_sign(i2 n) {
     const __m128i s = _mm_slli_epi32(_mm_and_si128(n, _mm_set1_epi32(2)), 30);
     return _mm_castsi128_pd(_mm_unpacklo_epi32(_mm_setzero_si128(), s));
 }
+// a * 2^n for the n in the low bits of b
+SHADER_MATH_INLINE d2 add_exponent(d2 a, d2 b) {
+    return _mm_castsi128_pd(_mm_add_epi64(_mm_castpd_si128(a), _mm_slli_epi64(_mm_castpd_si128(b), 52)));
+}
 SHADER_MATH_INLINE d2 pow2(i2 n) {
     const __m128i s = _mm_slli_epi32(_mm_add_epi32(n, _mm_set1_epi32(1023)), 20);
     return _mm_castsi128_pd(_mm_unpacklo_epi32(_mm_setzero_si128(), s));
@@ -181,6 +187,28 @@ inline constexpr double pi = 3.141592653589793;
 inline constexpr double ln2 = 0.6931471805599453;
 inline constexpr double log2_e = 1.4426950408889634;
 
+#if defined(SHADER_MATH_ISA_SSE2) && !defined(SHADER_MATH_HAS_FMA)
+// c0 + c1 * x + c2 * x^2 + ..., for up to eight coefficients. By pairs and fours
+// (Estrin's scheme) rather than one by one, where each step would wait for the
+// one before. With FMA there are half as many operations to wait for, and the
+// powers of x cost more than they save.
+SHADER_MATH_INLINE d2 poly2(d2 x, double c0, double c1) { return madd(x, splat(c1), splat(c0)); }
+SHADER_MATH_INLINE d2 poly4(d2 x, d2 x2, double c0, double c1, double c2, double c3) {
+    return madd(x2, poly2(x, c2, c3), poly2(x, c0, c1));
+}
+SHADER_MATH_INLINE d2 poly(d2 x, double c0, double c1, double c2, double c3, double c4) {
+    const d2 x2 = mul(x, x);
+    return madd(mul(x2, x2), splat(c4), poly4(x, x2, c0, c1, c2, c3));
+}
+SHADER_MATH_INLINE d2 poly(d2 x, double c0, double c1, double c2, double c3, double c4, double c5, double c6) {
+    const d2 x2 = mul(x, x);
+    return madd(mul(x2, x2), madd(x2, splat(c6), poly2(x, c4, c5)), poly4(x, x2, c0, c1, c2, c3));
+}
+SHADER_MATH_INLINE d2 poly(d2 x, double c0, double c1, double c2, double c3, double c4, double c5, double c6, double c7) {
+    const d2 x2 = mul(x, x);
+    return madd(mul(x2, x2), poly4(x, x2, c4, c5, c6, c7), poly4(x, x2, c0, c1, c2, c3));
+}
+#else
 // c0 + x * (c1 + x * (...))
 template <class... C>
 SHADER_MATH_INLINE d2 poly(d2 x, double c0, C... c) {
@@ -189,14 +217,35 @@ SHADER_MATH_INLINE d2 poly(d2 x, double c0, C... c) {
     else
         return madd(x, poly(x, c...), splat(c0));
 }
+#endif
 
 // 2^x. Limited to exponents of which a float is infinite or 0
 SHADER_MATH_INLINE d2 exp2(d2 x) {
     const d2 t = clamp(x, -400.0, 400.0);
+#if defined(SHADER_MATH_ISA_SSE2) && !defined(_M_FP_FAST)
+    // 1.5 * 2^52 + t has the integer nearest to t in its low bits
+    const d2 magic = splat(6755399441055744.0);
+    // (each step as written: reassociated, as -ffast-math allows, r would be 0)
+    d2 b = add(t, magic);
+#  if defined(__GNUC__)
+    __asm__("" : "+x"(b));
+#  endif
+    d2 n = sub(b, magic);
+#  if defined(__GNUC__)
+    __asm__("" : "+x"(n));
+#  endif
+    const d2 r = sub(t, n);
+#else
     const i2 n = nearest(t);
     const d2 r = sub(t, to_d2(n));
-    return mul(pow2(n), poly(r, 1.0, 0.6931471805599453, 0.24022650922288757, 0.055504108839096185,
-                0.009618056678524637, 0.001333350238616277, 0.0001546144469856913, 1.5297323760701075e-05));
+#endif
+    const d2 p = poly(r, 1.0, 0.6931471805599453, 0.24022650922288757, 0.055504108839096185, 0.009618056678524637,
+                      0.001333350238616277, 0.0001546144469856913, 1.5297323760701075e-05);
+#if defined(SHADER_MATH_ISA_SSE2) && !defined(_M_FP_FAST)
+    return add_exponent(p, b);
+#else
+    return mul(pow2(n), p);
+#endif
 }
 SHADER_MATH_INLINE d2 exp(d2 x) { return exp2(mul(x, splat(log2_e))); }
 
@@ -205,11 +254,11 @@ SHADER_MATH_INLINE d2 log(d2 x, double scale, double scale2) {
     d2 m, e;
     split(x, m, e);
     const d2 s = div(sub(m, splat(1.0)), add(m, splat(1.0)));
-    const d2 z = mul(s, s);
     // log(m) = 2 atanh(s)
-    const d2 l = mul(s, mul(poly(z, 1.0, 0.33333333277248545, 0.20000060919903062, 0.14275410407980332,
-                0.11665233608151918), splat(2.0 * scale)));
-    return madd(e, splat(scale2), l);
+    const double k = 2.0 * scale;
+    const d2 p = poly(mul(s, s), k, 0.33333333277248545 * k, 0.20000060919903062 * k, 0.14275410407980332 * k,
+                      0.11665233608151918 * k);
+    return scale2 == 1.0 ? madd(s, p, e) : madd(e, splat(scale2), mul(s, p));
 }
 SHADER_MATH_INLINE d2 log(d2 x) { return log(x, 1.0, ln2); }
 SHADER_MATH_INLINE d2 log2(d2 x) { return log(x, log2_e, 1.0); }

@@ -325,6 +325,9 @@ SHADER_MATH_INLINE __m128i l_mul(__m128i a, __m128i b) {
 }
 #  if !defined(SHADER_MATH_FINITE_MATH) && !defined(__FAST_MATH__)
 #    define SHADER_MATH_WIDE_DIV 1
+#    if defined(__SSE4_1__) || (defined(_MSC_VER) && defined(SHADER_MATH_HAS_AVX))
+#      define SHADER_MATH_WIDE_ROUND 1
+#    endif
 // a / b and a % b in double, for lanes that l_small finds small enough to be
 // exact there. Such a quotient never rounds up to the next integer: for an
 // a < k * b it is at most k - 1 / b, and half the distance of the doubles below
@@ -336,42 +339,69 @@ inline constexpr double l_magic = Signed ? 6755399441055744.0 : 4503599627370496
 template <bool Signed>
 SHADER_MATH_INLINE __m128d l_to_double(__m128i x) {
     const __m128d magic = _mm_set1_pd(l_magic<Signed>);
-    return _mm_sub_pd(_mm_castsi128_pd(_mm_add_epi64(x, _mm_castpd_si128(magic))), magic);
+    __m128d r = _mm_sub_pd(_mm_castsi128_pd(_mm_add_epi64(x, _mm_castpd_si128(magic))), magic);
+#    if defined(__GNUC__)
+    __asm__("" : "+x"(r));  // not folded with what follows (-fassociative-math)
+#    endif
+    return r;
+}
+// from x = a, y = b and their quotient: the integer quotient, or the remainder
+template <bool Signed, bool Rem>
+SHADER_MATH_INLINE __m128i l_truncate(__m128d quotient, __m128d x, __m128d y) {
+#    if defined(SHADER_MATH_WIDE_ROUND)
+    const __m128d down = _mm_round_pd(quotient, _MM_FROUND_TO_ZERO | _MM_FROUND_NO_EXC);
+#    else
+    const __m128d minus = _mm_set1_pd(-0.0), two52 = _mm_set1_pd(l_magic<false>);
+    const __m128d size = Signed ? _mm_andnot_pd(minus, quotient) : quotient;
+    // to the nearest integer, and one less where that is above
+    __m128d near = _mm_add_pd(size, two52);
+#      if defined(__GNUC__)
+    __asm__("" : "+x"(near));  // as above
+#      endif
+    const __m128d n = _mm_sub_pd(near, two52), up = _mm_cmplt_pd(size, n);
+    if constexpr (!Rem) {
+        const __m128i q = _mm_add_epi64(_mm_xor_si128(_mm_castpd_si128(near), _mm_castpd_si128(two52)), _mm_castpd_si128(up));
+        const __m128i s = l_sign(_mm_castpd_si128(quotient));
+        return Signed ? _mm_sub_epi64(_mm_xor_si128(q, s), s) : q;
+    }
+    const __m128d below = _mm_sub_pd(n, _mm_and_pd(up, _mm_set1_pd(1.0)));
+    const __m128d down = Signed ? _mm_or_pd(below, _mm_and_pd(quotient, minus)) : below;
+#    endif
+    // (the product is as small as x: nothing rounds)
+    const __m128d r = Rem ? _mm_sub_pd(x, _mm_mul_pd(down, y)) : down;
+    const __m128d magic = _mm_set1_pd(l_magic<Signed>);
+    return _mm_sub_epi64(_mm_castpd_si128(_mm_add_pd(r, magic)), _mm_castpd_si128(magic));
 }
 template <bool Signed, bool Rem>
 SHADER_MATH_INLINE __m128i l_divide(__m128i a, __m128i b) {
     const __m128i e32 = _mm_cmpeq_epi32(b, _mm_setzero_si128());
     const __m128i none = _mm_and_si128(e32, _mm_shuffle_epi32(e32, _MM_SHUFFLE(2, 3, 0, 1)));
     const __m128d x = l_to_double<Signed>(a), y = l_to_double<Signed>(b);
-    const __m128d minus = _mm_set1_pd(-0.0), two52 = _mm_set1_pd(l_magic<false>);
-    const __m128d quotient = _mm_div_pd(x, y), size = Signed ? _mm_andnot_pd(minus, quotient) : quotient;
-    // to the nearest integer, and one less where that is above
-    __m128d near = _mm_add_pd(size, two52);
-#    if defined(__GNUC__) && !defined(__clang__)
-    __asm__("" : "+x"(near));  // not folded with what follows (-fassociative-math)
-#    endif
-    const __m128d n = _mm_sub_pd(near, two52), up = _mm_cmplt_pd(size, n);
-    if constexpr (Rem) {
-        // the product is below 2^52 too: nothing rounds
-        const __m128d down = _mm_sub_pd(n, _mm_and_pd(up, _mm_set1_pd(1.0)));
-        const __m128d product = _mm_mul_pd(down, Signed ? _mm_andnot_pd(minus, y) : y);
-        const __m128d magic = _mm_set1_pd(l_magic<Signed>);
-        const __m128d rest = _mm_sub_pd(Signed ? _mm_andnot_pd(minus, x) : x, product);
-        const __m128d r = _mm_add_pd(Signed ? _mm_xor_pd(rest, _mm_and_pd(x, minus)) : rest, magic);
-        return _mm_or_si128(none, _mm_sub_epi64(_mm_castpd_si128(r), _mm_castpd_si128(magic)));
-    } else {
-        const __m128i q = _mm_add_epi64(_mm_xor_si128(_mm_castpd_si128(near), _mm_castpd_si128(two52)), _mm_castpd_si128(up));
-        const __m128i s = l_sign(_mm_xor_si128(a, b));
-        return _mm_or_si128(none, Signed ? _mm_sub_epi64(_mm_xor_si128(q, s), s) : q);
-    }
+    return _mm_or_si128(none, l_truncate<Signed, Rem>(_mm_div_pd(x, y), x, y));
 }
-// whether every lane is in [-2^51, 2^51), or below 2^52 without a sign
+// By one divisor for all lanes, with its reciprocal made a little too large:
+// x / b is off by less than 1.5 * 2^-51 of itself and never too small, so that
+// it reaches an integer k only for an x >= k * b, where x is below 2^50.
+template <bool Signed, bool Rem>
+SHADER_MATH_INLINE lpack l_divide_by(const lpack& a, double b) {
+    const __m128d inverse = _mm_set1_pd(1.0 / b * 1.0000000000000002), y = _mm_set1_pd(b);
+    const auto one = [&](__m128i v) {
+        const __m128d x = l_to_double<Signed>(v);
+        return l_truncate<Signed, Rem>(_mm_mul_pd(x, inverse), x, y);
+    };
+    return {one(a.l), one(a.h)};
+}
+// 0 if all of x is in [-2^(Bits - 1), 2^(Bits - 1)), or below 2^Bits without a sign
+template <bool Signed, int Bits>
+SHADER_MATH_INLINE __m128i l_high_bits(const lpack& x) {
+    const __m128i half = _mm_set_epi32(1 << (Bits - 33), 0, 1 << (Bits - 33), 0);
+    const auto from_0 = [&](__m128i v) { return Signed ? _mm_add_epi64(v, half) : v; };
+    return _mm_srli_epi64(_mm_or_si128(from_0(x.l), from_0(x.h)), Bits);
+}
+SHADER_MATH_INLINE bool l_none(__m128i x) { return _mm_movemask_epi8(_mm_cmpeq_epi32(x, _mm_setzero_si128())) == 0xFFFF; }
 template <bool Signed>
 SHADER_MATH_INLINE bool l_small(const lpack& a, const lpack& b) {
-    const __m128i half = _mm_set_epi32(0x00080000, 0, 0x00080000, 0);
-    const auto from_0 = [&](__m128i x) { return Signed ? _mm_add_epi64(x, half) : x; };
-    const __m128i all = _mm_or_si128(_mm_or_si128(from_0(a.l), from_0(a.h)), _mm_or_si128(from_0(b.l), from_0(b.h)));
-    return _mm_movemask_epi8(_mm_cmpeq_epi32(_mm_srli_epi64(all, 52), _mm_setzero_si128())) == 0xFFFF;
+    return l_none(_mm_or_si128(l_high_bits<Signed, 52>(a), l_high_bits<Signed, 52>(b)));
 }
 #  endif
 // f(x, count), which shifts both lanes by one count, for the count of each lane
@@ -509,6 +539,22 @@ struct wide_ops {
 #  else
         return false;
 #  endif
+    }
+#endif
+#if defined(SHADER_MATH_WIDE_DIV) && (defined(SHADER_MATH_WIDE_ROUND) || defined(_MSC_VER))
+    // a / s and a % s. (With SSE2 alone, gcc and clang do better with the lanes'
+    // multiplication for a constant, and no worse with the division for others.)
+    template <bool Rem>
+    static SHADER_MATH_INLINE reg divide_by(reg a, T s) {
+        constexpr T limit = T(1) << 50;
+        bool small = s != T(0) && s < limit;
+        if constexpr (is_signed) small = small && s > -limit;
+        if (small) {
+            const lpack x = lpack::load(a);
+            if (l_none(l_high_bits<is_signed, is_signed ? 51 : 50>(x)))
+                return l_divide_by<is_signed, Rem>(x, static_cast<double>(s));
+        }
+        return Rem ? rem(a, splat(s)) : div(a, splat(s));
     }
 #endif
     static SHADER_MATH_INLINE reg div(reg a, reg b) {

@@ -398,9 +398,70 @@ void test_wide_division() {
     }
 }
 
+// Vectors by one scalar, which x86 divides through its reciprocal: dividends
+// around the multiples of the divisor and around the limits of the types and of
+// that method, against the operators of C++
+template <class T>
+void test_division_by_scalar() {
+    using namespace shader_math;
+    using U = std::make_unsigned_t<T>;
+    constexpr int bits = static_cast<int>(sizeof(T)) * 8;
+    const auto check = [](T d, const T (&x)[4]) {
+        const hlsl::vector<T, 4> a(x[0], x[1], x[2], x[3]);
+        const hlsl::vector<T, 4> q = a / d, r = a % d;
+        for (int k = 0; k < 4; ++k) {
+            T quotient, rest;
+            if (d == T(0)) {
+                quotient = rest = static_cast<T>(~U(0));
+            } else if (std::is_signed_v<T> && d == static_cast<T>(~U(0))) {
+                quotient = static_cast<T>(U(0) - static_cast<U>(x[k]));
+                rest = T(0);
+            } else {
+                quotient = static_cast<T>(x[k] / d);
+                rest = static_cast<T>(x[k] % d);
+            }
+            CHECK(q[k] == quotient);
+            CHECK(r[k] == rest);
+        }
+    };
+    std::uint64_t seed = 88172645463325252ull;
+    const auto next = [&] {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        return seed;
+    };
+    for (int i = 0; i < 6000; ++i) {
+        U d = static_cast<U>(next()) >> (next() % static_cast<unsigned>(bits));
+        if (i % 4 == 0) d = static_cast<U>(i / 4 % 40);
+        if (i % 16 == 1) d = (U(1) << (next() % static_cast<unsigned>(bits))) + static_cast<U>(next() % 3) - U(1);
+        if (i % 3 == 0) d = U(0) - d;
+        T x[4];
+        for (T& v : x) {
+            U a = static_cast<U>(next()) >> (next() % static_cast<unsigned>(bits));
+            const U s = std::is_signed_v<T> && static_cast<T>(d) < T(0) ? U(0) - d : d;
+            if (next() % 2 == 0 && s != 0) a = static_cast<U>(a / s * s + static_cast<U>(next() % 3) - U(1));
+            if (next() % 16 == 0) a = (U(1) << (bits - 1)) - static_cast<U>(next() % 2);
+            if (next() % 16 == 0) a = ~U(0) - static_cast<U>(next() % 2);
+            if (bits == 64 && next() % 8 == 0) a = (U(1) << (bits - 15 + static_cast<int>(next() % 4))) - static_cast<U>(next() % 2);
+            if (next() % 3 == 0) a = U(0) - a;
+            v = static_cast<T>(a);
+        }
+        check(static_cast<T>(d), x);
+        // known to the compiler
+        const hlsl::vector<T, 4> a(x[0], x[1], x[2], x[3]);
+        const hlsl::vector<T, 4> q = a / T(7), r = a % T(1000), one = a / T(1);
+        for (int k = 0; k < 4; ++k) CHECK(q[k] == x[k] / T(7) && r[k] == x[k] % T(1000) && one[k] == x[k]);
+    }
+}
+
 }  // namespace
 
 void test_int_ops() {
+    test_division_by_scalar<std::int32_t>();
+    test_division_by_scalar<std::uint32_t>();
+    test_division_by_scalar<std::int64_t>();
+    test_division_by_scalar<std::uint64_t>();
     test_whole_registers();
     test_wide_division<std::int64_t>();
     test_wide_division<std::uint64_t>();

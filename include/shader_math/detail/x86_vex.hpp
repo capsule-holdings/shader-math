@@ -101,10 +101,16 @@ SHADER_MATH_INLINE d256 d_from_f32(__m128 a) { return __builtin_ia32_cvtps2pd256
 SHADER_MATH_INLINE __m128 d_to_f32(d256 a) { return __builtin_ia32_cvtpd2ps256(a); }
 SHADER_MATH_INLINE d256 d_from_i32(__m128i a) { return __builtin_ia32_cvtdq2pd256(reinterpret_cast<__v4si>(a)); }
 SHADER_MATH_INLINE __m128i d_nearest(d256 a) { return reinterpret_cast<__m128i>(__builtin_ia32_cvtpd2dq256(a)); }
+SHADER_MATH_INLINE __m128i d_truncate(d256 a) { return reinterpret_cast<__m128i>(__builtin_ia32_cvttpd2dq256(a)); }
 // four int32 to 64 bits, shifted left by K
 template <int K>
 SHADER_MATH_INLINE d256 d_bits_shl(__m128i a) {
     return reinterpret_cast<d256>(reinterpret_cast<l256>(__builtin_ia32_pmovsxdq256(reinterpret_cast<__v4si>(a))) << K);
+}
+// the bits of b shifted left by 52, added to those of a
+SHADER_MATH_INLINE d256 d_add_shl52(d256 a, d256 b) {
+    using u256 = unsigned long long __attribute__((__vector_size__(32), __may_alias__));
+    return reinterpret_cast<d256>(reinterpret_cast<u256>(a) + (reinterpret_cast<u256>(b) << 52));
 }
 SHADER_MATH_INLINE d256 d_sub_hi(d256 a, d256 b) { return reinterpret_cast<d256>(reinterpret_cast<i256>(a) - reinterpret_cast<i256>(b)); }
 // the high halves of the four lanes
@@ -161,9 +167,13 @@ SHADER_MATH_INLINE d256 d_from_f32(__m128 a) { return _mm256_cvtps_pd(a); }
 SHADER_MATH_INLINE __m128 d_to_f32(d256 a) { return _mm256_cvtpd_ps(a); }
 SHADER_MATH_INLINE d256 d_from_i32(__m128i a) { return _mm256_cvtepi32_pd(a); }
 SHADER_MATH_INLINE __m128i d_nearest(d256 a) { return _mm256_cvtpd_epi32(a); }
+SHADER_MATH_INLINE __m128i d_truncate(d256 a) { return _mm256_cvttpd_epi32(a); }
 template <int K>
 SHADER_MATH_INLINE d256 d_bits_shl(__m128i a) {
     return _mm256_castsi256_pd(_mm256_slli_epi64(_mm256_cvtepi32_epi64(a), K));
+}
+SHADER_MATH_INLINE d256 d_add_shl52(d256 a, d256 b) {
+    return _mm256_castsi256_pd(_mm256_add_epi64(_mm256_castpd_si256(a), _mm256_slli_epi64(_mm256_castpd_si256(b), 52)));
 }
 SHADER_MATH_INLINE d256 d_sub_hi(d256 a, d256 b) {
     return _mm256_castsi256_pd(_mm256_sub_epi32(_mm256_castpd_si256(a), _mm256_castpd_si256(b)));
