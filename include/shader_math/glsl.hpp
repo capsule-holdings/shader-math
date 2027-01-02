@@ -1000,10 +1000,10 @@ SHADER_MATH_SCALAR_FN3_IF(mix, (detail::FnScalars<lang_tag, A, B, C> && !detail:
 SHADER_MATH_SCALAR_FN1(fract)
 SHADER_MATH_SCALAR_FN1(inversesqrt)
 SHADER_MATH_SCALAR_FN1(roundEven)
-SHADER_MATH_SCALAR_FN1(asinh)
-SHADER_MATH_SCALAR_FN1(acosh)
-SHADER_MATH_SCALAR_FN1(atanh)
-SHADER_MATH_SCALAR_FN2_IF(atan, (!detail::HalfWithLiteral<A, B>))
+SHADER_MATH_SCALAR_FN1_BY(asinh, asinh_impl_scalar)
+SHADER_MATH_SCALAR_FN1_BY(acosh, acosh_impl_scalar)
+SHADER_MATH_SCALAR_FN1_BY(atanh, atanh_impl_scalar)
+SHADER_MATH_SCALAR_FN2_BY(atan, atan2_scalar, (!detail::HalfWithLiteral<A, B>))
 template <class A, class T>
     requires requires(const A& a, T& ip) { detail::core::modf_scalar(a, ip); }
 SHADER_MATH_INLINE T modf(const A& a, T& ip) {

@@ -261,6 +261,16 @@ using sign_elem_t = std::conditional_t<is_glsl_v<Lg>, A, std::int32_t>;
         using T_ = ::shader_math::detail::scalar_call_t<A>;                           \
         return name(SHADER_MATH_SCALAR_LANE(T_, a))[0];                               \
     }
+// ... where core has a path of its own for a scalar
+#define SHADER_MATH_SCALAR_FN1_BY(name, scalar)                                       \
+    template <class A>                                                                \
+        requires(::shader_math::detail::ScalarCall<A> && requires(const A& a) {       \
+            name(::shader_math::detail::lane_of<lang_tag, A>(a)); \
+        })                                                                            \
+    SHADER_MATH_INLINE auto name(const A& a) {                                        \
+        using T_ = ::shader_math::detail::scalar_call_t<A>;                           \
+        return ::shader_math::detail::core::scalar<T_>(static_cast<T_>(a));           \
+    }
 // min / max / clamp / sign on plain C++ integers (max(int, int)): a call with
 // a vector, a component or a floating-point argument takes the other overloads
 #define SHADER_MATH_INT_SCALAR_FNS                                                              \
@@ -297,6 +307,16 @@ using sign_elem_t = std::conditional_t<is_glsl_v<Lg>, A, std::int32_t>;
     SHADER_MATH_INLINE auto name(const A& a, const B& b) {                              \
         using T_ = ::shader_math::detail::scalar_call_t<A, B>;                          \
         return name(SHADER_MATH_SCALAR_LANE(T_, a), SHADER_MATH_SCALAR_LANE(T_, b))[0]; \
+    }
+#define SHADER_MATH_SCALAR_FN2_BY(name, scalar, cond)                                   \
+    template <class A, class B>                                                         \
+        requires(::shader_math::detail::ScalarCall<A, B> && cond && requires(const A& a, const B& b) { \
+            name(::shader_math::detail::lane_of<lang_tag, A, B>(a),  \
+                 ::shader_math::detail::lane_of<lang_tag, A, B>(b)); \
+        })                                                                              \
+    SHADER_MATH_INLINE auto name(const A& a, const B& b) {                              \
+        using T_ = ::shader_math::detail::scalar_call_t<A, B>;                          \
+        return ::shader_math::detail::core::scalar<T_>(static_cast<T_>(a), static_cast<T_>(b)); \
     }
 #define SHADER_MATH_SCALAR_FN3(name) SHADER_MATH_SCALAR_FN3_IF(name, true)
 #define SHADER_MATH_SCALAR_FN3_IF(name, cond) \
@@ -353,29 +373,46 @@ namespace core {
     }
 
 SM_DETAIL_SCALAR_FN1(abs)
-SM_DETAIL_SCALAR_FN1(acos)
-SM_DETAIL_SCALAR_FN1(asin)
-SM_DETAIL_SCALAR_FN1(atan)
 SM_DETAIL_SCALAR_FN1(ceil)
-SM_DETAIL_SCALAR_FN1(cos)
-SM_DETAIL_SCALAR_FN1(cosh)
 SM_DETAIL_SCALAR_FN1(degrees)
-SM_DETAIL_SCALAR_FN1(exp)
-SM_DETAIL_SCALAR_FN1(exp2)
 SM_DETAIL_SCALAR_FN1(floor)
-SM_DETAIL_SCALAR_FN1(log)
-SM_DETAIL_SCALAR_FN1(log2)
 SM_DETAIL_SCALAR_FN1(radians)
 SM_DETAIL_SCALAR_FN1(sign)
-SM_DETAIL_SCALAR_FN1(sin)
-SM_DETAIL_SCALAR_FN1(sinh)
 SM_DETAIL_SCALAR_FN1(sqrt)
-SM_DETAIL_SCALAR_FN1(tan)
-SM_DETAIL_SCALAR_FN1(tanh)
 SM_DETAIL_SCALAR_FN1(trunc)
+// The transcendental functions have a path of their own for a scalar
+#define SM_DETAIL_SCALAR_LIBM(name)                                                          \
+    template <class A>                                                                       \
+        requires(ScalarCall<A> && requires(const A& a) {                                     \
+            name(lane_of<scalar_lane_t<A>, A>(a));                                           \
+        })                                                                                   \
+    SHADER_MATH_INLINE auto name(const A& a) {                                               \
+        return name##_scalar<scalar_call_t<A>>(static_cast<scalar_call_t<A>>(a));            \
+    }
+SM_DETAIL_SCALAR_LIBM(acos)
+SM_DETAIL_SCALAR_LIBM(asin)
+SM_DETAIL_SCALAR_LIBM(atan)
+SM_DETAIL_SCALAR_LIBM(cos)
+SM_DETAIL_SCALAR_LIBM(cosh)
+SM_DETAIL_SCALAR_LIBM(exp)
+SM_DETAIL_SCALAR_LIBM(exp2)
+SM_DETAIL_SCALAR_LIBM(log)
+SM_DETAIL_SCALAR_LIBM(log2)
+SM_DETAIL_SCALAR_LIBM(sin)
+SM_DETAIL_SCALAR_LIBM(sinh)
+SM_DETAIL_SCALAR_LIBM(tan)
+SM_DETAIL_SCALAR_LIBM(tanh)
+#undef SM_DETAIL_SCALAR_LIBM
+template <class A, class B>
+    requires(ScalarCall<A, B> && requires(const A& a, const B& b) {
+        pow(lane_of<scalar_lane_t<A, B>, A, B>(a), lane_of<scalar_lane_t<A, B>, A, B>(b));
+    })
+SHADER_MATH_INLINE auto pow(const A& a, const B& b) {
+    using T = scalar_call_t<A, B>;
+    return pow_scalar<T>(static_cast<T>(a), static_cast<T>(b));
+}
 SM_DETAIL_SCALAR_FN2(max, (FnScalars<hlsl::lang_tag, A, B>))
 SM_DETAIL_SCALAR_FN2(min, (FnScalars<hlsl::lang_tag, A, B>))
-SM_DETAIL_SCALAR_FN2(pow, true)
 SM_DETAIL_SCALAR_FN2(step, (FnScalars<hlsl::lang_tag, A, B>))
 SM_DETAIL_SCALAR_FN3(clamp, (FnScalars<hlsl::lang_tag, A, B, C>))
 SM_DETAIL_SCALAR_FN3(smoothstep, (FnScalars<hlsl::lang_tag, A, B, C>))

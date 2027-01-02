@@ -93,10 +93,11 @@ SHADER_MATH_INLINE d256 d_join(__m128d lo, __m128d hi) {
 }
 SHADER_MATH_INLINE __m128d d_lo(d256 a) { return __builtin_ia32_pd_pd256(a); }
 SHADER_MATH_INLINE __m128d d_hi(d256 a) { return __builtin_ia32_vextractf128_pd256(a, 1); }
-// m ? a : b, by the sign of each int32 lane of m
+// m ? a : b, by the sign of each int32 lane of m, and of each double of m
 SHADER_MATH_INLINE d256 d_sel(__m128i m, d256 a, d256 b) {
     return __builtin_ia32_blendvpd256(b, a, reinterpret_cast<d256>(__builtin_ia32_pmovsxdq256(reinterpret_cast<__v4si>(m))));
 }
+SHADER_MATH_INLINE d256 d_blend(d256 m, d256 a, d256 b) { return __builtin_ia32_blendvpd256(b, a, m); }
 SHADER_MATH_INLINE d256 d_from_f32(__m128 a) { return __builtin_ia32_cvtps2pd256(a); }
 SHADER_MATH_INLINE __m128 d_to_f32(d256 a) { return __builtin_ia32_cvtpd2ps256(a); }
 SHADER_MATH_INLINE d256 d_from_i32(__m128i a) { return __builtin_ia32_cvtdq2pd256(reinterpret_cast<__v4si>(a)); }
@@ -107,6 +108,8 @@ template <int K>
 SHADER_MATH_INLINE d256 d_bits_shl(__m128i a) {
     return reinterpret_cast<d256>(reinterpret_cast<l256>(__builtin_ia32_pmovsxdq256(reinterpret_cast<__v4si>(a))) << K);
 }
+template <int K>
+SHADER_MATH_INLINE d256 d_shl64(d256 a) { return reinterpret_cast<d256>(reinterpret_cast<l256>(a) << K); }
 // the bits of b shifted left by 52, added to those of a
 SHADER_MATH_INLINE d256 d_add_shl52(d256 a, d256 b) {
     using u256 = unsigned long long __attribute__((__vector_size__(32), __may_alias__));
@@ -163,6 +166,7 @@ SHADER_MATH_INLINE __m128d d_hi(d256 a) { return _mm256_extractf128_pd(a, 1); }
 SHADER_MATH_INLINE d256 d_sel(__m128i m, d256 a, d256 b) {
     return _mm256_blendv_pd(b, a, _mm256_castsi256_pd(_mm256_cvtepi32_epi64(m)));
 }
+SHADER_MATH_INLINE d256 d_blend(d256 m, d256 a, d256 b) { return _mm256_blendv_pd(b, a, m); }
 SHADER_MATH_INLINE d256 d_from_f32(__m128 a) { return _mm256_cvtps_pd(a); }
 SHADER_MATH_INLINE __m128 d_to_f32(d256 a) { return _mm256_cvtpd_ps(a); }
 SHADER_MATH_INLINE d256 d_from_i32(__m128i a) { return _mm256_cvtepi32_pd(a); }
@@ -172,6 +176,8 @@ template <int K>
 SHADER_MATH_INLINE d256 d_bits_shl(__m128i a) {
     return _mm256_castsi256_pd(_mm256_slli_epi64(_mm256_cvtepi32_epi64(a), K));
 }
+template <int K>
+SHADER_MATH_INLINE d256 d_shl64(d256 a) { return _mm256_castsi256_pd(_mm256_slli_epi64(_mm256_castpd_si256(a), K)); }
 SHADER_MATH_INLINE d256 d_add_shl52(d256 a, d256 b) {
     return _mm256_castsi256_pd(_mm256_add_epi64(_mm256_castpd_si256(a), _mm256_slli_epi64(_mm256_castpd_si256(b), 52)));
 }

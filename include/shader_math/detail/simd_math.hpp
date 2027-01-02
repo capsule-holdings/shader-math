@@ -42,6 +42,9 @@ SHADER_MATH_INLINE m2 lt(d2 a, d2 b) { return vcltq_f64(a, b); }
 SHADER_MATH_INLINE m2 both(m2 a, m2 b) { return vandq_u64(a, b); }
 SHADER_MATH_INLINE m2 either(m2 a, m2 b) { return vorrq_u64(a, b); }
 SHADER_MATH_INLINE d2 sel(m2 m, d2 a, d2 b) { return vbslq_f64(m, a, b); }
+// a, and 0 where m is clear (set)
+SHADER_MATH_INLINE d2 keep(m2 m, d2 a) { return vreinterpretq_f64_u64(vandq_u64(vreinterpretq_u64_f64(a), m)); }
+SHADER_MATH_INLINE d2 drop(m2 m, d2 a) { return vreinterpretq_f64_u64(vbicq_u64(vreinterpretq_u64_f64(a), m)); }
 // a with the sign bit flipped where s has it set
 SHADER_MATH_INLINE d2 flip(d2 a, d2 s) {
     const uint64x2_t sign = vandq_u64(vreinterpretq_u64_f64(s), vdupq_n_u64(std::uint64_t{1} << 63));
@@ -69,6 +72,7 @@ SHADER_MATH_INLINE void split(d2 a, d2& m, d2& e) {
 SHADER_MATH_INLINE d2 lo_half(freg v) { return vcvt_f64_f32(vget_low_f32(v)); }
 SHADER_MATH_INLINE d2 hi_half(freg v) { return vcvt_high_f64_f32(v); }
 SHADER_MATH_INLINE freg join(d2 lo, d2 hi) { return vcvt_high_f32_f64(vcvt_f32_f64(lo), hi); }
+SHADER_MATH_INLINE freg join(d2 lo) { return vcombine_f32(vcvt_f32_f64(lo), vdup_n_f32(0.0f)); }
 
 #elif defined(SHADER_MATH_HAS_D256)  // AVX2 with FMA: all four lanes at once
 
@@ -90,7 +94,10 @@ SHADER_MATH_INLINE d2 clamp(d2 a, double lo, double hi) {
     return vex::d_min(splat(hi), vex::d_max(splat(lo), a));
 }
 SHADER_MATH_INLINE m2 lt(d2 a, d2 b) { return vex::d_lt(a, b); }
-SHADER_MATH_INLINE d2 sel(m2 m, d2 a, d2 b) { return vex::d_or(vex::d_and(m, a), vex::d_andnot(m, b)); }
+// by the sign of each lane of m
+SHADER_MATH_INLINE d2 sel(m2 m, d2 a, d2 b) { return vex::d_blend(m, a, b); }
+SHADER_MATH_INLINE d2 keep(m2 m, d2 a) { return vex::d_and(m, a); }
+SHADER_MATH_INLINE d2 drop(m2 m, d2 a) { return vex::d_andnot(m, a); }
 SHADER_MATH_INLINE d2 flip(d2 a, d2 s) { return vex::d_xor(a, vex::d_and(s, splat(-0.0))); }
 SHADER_MATH_INLINE i2 nearest(d2 a) { return vex::d_nearest(a); }
 SHADER_MATH_INLINE d2 to_d2(i2 n) { return vex::d_from_i32(n); }
@@ -100,8 +107,11 @@ SHADER_MATH_INLINE m2 odd(i2 n) {
 }
 SHADER_MATH_INLINE d2 bit1_sign(i2 n) { return vex::d_bits_shl<62>(_mm_and_si128(n, _mm_set1_epi32(2))); }
 SHADER_MATH_INLINE d2 pow2(i2 n) { return vex::d_bits_shl<52>(_mm_add_epi32(n, _mm_set1_epi32(1023))); }
-// a * 2^n for the n in the low bits of b
+// for the integer in the low bits of b: a * 2^n, and odd() and bit1_sign(), of
+// which only the sign bits count
 SHADER_MATH_INLINE d2 add_exponent(d2 a, d2 b) { return vex::d_add_shl52(a, b); }
+SHADER_MATH_INLINE m2 odd(d2 b) { return vex::d_shl64<63>(b); }
+SHADER_MATH_INLINE d2 bit1_sign(d2 b) { return vex::d_shl64<62>(b); }
 SHADER_MATH_INLINE void split(d2 a, d2& m, d2& e) {
     // on the high half of each lane, as below
     const __m128i k = _mm_srai_epi32(_mm_sub_epi32(vex::d_hi32(a), _mm_set1_epi32(0x3FE6A09E)), 20);
@@ -147,6 +157,8 @@ SHADER_MATH_INLINE m2 either(m2 a, m2 b) { return _mm_or_pd(a, b); }
 SHADER_MATH_INLINE d2 sel(m2 m, d2 a, d2 b) {
     return _mm_or_pd(_mm_and_pd(m, a), _mm_andnot_pd(m, b));
 }
+SHADER_MATH_INLINE d2 keep(m2 m, d2 a) { return _mm_and_pd(m, a); }
+SHADER_MATH_INLINE d2 drop(m2 m, d2 a) { return _mm_andnot_pd(m, a); }
 SHADER_MATH_INLINE d2 flip(d2 a, d2 s) { return _mm_xor_pd(a, _mm_and_pd(s, _mm_set1_pd(-0.0))); }
 SHADER_MATH_INLINE i2 nearest(d2 a) { return _mm_cvtpd_epi32(a); }
 SHADER_MATH_INLINE d2 to_d2(i2 n) { return _mm_cvtepi32_pd(n); }
@@ -160,10 +172,16 @@ SHADER_MATH_INLINE d2 bit1_sign(i2 n) {
     const __m128i s = _mm_slli_epi32(_mm_and_si128(n, _mm_set1_epi32(2)), 30);
     return _mm_castsi128_pd(_mm_unpacklo_epi32(_mm_setzero_si128(), s));
 }
-// a * 2^n for the n in the low bits of b
+// for the integer in the low bits of b: a * 2^n, and odd() and bit1_sign(), where
+// only the sign bit of the latter counts
 SHADER_MATH_INLINE d2 add_exponent(d2 a, d2 b) {
     return _mm_castsi128_pd(_mm_add_epi64(_mm_castpd_si128(a), _mm_slli_epi64(_mm_castpd_si128(b), 52)));
 }
+SHADER_MATH_INLINE m2 odd(d2 b) {
+    const __m128i low = _mm_shuffle_epi32(_mm_castpd_si128(b), _MM_SHUFFLE(2, 2, 0, 0));
+    return _mm_castsi128_pd(_mm_srai_epi32(_mm_slli_epi32(low, 31), 31));
+}
+SHADER_MATH_INLINE d2 bit1_sign(d2 b) { return _mm_castsi128_pd(_mm_slli_epi64(_mm_castpd_si128(b), 62)); }
 SHADER_MATH_INLINE d2 pow2(i2 n) {
     const __m128i s = _mm_slli_epi32(_mm_add_epi32(n, _mm_set1_epi32(1023)), 20);
     return _mm_castsi128_pd(_mm_unpacklo_epi32(_mm_setzero_si128(), s));
@@ -179,6 +197,7 @@ SHADER_MATH_INLINE void split(d2 a, d2& m, d2& e) {
 SHADER_MATH_INLINE d2 lo_half(freg v) { return _mm_cvtps_pd(v); }
 SHADER_MATH_INLINE d2 hi_half(freg v) { return _mm_cvtps_pd(_mm_movehl_ps(v, v)); }
 SHADER_MATH_INLINE freg join(d2 lo, d2 hi) { return _mm_movelh_ps(_mm_cvtpd_ps(lo), _mm_cvtpd_ps(hi)); }
+SHADER_MATH_INLINE freg join(d2 lo) { return _mm_cvtpd_ps(lo); }
 
 #endif
 
@@ -219,14 +238,14 @@ SHADER_MATH_INLINE d2 poly(d2 x, double c0, C... c) {
 }
 #endif
 
-// 2^x. Limited to exponents of which a float is infinite or 0
-SHADER_MATH_INLINE d2 exp2(d2 x) {
-    const d2 t = clamp(x, -400.0, 400.0);
 #if defined(SHADER_MATH_ISA_SSE2) && !defined(_M_FP_FAST)
-    // 1.5 * 2^52 + t has the integer nearest to t in its low bits
-    const d2 magic = splat(6755399441055744.0);
-    // (each step as written: reassociated, as -ffast-math allows, r would be 0)
-    d2 b = add(t, magic);
+#  define SM_ROUND_BY_ADDING 1
+// the integer nearest to t, and b with that integer in its low bits, for
+// |t| < 2^51
+SHADER_MATH_INLINE d2 nearest(d2 t, d2& b) {
+    const d2 magic = splat(6755399441055744.0);  // 1.5 * 2^52
+    // (each step as written: reassociated, as -ffast-math allows, this would be t)
+    b = add(t, magic);
 #  if defined(__GNUC__)
     __asm__("" : "+x"(b));
 #  endif
@@ -234,14 +253,23 @@ SHADER_MATH_INLINE d2 exp2(d2 x) {
 #  if defined(__GNUC__)
     __asm__("" : "+x"(n));
 #  endif
-    const d2 r = sub(t, n);
+    return n;
+}
+#endif
+
+// 2^x. Limited to exponents of which a float is infinite or 0
+SHADER_MATH_INLINE d2 exp2(d2 x) {
+    const d2 t = clamp(x, -400.0, 400.0);
+#if defined(SM_ROUND_BY_ADDING)
+    d2 b;
+    const d2 r = sub(t, nearest(t, b));
 #else
     const i2 n = nearest(t);
     const d2 r = sub(t, to_d2(n));
 #endif
     const d2 p = poly(r, 1.0, 0.6931471805599453, 0.24022650922288757, 0.055504108839096185, 0.009618056678524637,
                       0.001333350238616277, 0.0001546144469856913, 1.5297323760701075e-05);
-#if defined(SHADER_MATH_ISA_SSE2) && !defined(_M_FP_FAST)
+#if defined(SM_ROUND_BY_ADDING)
     return add_exponent(p, b);
 #else
     return mul(pow2(n), p);
@@ -270,9 +298,19 @@ SHADER_MATH_INLINE d2 pow(d2 x, d2 y) { return exp2(mul(y, log2(x))); }
 // x = n * pi/2 + r with |r| <= pi/4, for |x| < 2^20: the first part of pi/2 has
 // 33 bits, so that n times it is exact
 inline constexpr float reduce_max = 1048576.0f;
-SHADER_MATH_INLINE i2 reduce(d2 x, d2& r) {
-    const i2 n = nearest(mul(x, splat(0.6366197723675814)));
-    const d2 k = to_d2(n);
+#if defined(SM_ROUND_BY_ADDING)
+using n2 = d2;  // n in the low bits
+#  undef SM_ROUND_BY_ADDING
+SHADER_MATH_INLINE d2 nearest_n(d2 t, n2& n) { return nearest(t, n); }
+SHADER_MATH_INLINE n2 next(n2 n) { return add(n, splat(1.0)); }
+#else
+using n2 = i2;
+SHADER_MATH_INLINE d2 nearest_n(d2 t, n2& n) { return to_d2(n = nearest(t)); }
+SHADER_MATH_INLINE n2 next(n2 n) { return plus(n, 1); }
+#endif
+SHADER_MATH_INLINE n2 reduce(d2 x, d2& r) {
+    n2 n;
+    const d2 k = nearest_n(mul(x, splat(0.6366197723675814)), n);
     r = nmadd(k, splat(6.077100506506192e-11), nmadd(k, splat(1.5707963267341256), x));
     return n;
 }
@@ -285,30 +323,30 @@ SHADER_MATH_INLINE d2 cos_poly(d2 z) {
                 2.4463788293265746e-05);
 }
 // sin(r + n * pi/2)
-SHADER_MATH_INLINE d2 sin_quadrant(d2 s, d2 c, i2 n) { return flip(sel(odd(n), c, s), bit1_sign(n)); }
+SHADER_MATH_INLINE d2 sin_quadrant(d2 s, d2 c, n2 n) { return flip(sel(odd(n), c, s), bit1_sign(n)); }
 SHADER_MATH_INLINE d2 sin(d2 x) {
     d2 r;
-    const i2 n = reduce(x, r);
+    const n2 n = reduce(x, r);
     const d2 z = mul(r, r);
     return sin_quadrant(sin_poly(r, z), cos_poly(z), n);
 }
 SHADER_MATH_INLINE d2 cos(d2 x) {
     d2 r;
-    const i2 n = reduce(x, r);
+    const n2 n = reduce(x, r);
     const d2 z = mul(r, r);
-    return sin_quadrant(sin_poly(r, z), cos_poly(z), plus(n, 1));
+    return sin_quadrant(sin_poly(r, z), cos_poly(z), next(n));
 }
 SHADER_MATH_INLINE void sincos(d2 x, d2& s, d2& c) {
     d2 r;
-    const i2 n = reduce(x, r);
+    const n2 n = reduce(x, r);
     const d2 z = mul(r, r);
     const d2 sp = sin_poly(r, z), cp = cos_poly(z);
     s = sin_quadrant(sp, cp, n);
-    c = sin_quadrant(sp, cp, plus(n, 1));
+    c = sin_quadrant(sp, cp, next(n));
 }
 SHADER_MATH_INLINE d2 tan(d2 x) {
     d2 r;
-    const i2 n = reduce(x, r);
+    const n2 n = reduce(x, r);
     const d2 z = mul(r, r);
     const d2 s = sin_poly(r, z), c = cos_poly(z);
     const m2 o = odd(n);
@@ -316,21 +354,25 @@ SHADER_MATH_INLINE d2 tan(d2 x) {
     return div(sel(o, c, s), sel(o, flip(s, splat(-0.0)), c));
 }
 
-// atan(a) for a >= 0: around 0, 1 and infinity
-SHADER_MATH_INLINE d2 atan_pos(d2 a) {
-    const d2 one = splat(1.0);
-    const m2 small = lt(a, splat(0.41421356237309503)), large = lt(splat(2.414213562373095), a);
-    const d2 num = sel(small, a, sel(large, splat(-1.0), sub(a, one)));
-    const d2 den = sel(small, one, sel(large, a, add(a, one)));
-    const d2 base = sel(small, splat(0.0), sel(large, splat(pi / 2), splat(pi / 4)));
+// atan(y / x) for y, x >= 0, with lo = tan(pi/8) * x and hi = x / tan(pi/8): around
+// 0, 1 and infinity, as the atan of y / x, of (y - x) / (y + x) and of -x / y.
+// NaN for two zeros and for two infinities
+SHADER_MATH_INLINE d2 atan_ratio(d2 y, d2 x, d2 lo, d2 hi) {
+    const m2 small = lt(y, lo), large = lt(hi, y);
+    const d2 num = sub(drop(large, y), drop(small, x));
+    const d2 den = add(drop(large, x), drop(small, y));
+    const d2 base = add(drop(small, splat(pi / 4)), keep(large, splat(pi / 4)));
     const d2 t = div(num, den);
     return add(base, mul(t, poly(mul(t, t), 1.0, -0.333333332792548, 0.19999977258688387,
                 -0.14284151193628614, 0.11071365021884794, -0.08624676145249494, 0.050481385120797445)));
 }
-SHADER_MATH_INLINE d2 atan(d2 x) { return flip(atan_pos(abs(x)), x); }
-// NaN for two zeros and for two infinities
+inline constexpr double tan_pi_8 = 0.41421356237309503, cot_pi_8 = 2.414213562373095;
+SHADER_MATH_INLINE d2 atan(d2 x) {
+    return flip(atan_ratio(abs(x), splat(1.0), splat(tan_pi_8), splat(cot_pi_8)), x);
+}
 SHADER_MATH_INLINE d2 atan2(d2 y, d2 x) {
-    const d2 r = atan_pos(abs(div(y, x)));
+    const d2 a = abs(x);
+    const d2 r = atan_ratio(abs(y), a, mul(a, splat(tan_pi_8)), mul(a, splat(cot_pi_8)));
     return flip(sel(lt(x, splat(0.0)), sub(splat(pi), r), r), y);
 }
 
@@ -395,21 +437,33 @@ SHADER_MATH_INLINE d2 atanh(d2 x) {
 }
 
 // ---- on a float register ---------------------------------------------------
-// Not forced inline: a call costs little next to the work, and keeps the
-// caller small.
+// name_regs<N>, for the first N lanes (2 or 4). Not forced inline: a call costs
+// little next to the work, and keeps the caller small.
 #if defined(SHADER_MATH_HAS_D256)
-#  define SM_SIMD_MATH1(name) \
+#  define SM_SIMD_MATH1(name)   \
+    template <int N>            \
     inline freg name##_regs(freg v) { return vex::d_to_f32(name(vex::d_from_f32(v))); }
 #  define SM_SIMD_MATH2(name)                                                        \
+    template <int N>                                                                 \
     inline freg name##_regs(freg a, freg b) {                                        \
         return vex::d_to_f32(name(vex::d_from_f32(a), vex::d_from_f32(b)));          \
     }
 #else
-#define SM_SIMD_MATH1(name) \
-    inline freg name##_regs(freg v) { return join(name(lo_half(v)), name(hi_half(v))); }
-#define SM_SIMD_MATH2(name)                                                          \
+#  define SM_SIMD_MATH1(name)                                                        \
+    template <int N>                                                                 \
+    inline freg name##_regs(freg v) {                                                \
+        if constexpr (N == 2)                                                        \
+            return join(name(lo_half(v)));                                           \
+        else                                                                         \
+            return join(name(lo_half(v)), name(hi_half(v)));                         \
+    }
+#  define SM_SIMD_MATH2(name)                                                        \
+    template <int N>                                                                 \
     inline freg name##_regs(freg a, freg b) {                                        \
-        return join(name(lo_half(a), lo_half(b)), name(hi_half(a), hi_half(b)));     \
+        if constexpr (N == 2)                                                        \
+            return join(name(lo_half(a), lo_half(b)));                               \
+        else                                                                         \
+            return join(name(lo_half(a), lo_half(b)), name(hi_half(a), hi_half(b))); \
     }
 #endif
 SM_SIMD_MATH1(exp)
@@ -433,6 +487,7 @@ SM_SIMD_MATH2(pow)
 SM_SIMD_MATH2(atan2)
 #undef SM_SIMD_MATH1
 #undef SM_SIMD_MATH2
+template <int N>
 inline void sincos_regs(freg v, freg& s, freg& c) {
 #if defined(SHADER_MATH_HAS_D256)
     d2 s4, c4;
@@ -442,9 +497,14 @@ inline void sincos_regs(freg v, freg& s, freg& c) {
 #else
     d2 s0, c0, s1, c1;
     sincos(lo_half(v), s0, c0);
-    sincos(hi_half(v), s1, c1);
-    s = join(s0, s1);
-    c = join(c0, c1);
+    if constexpr (N == 2) {
+        s = join(s0);
+        c = join(c0);
+    } else {
+        sincos(hi_half(v), s1, c1);
+        s = join(s0, s1);
+        c = join(c0, c1);
+    }
 #endif
 }
 

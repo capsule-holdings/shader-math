@@ -18,9 +18,9 @@ namespace g = shader_math::glsl;
 
 constexpr float kInf = std::numeric_limits<float>::infinity();
 constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
-// detail/simd_math.hpp computes three and four components, unless an argument is outside its domain
+// detail/simd_math.hpp computes vectors, unless an argument is outside its domain
 constexpr double kSimdUlps = 0.52;
-// Two components, the arguments left out and the scalar backend call libm: glibc's tanh and UCRT's atanh reach 1.8
+// Scalars, the arguments left out and the scalar backend call libm: glibc's tanh and UCRT's atanh reach 1.8
 constexpr double kLibmUlps = 2.5;
 #if defined(SHADER_MATH_HAS_SIMD_MATH)
 constexpr bool kHasSimd = true;
@@ -68,7 +68,7 @@ void check(const char* name, float x, float y, float got, double want, bool simd
     }
 }
 
-// f on vectors of four, three and two, whose lanes take different arguments
+// f on vectors of four, three and two, whose lanes take different arguments, and on a scalar
 template <class V4, class V3, class V2, class F, class D>
 void unary(const char* name, F f, D want, bool (*domain)(float)) {
     constexpr int kCount = 4000;
@@ -83,8 +83,10 @@ void unary(const char* name, F f, D want, bool (*domain)(float)) {
             const double w = want(static_cast<double>(x[k]));
             check(name, x[k], 0.0f, r4[k], w, simd3 && domain(x[3]));
             if (k < 3) check(name, x[k], 0.0f, r3[k], w, simd3);
-            if (k < 2) check(name, x[k], 0.0f, r2[k], w, false);
+            if (k < 2) check(name, x[k], 0.0f, r2[k], w, domain(x[0]) && domain(x[1]));
         }
+        check(name, x[0], 0.0f, static_cast<float>(f(x[0])), want(static_cast<double>(x[0])), false);
+        check(name, x[0], 0.0f, f(V2(x[0], x[0])).y, want(static_cast<double>(x[0])), domain(x[0]));
         // one argument in all lanes, so that no other lane chooses the path
         check(name, x[0], 0.0f, f(V4(x[0], x[0], x[0], x[0]))[3],
               want(static_cast<double>(x[0])), domain(x[0]));
@@ -151,13 +153,21 @@ void test_transcendental() {
         "sincos c", [](auto v) { decltype(v) s; h::sincos(v, s, v); return v; },
         [](double x) { return std::cos(x); }, angle);
 
-    const auto two_lanes = [](float, float) { return false; };
+    const auto by_libm = [](float, float) { return false; };
+    const auto pow_domain = [](float x, float y) { return positive(x) && std::isfinite(y); };
+    const auto atan2_domain = [](float y, float x) { return !(y == 0.0f && x == 0.0f) && !(std::isinf(y) && std::isinf(x)); };
+    const auto atan2_want = [](float y, float x) { return std::atan2(static_cast<double>(y), static_cast<double>(x)); };
     binary("pow", [](float x, float y, float a, float b) { return float(h::pow(h::float3(x, a, a), h::float3(y, b, b)).x); },
-           shader_pow, [](float x, float y) { return positive(x) && std::isfinite(y); });
-    binary("pow scalar", [](float x, float y, float, float) { return float(h::pow(h::float2(x, 0.75f), y).x); }, shader_pow,
-           two_lanes);
+           shader_pow, pow_domain);
+    binary("pow 2", [](float x, float y, float, float) { return float(h::pow(h::float2(0.75f, x), y).y); }, shader_pow,
+           pow_domain);
+    binary("pow scalar", [](float x, float y, float, float) { return float(h::pow(x, y)); }, shader_pow, by_libm);
     binary("atan2", [](float y, float x, float a, float b) { return float(h::atan2(h::float4(a, a, a, y), h::float4(b, b, b, x)).w); },
-           dxil_atan2, [](float y, float x) { return !(y == 0.0f && x == 0.0f) && !(std::isinf(y) && std::isinf(x)); });
+           dxil_atan2, atan2_domain);
+    binary("atan2 2", [](float y, float x, float a, float b) { return float(h::atan2(h::float2(a, y), h::float2(b, x)).y); },
+           dxil_atan2, atan2_domain);
+    binary("atan2 scalar", [](float y, float x, float, float) { return float(h::atan2(y, x)); }, dxil_atan2, by_libm);
     binary("atan", [](float y, float x, float a, float b) { return float(g::atan(g::vec2(y, a), g::vec2(x, b)).x); },
-           [](float y, float x) { return std::atan2(static_cast<double>(y), static_cast<double>(x)); }, two_lanes);
+           atan2_want, atan2_domain);
+    binary("atan scalar", [](float y, float x, float, float) { return float(g::atan(y, x)); }, atan2_want, by_libm);
 }
