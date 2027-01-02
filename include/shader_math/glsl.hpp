@@ -726,8 +726,7 @@ SHADER_MATH_INLINE auto bitfieldInsert(const A& base, const I& insert, const O& 
     const int at = offset, count = bits;
     T r[4] = {T(0), T(0), T(0), T(0)};
     for (int i = 0; i < n; ++i)
-        r[i] = static_cast<T>(
-            detail::int_lane::insert(static_cast<uint>(b[i]), static_cast<uint>(v[i]), at, count));
+        r[i] = detail::int_lane::insert(b[i], v[i], at, count);
     return detail::gvec<n, typename F::result>(detail::gvec<n, T>(detail::vops<T>::load4(r)));
 }
 template <class S, class I, class O, class B>
@@ -735,9 +734,8 @@ template <class S, class I, class O, class B>
 SHADER_MATH_INLINE auto bitfieldInsert(const S& base, const I& insert, const O& offset, const B& bits) {
     using F = detail::field_types<O, B, detail::num_elem_t<S>, detail::num_elem_t<I>>;
     using T = typename F::work;
-    return static_cast<typename F::result>(static_cast<T>(
-        detail::int_lane::insert(static_cast<uint>(static_cast<T>(base)), static_cast<uint>(static_cast<T>(insert)),
-                                 static_cast<int>(offset), static_cast<int>(bits))));
+    return static_cast<typename F::result>(detail::int_lane::insert(static_cast<T>(base), static_cast<T>(insert),
+                                                                    static_cast<int>(offset), static_cast<int>(bits)));
 }
 
 // uaddCarry(x, y, out carry) = x + y modulo 2^32, carry 1 where it overflows;

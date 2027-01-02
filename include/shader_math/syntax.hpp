@@ -162,7 +162,11 @@ struct SHADER_MATH_MAY_ALIAS shader_scalar {
         : value_() {}
     // Trivial: MSVC evaluates the arguments of float3{f(s), f(s), f(s)} from
     // right to left when a class with a copy constructor of its own is passed by value
+#if defined(_MSC_VER) && !defined(__clang__)
     shader_scalar(const shader_scalar&) = default;
+#else  // g++ warns about the bounds of v[int(s)] with the trivial one
+    constexpr shader_scalar(const shader_scalar& o) : value_(o.value_) {}
+#endif
     constexpr shader_scalar& operator=(const shader_scalar& o) {
         value_ = o.value_;
         return *this;
