@@ -80,6 +80,12 @@ struct ops {
     }
 
     static SHADER_MATH_INLINE freg add(freg a, freg b) { return _mm_add_ps(a, b); }
+#if defined(_MSC_VER) && !defined(__clang__)
+    // a + s for a scalar s (vec_operators.hpp). MSVC (19.44, 19.52) drops
+    // _mm_add_ps(a, 0), so that -0 + 0 stays -0, and no pragma stops it.
+    // a - (-s) is the same sum, and costs nothing more for a constant s.
+    static SHADER_MATH_INLINE freg add_splat(freg a, float s) { return _mm_sub_ps(a, _mm_set1_ps(-s)); }
+#endif
     static SHADER_MATH_INLINE freg sub(freg a, freg b) { return _mm_sub_ps(a, b); }
     static SHADER_MATH_INLINE freg mul(freg a, freg b) { return _mm_mul_ps(a, b); }
     static SHADER_MATH_INLINE freg div(freg a, freg b) { return _mm_div_ps(a, b); }
