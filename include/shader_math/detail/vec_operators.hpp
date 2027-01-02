@@ -10,6 +10,7 @@ namespace shader_math {
 namespace detail {
 
 // ---- component-wise vector operators (identical in HLSL and GLSL) ---------
+// fn_splat(v, s), where a backend has it, is fn for a scalar on either side
 #define SM_VEC_BINOP(sym, fn)                                                          \
     template <class A, class B>                                                        \
         requires SameVec<A, B>                                                         \
@@ -22,14 +23,22 @@ namespace detail {
     SHADER_MATH_INLINE auto operator sym(const A& a, const S& s)                       \
         SHADER_MATH_WARN_INT_CUT((int_cut_v<S, A> && SHADER_MATH_MAY_CUT(s))) {        \
         using T = vec_elem_t<A>;                                                       \
-        return vec_t<A>(vops<T>::fn(to_vec(a).q_, vops<T>::splat(static_cast<T>(s)))); \
+        const T t = static_cast<T>(s);                                                 \
+        if constexpr (requires { vops<T>::fn##_splat(to_vec(a).q_, t); })              \
+            return vec_t<A>(vops<T>::fn##_splat(to_vec(a).q_, t));                     \
+        else                                                                           \
+            return vec_t<A>(vops<T>::fn(to_vec(a).q_, vops<T>::splat(t)));             \
     }                                                                                  \
     template <class B, class S>                                                        \
         requires VecScalar<S, B>                                                       \
     SHADER_MATH_INLINE auto operator sym(const S& s, const B& b)                       \
         SHADER_MATH_WARN_INT_CUT((int_cut_v<S, B> && SHADER_MATH_MAY_CUT(s))) {        \
         using T = vec_elem_t<B>;                                                       \
-        return vec_t<B>(vops<T>::fn(vops<T>::splat(static_cast<T>(s)), to_vec(b).q_)); \
+        const T t = static_cast<T>(s);                                                 \
+        if constexpr (requires { vops<T>::fn##_splat(to_vec(b).q_, t); })              \
+            return vec_t<B>(vops<T>::fn##_splat(to_vec(b).q_, t));                     \
+        else                                                                           \
+            return vec_t<B>(vops<T>::fn(vops<T>::splat(t), to_vec(b).q_));             \
     }
 
 SM_VEC_BINOP(+, add)
