@@ -525,18 +525,19 @@ SHADER_MATH_INLINE auto ldexp(const A& a, const B& b) {
     using T = detail::vec_elem_t<A>;
     const detail::vec_t<A> v = detail::to_vec(a);
     const detail::gvec<detail::vec_size_v<A>, int> e(detail::to_vec(b));
+    const auto lanes = [&](auto f) {
+        T r[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
+        for (int i = 0; i < detail::vec_size_v<A>; ++i) r[i] = f(v[i], e[i]);
+        return detail::vec_t<A>(detail::vops<T>::load4(r));
+    };
+    if constexpr (std::is_same_v<T, double>)
+        return lanes([](double x, int k) { return std::ldexp(x, k); });
+    else
 #if defined(SHADER_MATH_ISA_SSE2) && !defined(__clang__)  // (which vectorizes the loop)
-    if constexpr (!std::is_same_v<T, double>)
         return detail::vec_t<A>(detail::from_f32_regs<T>(detail::core::ldexp_regs(detail::to_f32_regs<T>(v.q_), e.q_)));
+#else
+        return lanes([](T x, int k) { return static_cast<T>(detail::core::ldexp_lane(static_cast<float>(x), k)); });
 #endif
-    T r[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
-    for (int i = 0; i < detail::vec_size_v<A>; ++i) {
-        if constexpr (std::is_same_v<T, double>)
-            r[i] = std::ldexp(v[i], e[i]);
-        else
-            r[i] = static_cast<T>(detail::core::ldexp_lane(static_cast<float>(v[i]), e[i]));
-    }
-    return detail::vec_t<A>(detail::vops<T>::load4(r));
 }
 template <class A, class I, class T = detail::scalar_call_t<A>>
     requires(detail::FloatScalarCall<A> && detail::is_int_scalar_v<I>)

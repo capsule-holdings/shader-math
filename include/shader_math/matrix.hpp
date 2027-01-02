@@ -853,17 +853,18 @@ SHADER_MATH_INLINE void unpack_dense(const T* q, fvec<L, T, Lg>* regs) {
 #if defined(SHADER_MATH_ISA_SSE2) && defined(_MSC_VER) && !defined(__clang__)
     // whole registers: the copies of the result that follow load them whole
     // (gcc and clang do better from the lanes)
-    if constexpr (std::is_same_v<T, double>) {
+    if constexpr (std::is_same_v<T, double> && L > 1) {
         each_row<N>([&](int i) {
             const T* p = q + i * L;
-            regs[i] = fvec<L, T, Lg>(vops<T>::set(p[0], L > 1 ? p[L > 1 ? 1 : 0] : T(0), L > 2 ? p[L > 2 ? 2 : 0] : T(0),
+            regs[i] = fvec<L, T, Lg>(vops<T>::set(p[0], p[1], L > 2 ? p[L > 2 ? 2 : 0] : T(0),
                                                   L > 3 ? p[L > 3 ? 3 : 0] : T(0)));
         });
-        return;
-    }
+    } else
 #endif
-    for (int i = 0; i < N; ++i)
-        for (int j = 0; j < L; ++j) regs[i][j] = q[i * L + j];
+    {
+        for (int i = 0; i < N; ++i)
+            for (int j = 0; j < L; ++j) regs[i][j] = q[i * L + j];
+    }
 }
 
 #if defined(SHADER_MATH_ISA_SSE2)

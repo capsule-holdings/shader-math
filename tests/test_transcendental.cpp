@@ -118,6 +118,71 @@ double dxil_atan2(float y, float x) {
     return std::atan2(static_cast<double>(y), static_cast<double>(x));
 }
 
+// A component of an integer vector, and in HLSL of a double one, converts to float
+template <class V, class F>
+void component_in_float(const char* name, F f) {
+    for (const float x : {-10.0f, -3.0f, -1.0f, 0.0f, 1.0f, 2.0f, 7.0f}) {
+        const V v(static_cast<std::remove_cvref_t<decltype(V()[0])>>(x));
+        const auto got = f(v.x);
+        static_assert(std::is_same_v<std::remove_cvref_t<decltype(got)>, float>);
+        const float want = f(static_cast<float>(v.x));
+        const bool ok = got == want || (std::isnan(got) && std::isnan(want));
+        if (!ok) std::printf("%s(%g): %.9g, not %.9g\n", name, static_cast<double>(x), static_cast<double>(got), static_cast<double>(want));
+        CHECK(ok);
+    }
+}
+void test_components() {
+#define SM_HLSL_COMPONENT(f)                                              \
+    component_in_float<h::int2>(#f, [](auto x) { return h::f(x); });      \
+    component_in_float<h::double2>(#f, [](auto x) { return h::f(x); })
+#define SM_GLSL_COMPONENT(f) component_in_float<g::ivec2>(#f, [](auto x) { return g::f(x); })
+    SM_HLSL_COMPONENT(sin);
+    SM_HLSL_COMPONENT(cos);
+    SM_HLSL_COMPONENT(tan);
+    SM_HLSL_COMPONENT(asin);
+    SM_HLSL_COMPONENT(acos);
+    SM_HLSL_COMPONENT(atan);
+    SM_HLSL_COMPONENT(sinh);
+    SM_HLSL_COMPONENT(cosh);
+    SM_HLSL_COMPONENT(tanh);
+    SM_HLSL_COMPONENT(exp);
+    SM_HLSL_COMPONENT(exp2);
+    SM_HLSL_COMPONENT(log);
+    SM_HLSL_COMPONENT(log2);
+    SM_HLSL_COMPONENT(log10);
+    SM_GLSL_COMPONENT(sin);
+    SM_GLSL_COMPONENT(cos);
+    SM_GLSL_COMPONENT(tan);
+    SM_GLSL_COMPONENT(asin);
+    SM_GLSL_COMPONENT(acos);
+    SM_GLSL_COMPONENT(atan);
+    SM_GLSL_COMPONENT(sinh);
+    SM_GLSL_COMPONENT(cosh);
+    SM_GLSL_COMPONENT(tanh);
+    SM_GLSL_COMPONENT(asinh);
+    SM_GLSL_COMPONENT(acosh);
+    SM_GLSL_COMPONENT(atanh);
+    SM_GLSL_COMPONENT(exp);
+    SM_GLSL_COMPONENT(exp2);
+    SM_GLSL_COMPONENT(log);
+    SM_GLSL_COMPONENT(log2);
+#undef SM_HLSL_COMPONENT
+#undef SM_GLSL_COMPONENT
+    // ... and of two arguments
+    component_in_float<h::int2>("pow", [](auto x) { return h::pow(2.5f, x); });
+    component_in_float<h::double2>("pow", [](auto x) { return h::pow(2.5f, x); });
+    component_in_float<g::ivec2>("pow", [](auto x) { return g::pow(2.5f, x); });
+    component_in_float<h::int2>("atan2", [](auto x) { return h::atan2(x, 3.0f); });
+    component_in_float<h::double2>("atan2", [](auto x) { return h::atan2(x, 3.0f); });
+    component_in_float<g::ivec2>("atan", [](auto x) { return g::atan(x, 3.0f); });
+    const h::int2 i(2, -3);
+    const h::double2 d(2.0, -3.0);
+    CHECK(h::pow(i.x, i.y) == 0.125f);
+    CHECK(h::pow(d.x, d.y) == 0.125f);
+    CHECK(h::atan2(i.x, i.y) == h::atan2(2.0f, -3.0f));
+    CHECK(h::atan2(d.x, d.y) == h::atan2(2.0f, -3.0f));
+}
+
 }  // namespace
 
 void test_transcendental() {
@@ -170,4 +235,5 @@ void test_transcendental() {
     binary("atan", [](float y, float x, float a, float b) { return float(g::atan(g::vec2(y, a), g::vec2(x, b)).x); },
            atan2_want, atan2_domain);
     binary("atan scalar", [](float y, float x, float, float) { return float(g::atan(y, x)); }, atan2_want, by_libm);
+    test_components();
 }

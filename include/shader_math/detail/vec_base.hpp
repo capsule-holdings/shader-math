@@ -329,7 +329,13 @@ SHADER_MATH_INLINE T scalar_from_f32(float f) {
         return __builtin_bit_cast(T, static_cast<unsigned short>(_mm_cvtsi128_si32(sse2_float_to_half<true>(_mm_set_ss(f)))));
     else
 #endif
+    {
+#if defined(__GNUC__) && !defined(__clang__) && defined(__ARM_FEATURE_FP16_SCALAR_ARITHMETIC)
+        // gcc (13 to 15) crashes where it joins this with the lane of a register f comes from
+        if constexpr (is_half_elem_v<T>) __asm__("" : "+w"(f));
+#endif
         return static_cast<T>(f);
+    }
 }
 
 // Vector-like operands (vectors and swizzles of two or more components) are

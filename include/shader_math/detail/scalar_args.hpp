@@ -261,14 +261,16 @@ using sign_elem_t = std::conditional_t<is_glsl_v<Lg>, A, std::int32_t>;
         using T_ = ::shader_math::detail::scalar_call_t<A>;                           \
         return name(SHADER_MATH_SCALAR_LANE(T_, a))[0];                               \
     }
-// ... where core has a path of its own for a scalar
+// ... where core has a path of its own for a scalar. It computes in the type of
+// the vector function's result: sin of an int is a float, and in HLSL of a double
 #define SHADER_MATH_SCALAR_FN1_BY(name, scalar)                                       \
     template <class A>                                                                \
         requires(::shader_math::detail::ScalarCall<A> && requires(const A& a) {       \
             name(::shader_math::detail::lane_of<lang_tag, A>(a)); \
         })                                                                            \
     SHADER_MATH_INLINE auto name(const A& a) {                                        \
-        using T_ = ::shader_math::detail::scalar_call_t<A>;                           \
+        using T_ = std::remove_cvref_t<decltype(                                      \
+            name(::shader_math::detail::lane_of<lang_tag, A>(a))[0])>;                \
         return ::shader_math::detail::core::scalar<T_>(static_cast<T_>(a));           \
     }
 // min / max / clamp / sign on plain C++ integers (max(int, int)): a call with
@@ -315,7 +317,9 @@ using sign_elem_t = std::conditional_t<is_glsl_v<Lg>, A, std::int32_t>;
                  ::shader_math::detail::lane_of<lang_tag, A, B>(b)); \
         })                                                                              \
     SHADER_MATH_INLINE auto name(const A& a, const B& b) {                              \
-        using T_ = ::shader_math::detail::scalar_call_t<A, B>;                          \
+        using T_ = std::remove_cvref_t<decltype(                                        \
+            name(::shader_math::detail::lane_of<lang_tag, A, B>(a),                     \
+                 ::shader_math::detail::lane_of<lang_tag, A, B>(b))[0])>;               \
         return ::shader_math::detail::core::scalar<T_>(static_cast<T_>(a), static_cast<T_>(b)); \
     }
 #define SHADER_MATH_SCALAR_FN3(name) SHADER_MATH_SCALAR_FN3_IF(name, true)
@@ -387,7 +391,8 @@ SM_DETAIL_SCALAR_FN1(trunc)
             name(lane_of<scalar_lane_t<A>, A>(a));                                           \
         })                                                                                   \
     SHADER_MATH_INLINE auto name(const A& a) {                                               \
-        return name##_scalar<scalar_call_t<A>>(static_cast<scalar_call_t<A>>(a));            \
+        using T_ = std::remove_cvref_t<decltype(name(lane_of<scalar_lane_t<A>, A>(a))[0])>;  \
+        return name##_scalar<T_>(static_cast<T_>(a));                                        \
     }
 SM_DETAIL_SCALAR_LIBM(acos)
 SM_DETAIL_SCALAR_LIBM(asin)
@@ -408,7 +413,8 @@ template <class A, class B>
         pow(lane_of<scalar_lane_t<A, B>, A, B>(a), lane_of<scalar_lane_t<A, B>, A, B>(b));
     })
 SHADER_MATH_INLINE auto pow(const A& a, const B& b) {
-    using T = scalar_call_t<A, B>;
+    using T = std::remove_cvref_t<decltype(
+        pow(lane_of<scalar_lane_t<A, B>, A, B>(a), lane_of<scalar_lane_t<A, B>, A, B>(b))[0])>;
     return pow_scalar<T>(static_cast<T>(a), static_cast<T>(b));
 }
 SM_DETAIL_SCALAR_FN2(max, (FnScalars<hlsl::lang_tag, A, B>))

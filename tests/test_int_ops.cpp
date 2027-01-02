@@ -358,6 +358,17 @@ void test_whole_registers() {
     CHECK(same);
 }
 
+// (if constexpr: MSVC warns of a condition that is constant for the unsigned types)
+template <class T>
+bool is_negative(T x) {
+    if constexpr (std::is_signed_v<T>) return x < T(0);
+    else return false;
+}
+template <class T>
+bool is_minus_one(T x) {
+    return is_negative(x) && x == static_cast<T>(-1);
+}
+
 // 64-bit quotients and remainders around the limits of double, against the
 // operators of C++; x / 0 and x % 0 are all bits set
 template <class T>
@@ -367,7 +378,7 @@ void test_wide_division() {
     using U = std::uint64_t;
     const auto slow = [](T x, T y, bool rem) -> T {
         if (y == T(0)) return static_cast<T>(~U(0));
-        if (std::is_signed_v<T> && y == static_cast<T>(~U(0))) return rem ? T(0) : static_cast<T>(U(0) - static_cast<U>(x));
+        if (is_minus_one(y)) return rem ? T(0) : static_cast<T>(U(0) - static_cast<U>(x));
         return static_cast<T>(rem ? x % y : x / y);
     };
     std::uint64_t seed = 88172645463325252ull;
@@ -416,7 +427,7 @@ void test_division_by_scalar() {
             T quotient, rest;
             if (d == T(0)) {
                 quotient = rest = static_cast<T>(~U(0));
-            } else if (std::is_signed_v<T> && d == static_cast<T>(~U(0))) {
+            } else if (is_minus_one(d)) {
                 quotient = static_cast<T>(U(0) - static_cast<U>(x[k]));
                 rest = T(0);
             } else {
@@ -442,11 +453,13 @@ void test_division_by_scalar() {
         T x[4];
         for (T& v : x) {
             U a = static_cast<U>(next()) >> (next() % static_cast<unsigned>(bits));
-            const U s = std::is_signed_v<T> && static_cast<T>(d) < T(0) ? U(0) - d : d;
+            const U s = is_negative(static_cast<T>(d)) ? U(0) - d : d;
             if (next() % 2 == 0 && s != 0) a = static_cast<U>(a / s * s + static_cast<U>(next() % 3) - U(1));
             if (next() % 16 == 0) a = (U(1) << (bits - 1)) - static_cast<U>(next() % 2);
             if (next() % 16 == 0) a = ~U(0) - static_cast<U>(next() % 2);
-            if (bits == 64 && next() % 8 == 0) a = (U(1) << (bits - 15 + static_cast<int>(next() % 4))) - static_cast<U>(next() % 2);
+            if constexpr (bits == 64) {
+                if (next() % 8 == 0) a = (U(1) << (bits - 15 + static_cast<int>(next() % 4))) - static_cast<U>(next() % 2);
+            }
             if (next() % 3 == 0) a = U(0) - a;
             v = static_cast<T>(a);
         }

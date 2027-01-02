@@ -15,21 +15,21 @@ SHADER_MATH_INLINE fvec<vec_size_v<A>, R, vec_lang_t<A>> map_int_lanes(const A& 
     constexpr int n = vec_size_v<A>;
     const vec_t<A> v = to_vec(a);
     // on the register where the backend has the function for it
-    if constexpr (is_int32_elem_v<vec_elem_t<A>> && is_int32_elem_v<R>) {
-        using O = vops<vec_elem_t<A>>;
-        if constexpr (requires { F::template lanes<O>(v.q_); })
-            return fvec<n, R, vec_lang_t<A>>(F::template lanes<O>(v.q_));
-    }
+    if constexpr (is_int32_elem_v<vec_elem_t<A>> && is_int32_elem_v<R> &&
+                  requires { F::template lanes<vops<vec_elem_t<A>>>(v.q_); }) {
+        return fvec<n, R, vec_lang_t<A>>(F::template lanes<vops<vec_elem_t<A>>>(v.q_));
+    } else {
 #if defined(SHADER_MATH_ISA_NEON) && defined(_MSC_VER) && !defined(__clang__)
-    // no array: see int_ops::set in simd_neon.hpp
-    return fvec<n, R, vec_lang_t<A>>(vops<R>::set(static_cast<R>(f(v[0])), static_cast<R>(f(v[1])),
-                                                  n > 2 ? static_cast<R>(f(v[n > 2 ? 2 : 0])) : R(0),
-                                                  n > 3 ? static_cast<R>(f(v[n > 3 ? 3 : 0])) : R(0)));
+        // no array: see int_ops::set in simd_neon.hpp
+        return fvec<n, R, vec_lang_t<A>>(vops<R>::set(static_cast<R>(f(v[0])), static_cast<R>(f(v[1])),
+                                                      n > 2 ? static_cast<R>(f(v[n > 2 ? 2 : 0])) : R(0),
+                                                      n > 3 ? static_cast<R>(f(v[n > 3 ? 3 : 0])) : R(0)));
 #else
-    R out[4] = {R(0), R(0), R(0), R(0)};
-    for (int i = 0; i < n; ++i) out[i] = static_cast<R>(f(v[i]));
-    return fvec<n, R, vec_lang_t<A>>(vops<R>::load4(out));
+        R out[4] = {R(0), R(0), R(0), R(0)};
+        for (int i = 0; i < n; ++i) out[i] = static_cast<R>(f(v[i]));
+        return fvec<n, R, vec_lang_t<A>>(vops<R>::load4(out));
 #endif
+    }
 }
 
 // The argument of an HLSL bit function: int / uint lanes of any width as they
@@ -171,17 +171,17 @@ SHADER_MATH_INLINE void mul_extended(const A& x, const B& y, vec_t<A>& msb, vec_
         vops<T>::mul_wide(a.q_, b.q_, h, l);
         msb = vec_t<A>(h);
         lsb = vec_t<A>(l);
-        return;
+    } else {
+        T hi[4] = {T(0), T(0), T(0), T(0)};
+        T lo[4] = {T(0), T(0), T(0), T(0)};
+        for (int i = 0; i < vec_size_v<A>; ++i) {
+            const auto p = static_cast<std::uint64_t>(static_cast<W>(a[i]) * static_cast<W>(b[i]));
+            hi[i] = static_cast<T>(static_cast<std::uint32_t>(p >> 32));
+            lo[i] = static_cast<T>(static_cast<std::uint32_t>(p));
+        }
+        msb = vec_t<A>(vops<T>::load4(hi));
+        lsb = vec_t<A>(vops<T>::load4(lo));
     }
-    T hi[4] = {T(0), T(0), T(0), T(0)};
-    T lo[4] = {T(0), T(0), T(0), T(0)};
-    for (int i = 0; i < vec_size_v<A>; ++i) {
-        const auto p = static_cast<std::uint64_t>(static_cast<W>(a[i]) * static_cast<W>(b[i]));
-        hi[i] = static_cast<T>(static_cast<std::uint32_t>(p >> 32));
-        lo[i] = static_cast<T>(static_cast<std::uint32_t>(p));
-    }
-    msb = vec_t<A>(vops<T>::load4(hi));
-    lsb = vec_t<A>(vops<T>::load4(lo));
 }
 
 // Integer, double and half arguments of an HLSL float-only function converted

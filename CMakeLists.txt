@@ -174,6 +174,12 @@ if(SHADER_MATH_BUILD_TESTS)
         tests/test_glsl_only.cpp
         tests/test_folds.cpp)
 
+    # These tests compare with steps that each round to half. On AArch64 with FP16,
+    # gcc would fuse a product of halves and a sum by default.
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        set_source_files_properties(tests/test_half.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+    endif()
+
     add_executable(shader_math_tests ${SHADER_MATH_TEST_SOURCES})
     target_link_libraries(shader_math_tests PRIVATE shader_math)
     shader_math_warnings(shader_math_tests)

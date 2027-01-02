@@ -345,11 +345,19 @@ SHADER_MATH_INLINE __m128d l_to_double(__m128i x) {
 #    endif
     return r;
 }
+// ... and back, from a double that is an integer
+template <bool Signed>
+SHADER_MATH_INLINE __m128i l_from_double(__m128d r) {
+    const __m128d magic = _mm_set1_pd(l_magic<Signed>);
+    return _mm_sub_epi64(_mm_castpd_si128(_mm_add_pd(r, magic)), _mm_castpd_si128(magic));
+}
 // from x = a, y = b and their quotient: the integer quotient, or the remainder
+// (the product is as small as x: nothing rounds)
 template <bool Signed, bool Rem>
 SHADER_MATH_INLINE __m128i l_truncate(__m128d quotient, __m128d x, __m128d y) {
 #    if defined(SHADER_MATH_WIDE_ROUND)
     const __m128d down = _mm_round_pd(quotient, _MM_FROUND_TO_ZERO | _MM_FROUND_NO_EXC);
+    return l_from_double<Signed>(Rem ? _mm_sub_pd(x, _mm_mul_pd(down, y)) : down);
 #    else
     const __m128d minus = _mm_set1_pd(-0.0), two52 = _mm_set1_pd(l_magic<false>);
     const __m128d size = Signed ? _mm_andnot_pd(minus, quotient) : quotient;
@@ -363,14 +371,12 @@ SHADER_MATH_INLINE __m128i l_truncate(__m128d quotient, __m128d x, __m128d y) {
         const __m128i q = _mm_add_epi64(_mm_xor_si128(_mm_castpd_si128(near), _mm_castpd_si128(two52)), _mm_castpd_si128(up));
         const __m128i s = l_sign(_mm_castpd_si128(quotient));
         return Signed ? _mm_sub_epi64(_mm_xor_si128(q, s), s) : q;
+    } else {
+        const __m128d below = _mm_sub_pd(n, _mm_and_pd(up, _mm_set1_pd(1.0)));
+        const __m128d down = Signed ? _mm_or_pd(below, _mm_and_pd(quotient, minus)) : below;
+        return l_from_double<Signed>(_mm_sub_pd(x, _mm_mul_pd(down, y)));
     }
-    const __m128d below = _mm_sub_pd(n, _mm_and_pd(up, _mm_set1_pd(1.0)));
-    const __m128d down = Signed ? _mm_or_pd(below, _mm_and_pd(quotient, minus)) : below;
 #    endif
-    // (the product is as small as x: nothing rounds)
-    const __m128d r = Rem ? _mm_sub_pd(x, _mm_mul_pd(down, y)) : down;
-    const __m128d magic = _mm_set1_pd(l_magic<Signed>);
-    return _mm_sub_epi64(_mm_castpd_si128(_mm_add_pd(r, magic)), _mm_castpd_si128(magic));
 }
 template <bool Signed, bool Rem>
 SHADER_MATH_INLINE __m128i l_divide(__m128i a, __m128i b) {
