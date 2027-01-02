@@ -74,12 +74,13 @@ struct dpack {
     __m128d l, h;
     SHADER_MATH_INLINE dpack(__m128d x, __m128d y) : l(x), h(y) {}
     static SHADER_MATH_INLINE dpack load(const double* p) { return {_mm_loadu_pd(p), _mm_loadu_pd(p + 2)}; }
-#    if defined(_MSC_VER) && !defined(__clang__)  // through float registers, as d_splat and d_set
-    static SHADER_MATH_INLINE __m128d pair(double x, double y) {
-        return _mm_castps_pd(_mm_movelh_ps(_mm_castpd_ps(_mm_set_sd(x)), _mm_castpd_ps(_mm_set_sd(y))));
+#    if defined(_MSC_VER) && !defined(__clang__)  // as integers, like d_splat and d_set
+    static SHADER_MATH_INLINE __m128i bits(const double& s) { return _mm_loadl_epi64(reinterpret_cast<const __m128i*>(&s)); }
+    static SHADER_MATH_INLINE __m128d pair(const double& x, const double& y) {
+        return _mm_castsi128_pd(_mm_unpacklo_epi64(bits(x), bits(y)));
     }
-    static SHADER_MATH_INLINE dpack splat(double s) { return {pair(s, s), pair(s, s)}; }
-    static SHADER_MATH_INLINE dpack set(double x, double y, double z, double w) { return {pair(x, y), pair(z, w)}; }
+    static SHADER_MATH_INLINE dpack splat(const double& s) { return {pair(s, s), pair(s, s)}; }
+    static SHADER_MATH_INLINE dpack set(const double& x, const double& y, const double& z, const double& w) { return {pair(x, y), pair(z, w)}; }
 #    else
     static SHADER_MATH_INLINE dpack splat(double s) { return {_mm_set1_pd(s), _mm_set1_pd(s)}; }
     static SHADER_MATH_INLINE dpack set(double x, double y, double z, double w) { return {_mm_set_pd(y, x), _mm_set_pd(w, z)}; }

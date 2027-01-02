@@ -44,7 +44,8 @@ struct binary16 {
 #if defined(SHADER_MATH_HAS_F16C)
     static SHADER_MATH_INLINE float to_f32(unsigned short h) { return _mm_cvtss_f32(vex::half_to_float(_mm_cvtsi32_si128(h))); }
     static SHADER_MATH_INLINE unsigned short from_f32(float f) {
-        return static_cast<unsigned short>(_mm_cvtsi128_si32(vex::float_to_half<_MM_FROUND_TO_NEAREST_INT>(_mm_set_ss(f))));
+        // (not _mm_set_ss: MSVC 19.44 crashes where it folds this for a constant)
+        return static_cast<unsigned short>(_mm_cvtsi128_si32(vex::float_to_half<_MM_FROUND_TO_NEAREST_INT>(_mm_load_ss(&f))));
     }
 #elif defined(SHADER_MATH_ISA_SSE2)
     static SHADER_MATH_INLINE float to_f32(unsigned short h) { return _mm_cvtss_f32(sse2_half_to_float<true>(_mm_cvtsi32_si128(h))); }

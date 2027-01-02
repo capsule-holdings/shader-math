@@ -124,15 +124,15 @@ SHADER_MATH_INLINE __m128i d_hi32(d256 a) {
 #  else
 using d256 = __m256d;
 #    if defined(_MSC_VER) && !defined(__clang__)
-// Through float registers: after _mm256_set1_pd and _mm256_set_pd, MSVC (19.44,
-// /O2 /arch:AVX2) can read another lane than the one asked for in x != x ? c : x.
+// As integers: from _mm256_set1_pd, _mm256_set_pd and _mm_set_sd, MSVC (19.44,
+// /O2 /arch:AVX2) can read a lane of another vector than the one asked for.
+SHADER_MATH_INLINE __m128i d_bits(const double& s) { return _mm_loadl_epi64(reinterpret_cast<const __m128i*>(&s)); }
 SHADER_MATH_INLINE d256 d_splat(double s) {
-    return _mm256_castsi256_pd(_mm256_broadcastq_epi64(_mm_castpd_si128(_mm_set_sd(s))));
+    return _mm256_castsi256_pd(_mm256_broadcastq_epi64(d_bits(s)));
 }
 SHADER_MATH_INLINE d256 d_set(double x, double y, double z, double w) {
-    const __m128 lo = _mm_movelh_ps(_mm_castpd_ps(_mm_set_sd(x)), _mm_castpd_ps(_mm_set_sd(y)));
-    const __m128 hi = _mm_movelh_ps(_mm_castpd_ps(_mm_set_sd(z)), _mm_castpd_ps(_mm_set_sd(w)));
-    return _mm256_castps_pd(_mm256_insertf128_ps(_mm256_castps128_ps256(lo), hi, 1));
+    return _mm256_castsi256_pd(_mm256_inserti128_si256(_mm256_castsi128_si256(_mm_unpacklo_epi64(d_bits(x), d_bits(y))),
+                                                       _mm_unpacklo_epi64(d_bits(z), d_bits(w)), 1));
 }
 #    else
 SHADER_MATH_INLINE d256 d_splat(double s) { return _mm256_set1_pd(s); }
