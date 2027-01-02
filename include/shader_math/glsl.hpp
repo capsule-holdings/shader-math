@@ -525,6 +525,10 @@ SHADER_MATH_INLINE auto ldexp(const A& a, const B& b) {
     using T = detail::vec_elem_t<A>;
     const detail::vec_t<A> v = detail::to_vec(a);
     const detail::gvec<detail::vec_size_v<A>, int> e(detail::to_vec(b));
+#if defined(SHADER_MATH_ISA_SSE2) && !defined(__clang__)  // (which vectorizes the loop)
+    if constexpr (!std::is_same_v<T, double>)
+        return detail::vec_t<A>(detail::from_f32_regs<T>(detail::core::ldexp_regs(detail::to_f32_regs<T>(v.q_), e.q_)));
+#endif
     T r[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
     for (int i = 0; i < detail::vec_size_v<A>; ++i) {
         if constexpr (std::is_same_v<T, double>)
@@ -633,7 +637,7 @@ template <class A>
     requires(detail::VecOf<A, lang_tag> && detail::IntVec<A>)
 SHADER_MATH_INLINE auto bitCount(const A& a) {
     using R = std::make_signed_t<detail::vec_elem_t<A>>;
-    return detail::map_int_lanes<R>(a, [](auto x) { return static_cast<R>(detail::popcount_fn{}(x)); });
+    return detail::map_int_lanes<R>(a, detail::popcount_fn{});
 }
 template <class S, class V = typename detail::scalar_value<std::remove_cvref_t<S>>::type>
     requires detail::is_int_lane_scalar_v<S>
@@ -644,25 +648,23 @@ template <class A>
     requires(detail::VecOf<A, lang_tag> && detail::IntVec<A>)
 SHADER_MATH_INLINE auto findMSB(const A& a) {
     using R = std::make_signed_t<detail::vec_elem_t<A>>;
-    return detail::map_int_lanes<R>(a, [](auto x) { return static_cast<R>(detail::find_msb_lane(x)); });
+    return detail::map_int_lanes<R>(a, detail::high_fn{});
 }
 template <class S, class V = typename detail::scalar_value<std::remove_cvref_t<S>>::type>
     requires detail::is_int_lane_scalar_v<S>
 SHADER_MATH_INLINE auto findMSB(const S& s) {
-    return static_cast<std::make_signed_t<V>>(detail::find_msb_lane(static_cast<V>(s)));
+    return static_cast<std::make_signed_t<V>>(detail::high_fn{}(static_cast<V>(s)));
 }
 template <class A>
     requires(detail::VecOf<A, lang_tag> && detail::IntVec<A>)
 SHADER_MATH_INLINE auto findLSB(const A& a) {
     using R = std::make_signed_t<detail::vec_elem_t<A>>;
-    return detail::map_int_lanes<R>(a, [](auto x) {
-        return static_cast<R>(detail::int_lane::lsb(static_cast<std::make_unsigned_t<decltype(x)>>(x)));
-    });
+    return detail::map_int_lanes<R>(a, detail::low_fn{});
 }
 template <class S, class V = typename detail::scalar_value<std::remove_cvref_t<S>>::type>
     requires detail::is_int_lane_scalar_v<S>
 SHADER_MATH_INLINE auto findLSB(const S& s) {
-    return static_cast<std::make_signed_t<V>>(detail::int_lane::lsb(static_cast<std::make_unsigned_t<V>>(s)));
+    return static_cast<std::make_signed_t<V>>(detail::low_fn{}(static_cast<V>(s)));
 }
 template <class A, class T = detail::field_elem_t<lang_tag, detail::vec_elem_t<A>>>
     requires(detail::VecOf<A, lang_tag> && !std::is_void_v<T>)
@@ -704,8 +706,7 @@ SHADER_MATH_INLINE auto bitfieldExtract(const A& a, const O& offset, const B& bi
     using T = typename F::work;
     constexpr int n = detail::vec_size_v<A>;
     const int at = offset, count = bits;
-    return detail::gvec<n, typename F::result>(detail::map_int_lanes<T>(
-        detail::gvec<n, T>(detail::to_vec(a)), [=](T x) { return detail::extract_lane(x, at, count); }));
+    return detail::gvec<n, typename F::result>(detail::extract_vec(detail::gvec<n, T>(detail::to_vec(a)), at, count));
 }
 template <class S, class O, class B>
     requires(!detail::VecLike<S> && detail::GlslFieldArgs<O, B, S>)
@@ -724,10 +725,7 @@ SHADER_MATH_INLINE auto bitfieldInsert(const A& base, const I& insert, const O& 
     const detail::gvec<n, T> b(detail::to_vec(base));
     const detail::gvec<n, T> v(detail::to_vec(insert));
     const int at = offset, count = bits;
-    T r[4] = {T(0), T(0), T(0), T(0)};
-    for (int i = 0; i < n; ++i)
-        r[i] = detail::int_lane::insert(b[i], v[i], at, count);
-    return detail::gvec<n, typename F::result>(detail::gvec<n, T>(detail::vops<T>::load4(r)));
+    return detail::gvec<n, typename F::result>(detail::insert_vec(b, v, at, count));
 }
 template <class S, class I, class O, class B>
     requires(!detail::VecLike<S> && !detail::VecLike<I> && detail::GlslFieldArgs<O, B, S, I>)
@@ -830,15 +828,15 @@ template <class A>
     requires(detail::VecArg<A, float, 2, lang_tag>)
 SHADER_MATH_INLINE uint packUnorm2x16(const A& a) {
     const detail::gvec<2, detail::lazy_t<float, A>> v = detail::to_vec(a);
-    return detail::int_lane::unorm(v[0], 65535.0f) | (detail::int_lane::unorm(v[1], 65535.0f) << 16);
+    const auto q = detail::quantize_unorm(v.q_, 65535.0f);
+    return detail::uops::template lane_c<0>(q) | (detail::uops::template lane_c<1>(q) << 16);
 }
 template <class A>
     requires(detail::VecArg<A, float, 2, lang_tag>)
 SHADER_MATH_INLINE uint packSnorm2x16(const A& a) {
     const detail::gvec<2, detail::lazy_t<float, A>> v = detail::to_vec(a);
-    const auto lo = static_cast<uint>(detail::int_lane::snorm(v[0], 32767.0f)) & 0xFFFFu;
-    const auto hi = static_cast<uint>(detail::int_lane::snorm(v[1], 32767.0f)) & 0xFFFFu;
-    return lo | (hi << 16);
+    const auto q = detail::quantize_snorm(v.q_, 32767.0f);
+    return (detail::uops::template lane_c<0>(q) & 0xFFFFu) | (detail::uops::template lane_c<1>(q) << 16);
 }
 template <class A>
     requires(detail::VecArg<A, float, 4, lang_tag>)

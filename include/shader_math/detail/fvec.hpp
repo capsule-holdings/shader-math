@@ -268,6 +268,9 @@ private:
             return vops<U>::widen(o.q_);
         } else if constexpr (is_int_elem_v<U> && sizeof(U) == 2 && sizeof(T) == 8) {
             return convert(fvec<N, typename vops<U>::W, Lg2>(vops<U>::widen(o.q_)));
+        } else if constexpr (is_int32_elem_v<U> && is_int_elem_v<T> && sizeof(T) == 8 &&
+                             requires { ops_t::template from_i32<U>(o.q_); }) {
+            return ops_t::template from_i32<U>(o.q_);
         } else if constexpr (is_int32_elem_v<U> && is_int_elem_v<T> && sizeof(T) == 2) {
             return ops_t::narrow(o.q_);  // modulo 2^16
         } else if constexpr (std::is_same_v<U, float> && std::is_same_v<T, double> &&

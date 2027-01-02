@@ -129,7 +129,7 @@ matrices is HLSL only (GLSL functions take only genType).
 | `sqrt` | Same name | ○ / ○ | |
 | `rsqrt` | `inversesqrt` | ○ / ○ | Exact version that does not use approximation instructions |
 | `rcp` | − | ○ / − | Exact 1/x |
-| `exp` `exp2` `log` `log2` `pow` | Same names | ○ / ○ | Three and four components are computed with SIMD in double precision; scalars, two components and special arguments by libm. `pow` of a negative base or a NaN is NaN (the compilers emit `exp2(y * log2(x))`), except for the exponent 2, which DXC compiles to `x * x` |
+| `exp` `exp2` `log` `log2` `pow` | Same names | ○ / ○ | Three and four components are computed with SIMD in double precision; scalars, two components and special arguments by libm (with MSVC, `exp2` and `log2` of a scalar or of two components are computed with SIMD too). `pow` of a negative base or a NaN is NaN (the compilers emit `exp2(y * log2(x))`), except for the exponent 2, which DXC compiles to `x * x` |
 | `log10` | − | ○ / − | |
 | `sin` `cos` `tan` `asin` `acos` `atan` `sinh` `cosh` `tanh` | Same names | ○ / ○ | In GLSL, `glsl::sin(d)` of a plain C++ `double` computes in float, because `d` is taken for a literal or a value computed with one; `exp`, `log`, `pow` and the others without a `double` form do the same. An unqualified `sin(d)` calls the C function |
 | − | `asinh` `acosh` `atanh` | − / ○ | |

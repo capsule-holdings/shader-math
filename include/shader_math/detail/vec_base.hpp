@@ -258,8 +258,8 @@ SHADER_MATH_INLINE mreg lanes_abs_bits(const vreg<T>& r, B lo, B hi) {
     using O = vops<B>;
     if constexpr (std::is_same_v<T, double>) {
         B t[4];
-        static_assert(sizeof t == sizeof r.v);
-        std::memcpy(t, r.v, sizeof t);
+        static_assert(sizeof t == sizeof r);
+        std::memcpy(t, &r, sizeof t);
         const auto a = O::band(O::load4(t), O::splat(std::numeric_limits<B>::max()));
         return ops::m_and(O::cmp_ge(a, O::splat(lo)), O::cmp_le(a, O::splat(hi)));
     } else {

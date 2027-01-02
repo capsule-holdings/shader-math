@@ -17,22 +17,45 @@
 namespace shader_math {
 namespace detail {
 
+#if defined(SHADER_MATH_ISA_SSE2) && defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
+// gcc moves an array of four 16-bit values lane by lane through the integer
+// registers; a vector, here of the bits, stays in one register.
+// The attribute on the struct as well: components are also written as half_t
+// through the vector's union, and g++ 13 lost those writes without it.
+struct __attribute__((__may_alias__)) alignas(8) hreg {
+    typedef unsigned short lanes __attribute__((__vector_size__(8), __aligned__(8), __may_alias__));
+    lanes h;
+};
+SHADER_MATH_INLINE half_t lane_of(const hreg& r, int i) {
+    const unsigned short b = r.h[i];
+    half_t x;
+    __builtin_memcpy(&x, &b, sizeof x);
+    return x;
+}
+#else
 struct alignas(8) hreg {
     half_t h[4];
 };
+SHADER_MATH_INLINE half_t lane_of(const hreg& r, int i) { return r.h[i]; }
+#endif
 
 struct hops {
+#if defined(SHADER_MATH_ISA_SSE2)
+    static SHADER_MATH_INLINE __m128i load(const hreg& a) { return _mm_loadl_epi64(reinterpret_cast<const __m128i*>(&a)); }
+    static SHADER_MATH_INLINE hreg from_bits(__m128i v) {
+        hreg r;
+        _mm_storel_epi64(reinterpret_cast<__m128i*>(&r), v);
+        return r;
+    }
+#endif
 #if defined(SHADER_MATH_HAS_F16C)
     // One instruction each way. vcvtps2ph with an explicit round-to-nearest-
     // even immediate gives the same bits as static_cast<half_t>(float).
     static SHADER_MATH_INLINE freg widen(hreg v) {
-        return vex::half_to_float(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(v.h)));
+        return vex::half_to_float(load(v));
     }
     static SHADER_MATH_INLINE hreg narrow(freg f) {
-        hreg r;
-        _mm_storel_epi64(reinterpret_cast<__m128i*>(r.h),
-                         vex::float_to_half<_MM_FROUND_TO_NEAREST_INT>(f));
-        return r;
+        return from_bits(vex::float_to_half<_MM_FROUND_TO_NEAREST_INT>(f));
     }
 #elif defined(SHADER_MATH_ISA_NEON) && defined(_MSC_VER) && !defined(__clang__)
     // MSVC's NEON vectors are untyped (__n64 / __n128), so the same FCVTL /
@@ -64,50 +87,12 @@ struct hops {
     // Results match static_cast bit for bit except NaN payloads (a NaN stays
     // a NaN; narrow returns the canonical quiet NaN).
     static SHADER_MATH_INLINE freg widen(hreg v) {
-        // exponent / mantissa shifted into place and rescaled by 2^112 as a
-        // float multiply, which also normalizes half subnormals exactly
-        const __m128i h = _mm_unpacklo_epi16(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(v.h)),
-                                             _mm_setzero_si128());
-        const __m128i expmant = _mm_and_si128(h, _mm_set1_epi32(0x7fff));
-        const __m128i sign = _mm_slli_epi32(_mm_xor_si128(h, expmant), 16);
-        const __m128 scaled = _mm_mul_ps(_mm_castsi128_ps(_mm_slli_epi32(expmant, 13)),
-                                         _mm_castsi128_ps(_mm_set1_epi32((254 - 15) << 23)));
-        const __m128i infnan = _mm_and_si128(_mm_cmpgt_epi32(expmant, _mm_set1_epi32(0x7bff)),
-                                             _mm_set1_epi32(255 << 23));
-        return _mm_or_ps(scaled, _mm_castsi128_ps(_mm_or_si128(sign, infnan)));
+        return sse2_half_to_float<false>(_mm_unpacklo_epi16(load(v), _mm_setzero_si128()));
     }
     static SHADER_MATH_INLINE hreg narrow(freg f) {
-        // round to nearest even; three cases blended by masks:
-        //   |f| >= 2^16          -> inf, or the quiet NaN for a NaN input
-        //   |f| <  2^-14         -> subnormal: an add of 0.5 * 2^-(14-10) lets
-        //                            the FPU round the mantissa into place
-        //   otherwise            -> rebias the exponent, add 0xfff + odd bit
-        const __m128i bits = _mm_castps_si128(f);
-        const __m128i sign = _mm_and_si128(bits, _mm_set1_epi32(static_cast<int>(0x80000000u)));
-        const __m128i a = _mm_xor_si128(bits, sign);
-        const __m128i is_big = _mm_cmpgt_epi32(a, _mm_set1_epi32(((127 + 16) << 23) - 1));
-        const __m128i is_nan = _mm_cmpgt_epi32(a, _mm_set1_epi32(255 << 23));
-        const __m128i is_small = _mm_cmplt_epi32(a, _mm_set1_epi32(113 << 23));
-        const __m128i big = _mm_or_si128(_mm_set1_epi32(0x7c00),
-                                         _mm_and_si128(is_nan, _mm_set1_epi32(0x0200)));
-        const __m128i magic = _mm_set1_epi32(((127 - 15) + (23 - 10) + 1) << 23);
-        const __m128i small = _mm_sub_epi32(
-            _mm_castps_si128(_mm_add_ps(_mm_castsi128_ps(a), _mm_castsi128_ps(magic))), magic);
-        const __m128i odd = _mm_and_si128(_mm_srli_epi32(a, 13), _mm_set1_epi32(1));
-        const __m128i normal = _mm_srli_epi32(
-            _mm_add_epi32(_mm_add_epi32(a, _mm_set1_epi32(static_cast<int>((15u - 127u) << 23) + 0xfff)),
-                          odd),
-            13);
-        __m128i o = _mm_or_si128(_mm_and_si128(is_small, small), _mm_andnot_si128(is_small, normal));
-        o = _mm_or_si128(_mm_and_si128(is_big, big), _mm_andnot_si128(is_big, o));
-        o = _mm_or_si128(o, _mm_srli_epi32(sign, 16));
-        // pack the four 16-bit results (the values fit: no saturation)
-        o = _mm_shufflelo_epi16(o, _MM_SHUFFLE(3, 3, 2, 0));
-        o = _mm_shufflehi_epi16(o, _MM_SHUFFLE(3, 3, 2, 0));
-        o = _mm_castps_si128(_mm_shuffle_ps(_mm_castsi128_ps(o), _mm_castsi128_ps(o), _MM_SHUFFLE(3, 3, 2, 0)));
-        hreg r;
-        _mm_storel_epi64(reinterpret_cast<__m128i*>(r.h), o);
-        return r;
+        // pack the four 16-bit results (sign-extended first: no saturation)
+        const __m128i o = _mm_srai_epi32(_mm_slli_epi32(sse2_float_to_half<false>(f), 16), 16);
+        return from_bits(_mm_packs_epi32(o, o));
     }
 #else
     static SHADER_MATH_INLINE freg widen(hreg v) {
@@ -124,28 +109,32 @@ struct hops {
 
     static SHADER_MATH_INLINE hreg zero() {
         const half_t z = static_cast<half_t>(0.0f);
-        return {{z, z, z, z}};
+        return set(z, z, z, z);
     }
     static SHADER_MATH_INLINE hreg splat(half_t s) { return set(s, s, s, s); }
     static SHADER_MATH_INLINE hreg set(half_t x, half_t y, half_t z, half_t w) {
 #if defined(SHADER_MATH_ISA_NEON) && defined(_MSC_VER) && !defined(__clang__)
         return pack_lanes16<hreg>(x.bits_, y.bits_, z.bits_, w.bits_);
+#elif defined(SHADER_MATH_ISA_SSE2) && defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
+        const half_t t[4] = {x, y, z, w};
+        unsigned short b[4];
+        __builtin_memcpy(b, t, sizeof b);
+        hreg r;
+        r.h = hreg::lanes{b[0], b[1], b[2], b[3]};
+        return r;
 #else
         return {{x, y, z, w}};
 #endif
     }
     static SHADER_MATH_INLINE hreg load4(const half_t* p) { return set(p[0], p[1], p[2], p[3]); }
     static SHADER_MATH_INLINE void store4(hreg v, half_t* p) {
-        p[0] = v.h[0];
-        p[1] = v.h[1];
-        p[2] = v.h[2];
-        p[3] = v.h[3];
+        for (int i = 0; i < 4; ++i) p[i] = lane_of(v, i);
     }
-    static SHADER_MATH_INLINE half_t lane(hreg v, int i) { return v.h[i]; }
+    static SHADER_MATH_INLINE half_t lane(hreg v, int i) { return lane_of(v, i); }
     template <int I>
-    static SHADER_MATH_INLINE half_t lane_c(hreg v) { return v.h[I]; }
+    static SHADER_MATH_INLINE half_t lane_c(hreg v) { return lane_of(v, I); }
     template <int I>
-    static SHADER_MATH_INLINE hreg bcast(hreg v) { return splat(v.h[I]); }
+    static SHADER_MATH_INLINE hreg bcast(hreg v) { return splat(lane_of(v, I)); }
 
     // a float rounded to half
     static SHADER_MATH_INLINE freg rounded(freg f) { return widen(narrow(f)); }
@@ -176,9 +165,9 @@ struct hops {
         const freg f = widen(a);
         const hreg pairs = narrow(ops::add(f, ops::swap_pairs(f)));  // x + y in lanes 0, 1; z + w in 2, 3
         if constexpr (N == 2)
-            return pairs.h[0];
+            return lane_of(pairs, 0);
         else
-            return narrow(ops::add(widen(pairs), ops::swap_halves(N == 3 ? f : widen(pairs)))).h[0];
+            return lane_of(narrow(ops::add(widen(pairs), ops::swap_halves(N == 3 ? f : widen(pairs)))), 0);
     }
 #endif
 
@@ -201,12 +190,6 @@ struct hops {
     }
 #if defined(SHADER_MATH_ISA_SSE2)
     // on the bits, without a conversion
-    static SHADER_MATH_INLINE __m128i load(const hreg& a) { return _mm_loadl_epi64(reinterpret_cast<const __m128i*>(a.h)); }
-    static SHADER_MATH_INLINE hreg from_bits(__m128i v) {
-        hreg r;
-        _mm_storel_epi64(reinterpret_cast<__m128i*>(r.h), v);
-        return r;
-    }
     static SHADER_MATH_INLINE hreg sel(mreg m, hreg a, hreg b) {
         const __m128i m32 = _mm_castps_si128(m), m16 = _mm_packs_epi32(m32, m32);
         return from_bits(_mm_or_si128(_mm_and_si128(m16, load(a)), _mm_andnot_si128(m16, load(b))));

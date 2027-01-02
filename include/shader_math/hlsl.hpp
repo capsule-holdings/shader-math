@@ -741,13 +741,13 @@ SHADER_MATH_INLINE decltype(auto) hconv(const A& a) {
         }
     } else {
         R o;
-        for (int r = 0; r < rows; ++r) {
+        each_row<rows>([&](int r) {
             if constexpr (X::kind == hkind::mat && cols >= 2 && X::cols >= 2)
                 o.row_[r] = hconv<E, hshape_vec(cols)>(a.row_[r]);
             else
                 for (int c = 0; c < cols; ++c)
                     o.row_[r][c] = hat<E>(a, X::kind == hkind::mat ? r * X::cols + c : r * cols + c);
-        }
+        });
         return o;
     }
 }
@@ -799,8 +799,7 @@ SHADER_MATH_INLINE auto hmap(F f, const As&... as) {
         return [&f](const auto&... ms) {
             using V = std::remove_cvref_t<decltype(f(hlanes(ms.row_[0])...))>;
             hlsl::matrix<typename hresult_elem<V>::type, hrows_v<S>, hcols_v<S>> o;
-            for (int r = 0; r < hrows_v<S>; ++r)
-                o.row_[r] = hresult<hcols_v<S>>(f(hlanes(ms.row_[r])...));
+            each_row<hrows_v<S>>([&](int r) { o.row_[r] = hresult<hcols_v<S>>(f(hlanes(ms.row_[r])...)); });
             return o;
         }(hconv<E, S>(as)...);
     }
@@ -1727,18 +1726,28 @@ SHADER_MATH_INLINE void asuint(const A& a, Lo&& lo, Hi&& hi) {
 // argument's integer type; other arguments convert to int. firstbithigh on a
 // signed integer is the highest bit that differs from the sign bit, and both
 // give 0xFFFFFFFF where there is no such bit.
+// (without the instructions, the registers are faster for a scalar too)
+#if defined(__clang__) || defined(__POPCNT__) || !defined(SHADER_MATH_ISA_SSE2)
+#  define SM_SCALAR_BITS true
+#else
+#  define SM_SCALAR_BITS false
+#endif
 #define SM_HLSL_BITFN(name, fn, R)                                                       \
     template <class A>                                                                   \
         requires detail::HlslCall<A>                                                     \
     SHADER_MATH_INLINE auto name(const A& a) {                                           \
         using E = detail::hbits_t<A>;                                                    \
-        return detail::hmap_lanes<E, R>(detail::fn{}, a);                                \
+        if constexpr (SM_SCALAR_BITS && detail::HlslScalar<A>)                           \
+            return static_cast<R>(detail::fn{}(detail::hat<E>(a, 0)));                   \
+        else                                                                             \
+            return detail::hmap_lanes<E, R>(detail::fn{}, a);                            \
     }
 SM_HLSL_BITFN(countbits, popcount_fn, uint)
 SM_HLSL_BITFN(firstbithigh, high_fn, uint)
 SM_HLSL_BITFN(firstbitlow, low_fn, uint)
 SM_HLSL_BITFN(reversebits, reverse_fn, E)
 #undef SM_HLSL_BITFN
+#undef SM_SCALAR_BITS
 
 // f32tof16 / f16tof32: the binary16 bits of a float in the low 16 bits of a
 // uint (rounded toward zero, as D3D12 does), and back; a scalar for one

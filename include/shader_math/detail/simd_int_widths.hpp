@@ -255,6 +255,76 @@ struct alignas(16) wreg {
     T v[4];
 };
 
+#if defined(SHADER_MATH_ISA_SSE2) && (defined(__x86_64__) || defined(_M_X64)) && !defined(__clang__)
+// The four lanes as two registers. MSVC computes them one by one, and so does
+// gcc where a mask is made or used; clang vectorizes all of it itself. With
+// AVX2, MSVC copies a wreg as one register, which would wait for two stores.
+#  define SHADER_MATH_WIDE_MASKS 1
+#  if defined(_MSC_VER)
+#    define SHADER_MATH_WIDE_PACK 1  // the arithmetic as well
+#  endif
+struct lpack {
+    __m128i l, h;
+    template <class T>
+    static SHADER_MATH_INLINE lpack load(const wreg<T>& r) {
+#  if defined(SHADER_MATH_WIDE_PACK) && defined(SHADER_MATH_HAS_D256)
+        const __m256i x = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(r.v));
+        return {_mm256_castsi256_si128(x), _mm256_extracti128_si256(x, 1)};
+#  else
+        return {_mm_load_si128(reinterpret_cast<const __m128i*>(r.v)), _mm_load_si128(reinterpret_cast<const __m128i*>(r.v + 2))};
+#  endif
+    }
+    template <class T>
+    SHADER_MATH_INLINE operator wreg<T>() const {
+        wreg<T> r;
+#  if defined(SHADER_MATH_WIDE_PACK) && defined(SHADER_MATH_HAS_D256)
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(r.v), _mm256_inserti128_si256(_mm256_castsi128_si256(l), h, 1));
+#  else
+        _mm_store_si128(reinterpret_cast<__m128i*>(r.v), l);
+        _mm_store_si128(reinterpret_cast<__m128i*>(r.v + 2), h);
+#  endif
+        return r;
+    }
+};
+SHADER_MATH_INLINE __m128i l_pair(std::int64_t x, std::int64_t y) {
+    return _mm_unpacklo_epi64(_mm_cvtsi64_si128(x), _mm_cvtsi64_si128(y));
+}
+// the high half of each lane in both halves; the sign of each lane
+SHADER_MATH_INLINE __m128i l_high(__m128i x) { return _mm_shuffle_epi32(x, _MM_SHUFFLE(3, 3, 1, 1)); }
+SHADER_MATH_INLINE __m128i l_sign(__m128i x) { return _mm_srai_epi32(l_high(x), 31); }
+// a < b in the high half of each lane: the high halves decide, and the low ones
+// (unsigned) where the high ones are equal
+template <bool Signed>
+SHADER_MATH_INLINE __m128i l_less(__m128i a, __m128i b) {
+    const __m128i bias = _mm_set_epi32(Signed ? 0 : INT32_MIN, INT32_MIN, Signed ? 0 : INT32_MIN, INT32_MIN);
+#  if defined(SHADER_MATH_WIDE_PACK) && defined(SHADER_MATH_HAS_D256)
+    if constexpr (!Signed) {
+        a = _mm_xor_si128(a, _mm_slli_epi64(bias, 32));
+        b = _mm_xor_si128(b, _mm_slli_epi64(bias, 32));
+    }
+    return _mm_cmpgt_epi64(b, a);
+#  else
+    a = _mm_xor_si128(a, bias);
+    b = _mm_xor_si128(b, bias);
+    const __m128i lt = _mm_cmpgt_epi32(b, a);
+    return _mm_or_si128(lt, _mm_and_si128(_mm_cmpeq_epi32(a, b), _mm_shuffle_epi32(lt, _MM_SHUFFLE(2, 2, 0, 0))));
+#  endif
+}
+SHADER_MATH_INLINE __m128i l_pick(__m128i m, __m128i a, __m128i b) {
+    return _mm_or_si128(_mm_and_si128(m, a), _mm_andnot_si128(m, b));
+}
+SHADER_MATH_INLINE __m128i l_mul(__m128i a, __m128i b) {
+    const __m128i mid = _mm_add_epi64(_mm_mul_epu32(_mm_srli_epi64(a, 32), b), _mm_mul_epu32(a, _mm_srli_epi64(b, 32)));
+    return _mm_add_epi64(_mm_mul_epu32(a, b), _mm_slli_epi64(mid, 32));
+}
+// f(x, count), which shifts both lanes by one count, for the count of each lane
+template <class F>
+SHADER_MATH_INLINE __m128i l_shift(__m128i x, __m128i n, F f) {
+    const __m128i c = _mm_and_si128(n, _mm_set_epi32(0, 63, 0, 63));
+    return _mm_castpd_si128(_mm_shuffle_pd(_mm_castsi128_pd(f(x, c)), _mm_castsi128_pd(f(x, _mm_unpackhi_epi64(c, c))), 2));
+}
+#endif
+
 template <class T>
 struct wide_ops {
     static constexpr bool is_signed = std::is_signed_v<T>;
@@ -264,8 +334,12 @@ struct wide_ops {
     static SHADER_MATH_INLINE U u(T x) { return static_cast<U>(x); }
     static SHADER_MATH_INLINE T t(U x) { return static_cast<T>(x); }
     template <class F>
-    static SHADER_MATH_INLINE reg map(reg a, reg b, F f) {
+    static SHADER_MATH_INLINE reg map(const reg& a, const reg& b, F f) {
+#if defined(SHADER_MATH_WIDE_PACK)
+        return set(f(a.v[0], b.v[0]), f(a.v[1], b.v[1]), f(a.v[2], b.v[2]), f(a.v[3], b.v[3]));
+#else
         return {{f(a.v[0], b.v[0]), f(a.v[1], b.v[1]), f(a.v[2], b.v[2]), f(a.v[3], b.v[3])}};
+#endif
     }
     template <class F>
     static SHADER_MATH_INLINE reg map(reg a, F f) {
@@ -278,10 +352,29 @@ struct wide_ops {
         return ops::cmp_ne(ops::load4(m), ops::zero());
     }
 
+#if defined(SHADER_MATH_WIDE_PACK)
+    static SHADER_MATH_INLINE reg zero() { return lpack{_mm_setzero_si128(), _mm_setzero_si128()}; }
+    static SHADER_MATH_INLINE reg splat(T s) {
+        const __m128i x = l_pair(static_cast<std::int64_t>(s), static_cast<std::int64_t>(s));
+        return lpack{x, x};
+    }
+    static SHADER_MATH_INLINE reg set(T x, T y, T z, T w) {
+        return lpack{l_pair(static_cast<std::int64_t>(x), static_cast<std::int64_t>(y)),
+                     l_pair(static_cast<std::int64_t>(z), static_cast<std::int64_t>(w))};
+    }
+    static SHADER_MATH_INLINE reg load4(const T* p) { return set(p[0], p[1], p[2], p[3]); }
+    // from 32-bit lanes of type S
+    template <class S>
+    static SHADER_MATH_INLINE reg from_i32(ireg a) {
+        const __m128i s = std::is_signed_v<S> ? _mm_srai_epi32(a, 31) : _mm_setzero_si128();
+        return lpack{_mm_unpacklo_epi32(a, s), _mm_unpackhi_epi32(a, s)};
+    }
+#else
     static SHADER_MATH_INLINE reg zero() { return {{T(0), T(0), T(0), T(0)}}; }
     static SHADER_MATH_INLINE reg splat(T s) { return {{s, s, s, s}}; }
     static SHADER_MATH_INLINE reg set(T x, T y, T z, T w) { return {{x, y, z, w}}; }
     static SHADER_MATH_INLINE reg load4(const T* p) { return {{p[0], p[1], p[2], p[3]}}; }
+#endif
     static SHADER_MATH_INLINE void store4(reg r, T* p) {
         for (int i = 0; i < 4; ++i) p[i] = r.v[i];
     }
@@ -296,10 +389,61 @@ struct wide_ops {
     }
 
     // wrapping arithmetic in unsigned 64 bits
+#if defined(SHADER_MATH_WIDE_PACK)
+    template <class F>
+    static SHADER_MATH_INLINE reg each(const reg& a, F f) {
+        const lpack x = lpack::load(a);
+        return lpack{f(x.l), f(x.h)};
+    }
+    template <class F>
+    static SHADER_MATH_INLINE reg each(const reg& a, const reg& b, F f) {
+        const lpack x = lpack::load(a), y = lpack::load(b);
+        return lpack{f(x.l, y.l), f(x.h, y.h)};
+    }
+#define SM_WIDE_BIN(name, expr)                                                       \
+    static SHADER_MATH_INLINE reg name(const reg& a, const reg& b) {                  \
+        return each(a, b, [](__m128i x, __m128i y) { return expr; });                 \
+    }
+    SM_WIDE_BIN(add, _mm_add_epi64(x, y))
+    SM_WIDE_BIN(sub, _mm_sub_epi64(x, y))
+    SM_WIDE_BIN(mul, l_mul(x, y))
+    SM_WIDE_BIN(band, _mm_and_si128(x, y))
+    SM_WIDE_BIN(bor, _mm_or_si128(x, y))
+    SM_WIDE_BIN(bxor, _mm_xor_si128(x, y))
+    SM_WIDE_BIN(min, l_pick(l_high(l_less<is_signed>(x, y)), x, y))
+    SM_WIDE_BIN(max, l_pick(l_high(l_less<is_signed>(y, x)), x, y))
+    // the count modulo 64; >> is arithmetic on signed lanes (C++20)
+    SM_WIDE_BIN(shl, l_shift(x, y, [](__m128i v, __m128i c) { return _mm_sll_epi64(v, c); }))
+#undef SM_WIDE_BIN
+    static SHADER_MATH_INLINE reg shr(const reg& a, const reg& n) {
+        return each(a, n, [](__m128i x, __m128i c) {
+            const auto right = [](__m128i v, __m128i k) { return _mm_srl_epi64(v, k); };
+            if constexpr (is_signed) {
+                const __m128i s = l_sign(x);
+                return _mm_xor_si128(l_shift(_mm_xor_si128(x, s), c, right), s);
+            } else {
+                return l_shift(x, c, right);
+            }
+        });
+    }
+    static SHADER_MATH_INLINE reg neg(const reg& a) {
+        return each(a, [](__m128i x) { return _mm_sub_epi64(_mm_setzero_si128(), x); });
+    }
+    static SHADER_MATH_INLINE reg bnot(const reg& a) {
+        return each(a, [](__m128i x) { return _mm_xor_si128(x, _mm_set1_epi32(-1)); });
+    }
+    static SHADER_MATH_INLINE reg abs(const reg& a) {
+        if constexpr (is_signed)
+            return each(a, [](__m128i x) { return _mm_sub_epi64(_mm_xor_si128(x, l_sign(x)), l_sign(x)); });
+        else
+            return a;
+    }
+#else
     static SHADER_MATH_INLINE reg add(reg a, reg b) { return map(a, b, [](T x, T y) { return t(u(x) + u(y)); }); }
     static SHADER_MATH_INLINE reg sub(reg a, reg b) { return map(a, b, [](T x, T y) { return t(u(x) - u(y)); }); }
     static SHADER_MATH_INLINE reg mul(reg a, reg b) { return map(a, b, [](T x, T y) { return t(u(x) * u(y)); }); }
     static SHADER_MATH_INLINE reg neg(reg a) { return map(a, [](T x) { return t(U(0) - u(x)); }); }
+#endif
     static SHADER_MATH_INLINE reg div(reg a, reg b) {
         return map(a, b, [](T x, T y) -> T {
             if (y == T(0)) return t(~U(0));
@@ -316,6 +460,7 @@ struct wide_ops {
             return static_cast<T>(x % y);
         });
     }
+#if !defined(SHADER_MATH_WIDE_PACK)
 #if defined(SHADER_MATH_ISA_SCALAR)
     static SHADER_MATH_INLINE reg band(reg a, reg b) { return map(a, b, [](T x, T y) { return after_and(t(u(x) & u(y))); }); }
 #else
@@ -341,8 +486,13 @@ struct wide_ops {
     }
     static SHADER_MATH_INLINE reg min(reg a, reg b) { return map(a, b, [](T x, T y) { return x < y ? x : y; }); }
     static SHADER_MATH_INLINE reg max(reg a, reg b) { return map(a, b, [](T x, T y) { return x > y ? x : y; }); }
-    static SHADER_MATH_INLINE reg sel(mreg m, reg a, reg b) {
-#if defined(SHADER_MATH_ISA_SSE2)
+#endif
+    static SHADER_MATH_INLINE reg sel(mreg m, const reg& a, const reg& b) {
+#if defined(SHADER_MATH_WIDE_MASKS)
+        const __m128i s = _mm_srai_epi32(_mm_castps_si128(m), 31);
+        const lpack x = lpack::load(a), y = lpack::load(b);
+        return lpack{l_pick(_mm_unpacklo_epi32(s, s), x.l, y.l), l_pick(_mm_unpackhi_epi32(s, s), x.h, y.h)};
+#elif defined(SHADER_MATH_ISA_SSE2)
         // each lane of the mask (its sign, as lane_b reads it) twice, for 64 bits
         const __m128i s = _mm_srai_epi32(_mm_castps_si128(m), 31);
         const __m128i w[2] = {_mm_unpacklo_epi32(s, s), _mm_unpackhi_epi32(s, s)};
@@ -360,12 +510,39 @@ struct wide_ops {
 #endif
     }
 
+#if defined(SHADER_MATH_WIDE_MASKS)
+    // the odd (high) halves of the masks of a and b's lanes, as 32-bit ones
+    template <class F>
+    static SHADER_MATH_INLINE __m128i halves(const reg& a, const reg& b, F f) {
+        const lpack x = lpack::load(a), y = lpack::load(b);
+        return _mm_castps_si128(_mm_shuffle_ps(_mm_castsi128_ps(f(x.l, y.l)), _mm_castsi128_ps(f(x.h, y.h)),
+                                               _MM_SHUFFLE(3, 1, 3, 1)));
+    }
+    static SHADER_MATH_INLINE __m128i less(const reg& a, const reg& b) {
+        return halves(a, b, [](__m128i x, __m128i y) { return l_less<is_signed>(x, y); });
+    }
+    static SHADER_MATH_INLINE __m128i equal(const reg& a, const reg& b) {
+        return halves(a, b, [](__m128i x, __m128i y) {
+            const __m128i e = _mm_cmpeq_epi32(x, y);
+            return _mm_and_si128(e, _mm_slli_epi64(e, 32));
+        });
+    }
+    static SHADER_MATH_INLINE mreg yes(__m128i m) { return _mm_castsi128_ps(m); }
+    static SHADER_MATH_INLINE mreg no(__m128i m) { return _mm_castsi128_ps(_mm_xor_si128(m, _mm_set1_epi32(-1))); }
+    static SHADER_MATH_INLINE mreg cmp_eq(const reg& a, const reg& b) { return yes(equal(a, b)); }
+    static SHADER_MATH_INLINE mreg cmp_ne(const reg& a, const reg& b) { return no(equal(a, b)); }
+    static SHADER_MATH_INLINE mreg cmp_lt(const reg& a, const reg& b) { return yes(less(a, b)); }
+    static SHADER_MATH_INLINE mreg cmp_le(const reg& a, const reg& b) { return no(less(b, a)); }
+    static SHADER_MATH_INLINE mreg cmp_gt(const reg& a, const reg& b) { return yes(less(b, a)); }
+    static SHADER_MATH_INLINE mreg cmp_ge(const reg& a, const reg& b) { return no(less(a, b)); }
+#else
     static SHADER_MATH_INLINE mreg cmp_eq(reg a, reg b) { return mask(a, b, [](T x, T y) { return x == y; }); }
     static SHADER_MATH_INLINE mreg cmp_ne(reg a, reg b) { return mask(a, b, [](T x, T y) { return x != y; }); }
     static SHADER_MATH_INLINE mreg cmp_lt(reg a, reg b) { return mask(a, b, [](T x, T y) { return x < y; }); }
     static SHADER_MATH_INLINE mreg cmp_le(reg a, reg b) { return mask(a, b, [](T x, T y) { return x <= y; }); }
     static SHADER_MATH_INLINE mreg cmp_gt(reg a, reg b) { return mask(a, b, [](T x, T y) { return x > y; }); }
     static SHADER_MATH_INLINE mreg cmp_ge(reg a, reg b) { return mask(a, b, [](T x, T y) { return x >= y; }); }
+#endif
 
     static SHADER_MATH_INLINE freg to_f32(reg a) {
         // gcc's vectorizer converts the low 32 bits alone of an unsigned x whose
@@ -442,10 +619,17 @@ struct wide_ops {
                  int_lane::f2int<T>(in[3])}};
     }
 #endif
+#if defined(SHADER_MATH_WIDE_MASKS)
+    static SHADER_MATH_INLINE reg from_mask(mreg m) {
+        const __m128i s = _mm_srai_epi32(_mm_castps_si128(m), 31);
+        return lpack{_mm_unpacklo_epi32(s, s), _mm_unpackhi_epi32(s, s)};
+    }
+#else
     static SHADER_MATH_INLINE reg from_mask(mreg m) {
         return {{ops::lane_b(m, 0) ? t(~U(0)) : T(0), ops::lane_b(m, 1) ? t(~U(0)) : T(0),
                  ops::lane_b(m, 2) ? t(~U(0)) : T(0), ops::lane_b(m, 3) ? t(~U(0)) : T(0)}};
     }
+#endif
 };
 
 }  // namespace detail

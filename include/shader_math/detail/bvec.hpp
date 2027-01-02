@@ -15,11 +15,48 @@ namespace detail {
 // is exact for every pair of half values).
 // m with lane i set to v
 SHADER_MATH_INLINE mreg mask_with_lane(mreg m, int i, bool v) {
-    float t[4];
-    for (int k = 0; k < 4; ++k) t[k] = ops::lane_b(m, k) ? 1.0f : 0.0f;
-    t[i] = v ? 1.0f : 0.0f;
+    const mreg at = iops::cmp_eq(iops::set(0, 1, 2, 3), iops::splat(i));
+    const mreg set = iops::cmp_ne(iops::splat(v ? 1 : 0), iops::zero());
+    return ops::m_or(ops::m_and(at, set), ops::m_and(ops::m_not(at), m));
+}
+#if defined(SHADER_MATH_ISA_SSE2)
+// The lanes Is of a mask, the first of them in the lanes after them too, and
+// the first lanes of v put into the lanes Is of a mask
+template <int... Is>
+SHADER_MATH_INLINE mreg mask_lanes(mreg m) {
+    constexpr int at[4 + sizeof...(Is)] = {Is...};
+    constexpr int n = static_cast<int>(sizeof...(Is));
+    constexpr int i2 = n > 2 ? at[2] : at[0], i3 = n > 3 ? at[3] : at[0];
+    return _mm_shuffle_ps(m, m, _MM_SHUFFLE(i3, i2, at[1], at[0]));
+}
+template <int... Is>
+constexpr int mask_source(int lane) {
+    int k = 0, r = -1;
+    ((r = Is == lane ? k : r, ++k), ...);
+    return r;
+}
+template <int... Is>
+SHADER_MATH_INLINE mreg mask_with_lanes(mreg m, mreg v) {
+    constexpr int a = mask_source<Is...>(0), b = mask_source<Is...>(1), c = mask_source<Is...>(2), d = mask_source<Is...>(3);
+    const mreg s = _mm_shuffle_ps(v, v, _MM_SHUFFLE(d < 0 ? 0 : d, c < 0 ? 0 : c, b < 0 ? 0 : b, a < 0 ? 0 : a));
+    const mreg at = _mm_castsi128_ps(_mm_setr_epi32(a < 0 ? 0 : -1, b < 0 ? 0 : -1, c < 0 ? 0 : -1, d < 0 ? 0 : -1));
+    return _mm_or_ps(_mm_and_ps(at, s), _mm_andnot_ps(at, m));
+}
+#else
+template <int... Is>
+SHADER_MATH_INLINE mreg mask_lanes(mreg m) {
+    float t[4] = {};
+    int k = 0;
+    ((t[k++] = ops::lane_b(m, Is) ? 1.0f : 0.0f), ...);
     return ops::cmp_ne(ops::load4(t), ops::zero());
 }
+template <int... Is>
+SHADER_MATH_INLINE mreg mask_with_lanes(mreg m, mreg v) {
+    int k = 0;
+    ((m = mask_with_lane(m, Is, ops::lane_b(v, k++))), ...);
+    return m;
+}
+#endif
 
 // A value that makes one bool component in language Lg: a bool, and in HLSL
 // any number or numeric component (b.x = 1 is true, nonzero as everywhere)
@@ -159,13 +196,13 @@ struct scalar_value<bswz<N, I, Lg>> {
 // Two or more components of a bool vector (b.xy), overlaying the mask register.
 // Read-only where a component repeats, as swz
 #define SM_BSWZN_READS                                                                                          \
-    SHADER_MATH_INLINE operator bvec<K, Lg>() const { return bvec<K, Lg>(ops::lane_b(d, Is)...); }              \
+    SHADER_MATH_INLINE operator bvec<K, Lg>() const { return bvec<K, Lg>(mask_lanes<Is...>(d)); }                  \
     /* the other swizzle of a ?:, as for swz */                                                                 \
     template <int M2, int... Js>                                                                                \
         requires(sizeof...(Js) == sizeof...(Is) && swz_converts(M, lane_list<Is...>{}, M2, lane_list<Js...>{})) \
     SHADER_MATH_INLINE operator bswzn<M2, Lg, Js...>() const {                                                  \
         bswzn<M2, Lg, Js...> r{};                                                                               \
-        ((r.d = mask_with_lane(r.d, Js, ops::lane_b(d, Is))), ...);                                             \
+        r.d = mask_with_lanes<Js...>(r.d, mask_lanes<Is...>(d));                                                \
         return r;                                                                                               \
     }                                                                                                           \
     SHADER_MATH_INLINE bool operator[](int i) const {                                                           \
@@ -204,8 +241,7 @@ struct SHADER_MATH_MAY_ALIAS bswzn<M, Lg, Is...> {
     SHADER_MATH_INLINE bswzn& operator=(const bvec<K, Lg>& v) {
         // read first: v may be the vector these components are part of
         const bvec<K, Lg> src(v);
-        int k = 0;
-        ((d = mask_with_lane(d, Is, src[k++])), ...);
+        d = mask_with_lanes<Is...>(d, src.m_);
         return *this;
     }
     SHADER_MATH_INLINE bswzn& operator=(const bswzn& o) {

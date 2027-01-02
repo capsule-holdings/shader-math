@@ -14,10 +14,22 @@ namespace core {
 // ---- transcendental functions -----------------------------------------------
 // detail/simd_math.hpp for three and four lanes on the SIMD backends, libm
 // otherwise and for the few arguments simd_math leaves out. half computes in f32 and narrows.
+SHADER_MATH_INLINE bool same_bits(float a, float b) {
+    std::uint32_t x, y;
+    std::memcpy(&x, &a, sizeof(x));
+    std::memcpy(&y, &b, sizeof(y));
+    return x == y;
+}
 template <int N, class T, class Lg, class F>
 SHADER_MATH_INLINE fvec<N, T, Lg> map_lanes(const fvec<N, T, Lg>& v, F&& f) {
     float t[4];
     ops::store4(to_f32_regs<T>(v.q_), t);
+#if !defined(__clang__)  // (which finds that out itself)
+    if constexpr (N == 2) {  // a scalar runs as two equal lanes: one call
+        const float r = f(t[0]);
+        return fvec<N, T, Lg>(from_f32_regs<T>(ops::set(r, same_bits(t[0], t[1]) ? r : f(t[1]), 0.0f, 0.0f)));
+    }
+#endif
     for (int i = 0; i < 4; ++i) t[i] = i < N ? f(t[i]) : 0.0f;
     return fvec<N, T, Lg>(from_f32_regs<T>(ops::load4(t)));
 }
@@ -28,13 +40,25 @@ SHADER_MATH_INLINE fvec<N, T, Lg> map_lanes2(const fvec<N, T, Lg>& a, const fvec
     float tb[4];
     ops::store4(to_f32_regs<T>(a.q_), ta);
     ops::store4(to_f32_regs<T>(b.q_), tb);
+    if constexpr (N == 2) {
+        const float r = f(ta[0], tb[0]);
+        const bool same = same_bits(ta[0], ta[1]) && same_bits(tb[0], tb[1]);
+        return fvec<N, T, Lg>(from_f32_regs<T>(ops::set(r, same ? r : f(ta[1], tb[1]), 0.0f, 0.0f)));
+    }
     for (int i = 0; i < 4; ++i) ta[i] = i < N ? f(ta[i], tb[i]) : 0.0f;
     return fvec<N, T, Lg>(from_f32_regs<T>(ops::load4(ta)));
 }
 
 // fn(v): simd_math's kernel where all lanes r meet the condition, and libm lane
 // by lane where one does not. Two lanes stay with libm: it is about as fast
-// there, and scalars, for which it is faster, run as two lanes.
+// there, and scalars, for which it is faster, run as two lanes. Not so exp2 and
+// log2 of Microsoft's library, which take ten times as long as the kernels.
+#if defined(_MSC_VER)
+inline constexpr int min_lanes_exp2 = 2, min_lanes_log2 = 2;
+#else
+inline constexpr int min_lanes_exp2 = 3, min_lanes_log2 = 3;
+#endif
+inline constexpr int min_lanes = 3;
 #if defined(SHADER_MATH_HAS_SIMD_MATH)
 SHADER_MATH_INLINE mreg lanes_between(freg lo, freg r, freg hi) {
     return ops::m_and(ops::cmp_lt(lo, r), ops::cmp_lt(r, hi));
@@ -44,7 +68,7 @@ SHADER_MATH_INLINE mreg lanes_positive(freg r) {
     return ops::m_and(ops::cmp_lt(ops::zero(), r), ops::cmp_le(r, ops::splat(std::numeric_limits<float>::max())));
 }
 SHADER_MATH_INLINE mreg lanes_below(freg r, float limit) { return ops::cmp_lt(ops::abs(r), ops::splat(limit)); }
-#  define SM_VEC_LIBM_FN(fn, name, condition)                                              \
+#  define SM_VEC_LIBM_FN_N(fn, name, condition, lanes)                                     \
       template <class A>                                                                   \
           requires NonDoubleFloatVec<A>                                                    \
       SHADER_MATH_INLINE auto fn(const A& a) {                                             \
@@ -52,7 +76,7 @@ SHADER_MATH_INLINE mreg lanes_below(freg r, float limit) { return ops::cmp_lt(op
           constexpr int N = vec_size_v<A>;                                                 \
           const vec_t<A> v = to_vec(a);                                                    \
           [[maybe_unused]] const auto libm = [](float x) { return std::name(x); };         \
-          if constexpr (N > 2) {                                                           \
+          if constexpr (N >= lanes) {                                                      \
               const freg r = to_f32_regs<T>(v.q_);                                         \
               condition                                                                    \
               return vec_t<A>(from_f32_regs<T>(simd_math::name##_regs(r)));                 \
@@ -61,7 +85,7 @@ SHADER_MATH_INLINE mreg lanes_below(freg r, float limit) { return ops::cmp_lt(op
           }                                                                                \
       }
 #else
-#  define SM_VEC_LIBM_FN(fn, name, condition)                                              \
+#  define SM_VEC_LIBM_FN_N(fn, name, condition, lanes)                                     \
       template <class A>                                                                   \
           requires NonDoubleFloatVec<A>                                                    \
       SHADER_MATH_INLINE auto fn(const A& a) {                                             \
@@ -69,6 +93,7 @@ SHADER_MATH_INLINE mreg lanes_below(freg r, float limit) { return ops::cmp_lt(op
           return map_lanes(v, [](float x) { return std::name(x); });                       \
       }
 #endif
+#define SM_VEC_LIBM_FN(fn, name, condition) SM_VEC_LIBM_FN_N(fn, name, condition, min_lanes)
 #define SM_ALWAYS
 #define SM_WHERE(mask) \
     if (!ops::all_n(mask, N)) return map_lanes(v, libm); else
@@ -76,9 +101,9 @@ SHADER_MATH_INLINE mreg lanes_below(freg r, float limit) { return ops::cmp_lt(op
 #define SM_BELOW(limit) SM_WHERE(lanes_below(r, limit))
 
 SM_VEC_LIBM_FN(exp, exp, SM_ALWAYS)
-SM_VEC_LIBM_FN(exp2, exp2, SM_ALWAYS)
+SM_VEC_LIBM_FN_N(exp2, exp2, SM_ALWAYS, min_lanes_exp2)
 SM_VEC_LIBM_FN(log, log, SM_POSITIVE)
-SM_VEC_LIBM_FN(log2, log2, SM_POSITIVE)
+SM_VEC_LIBM_FN_N(log2, log2, SM_POSITIVE, min_lanes_log2)
 SM_VEC_LIBM_FN(sin, sin, SM_BELOW(simd_math::reduce_max))
 SM_VEC_LIBM_FN(cos, cos, SM_BELOW(simd_math::reduce_max))
 SM_VEC_LIBM_FN(tan, tan, SM_BELOW(simd_math::reduce_max))
@@ -99,6 +124,7 @@ SM_VEC_LIBM_FN(atanh_impl, atanh, SM_BELOW(1.0f))  // glsl::atanh
 #undef SM_POSITIVE
 #undef SM_BELOW
 #undef SM_VEC_LIBM_FN
+#undef SM_VEC_LIBM_FN_N
 
 // pow(x, y) as shaders compute it, exp2(y * log2(x)): NaN for a negative x or
 // a NaN, and the sign of a zero x is dropped. DXC compiles the constant
@@ -153,6 +179,16 @@ SHADER_MATH_INLINE float ldexp_lane(float x, int e) {
     std::memcpy(&p, &bits, sizeof(p));
     return static_cast<float>(static_cast<double>(x) * p);
 }
+
+#if defined(SHADER_MATH_ISA_SSE2) && !defined(__clang__)
+SHADER_MATH_INLINE freg ldexp_regs(freg x, ireg e) {
+    const ireg k = iops::min(iops::max(e, iops::splat(-1000)), iops::splat(1000));
+    const __m128i high = _mm_slli_epi32(_mm_add_epi32(k, _mm_set1_epi32(1023)), 20), zero = _mm_setzero_si128();
+    const __m128d lo = _mm_mul_pd(_mm_cvtps_pd(x), _mm_castsi128_pd(_mm_unpacklo_epi32(zero, high)));
+    const __m128d hi = _mm_mul_pd(_mm_cvtps_pd(_mm_movehl_ps(x, x)), _mm_castsi128_pd(_mm_unpackhi_epi32(zero, high)));
+    return _mm_movelh_ps(_mm_cvtpd_ps(lo), _mm_cvtpd_ps(hi));
+}
+#endif
 
 // hlsl::ldexp(x, e) = x * 2^e with a float exponent
 template <class A, class B>

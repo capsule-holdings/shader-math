@@ -254,9 +254,111 @@ void test_conversions() {
     });
 }
 
+// The functions that run on whole registers against a plain loop over the lanes:
+// bits, fields and wide products of 32-bit integers, and 64-bit integers
+std::uint32_t slow_bits(std::uint32_t x, int what) {
+    std::uint32_t count = 0, rev = 0, high = 0xFFFFFFFFu, low = 0xFFFFFFFFu;
+    for (std::uint32_t i = 0; i < 32; ++i)
+        if ((x >> i) & 1u) {
+            ++count;
+            rev |= 1u << (31 - i);
+            high = i;
+            if (low == 0xFFFFFFFFu) low = i;
+        }
+    return what == 0 ? count : what == 1 ? rev : what == 2 ? high : low;
+}
+
+void test_whole_registers() {
+    using namespace shader_math;
+    for (int i = 0; i < 400; ++i) {
+        std::uint32_t a[4], b[4];
+        std::uint64_t wa[4], wb[4];
+        for (int k = 0; k < 4; ++k) {
+            const auto n = static_cast<std::uint32_t>(i * 4 + k);
+            a[k] = i < kNumEdges ? kEdges[(i + k) % kNumEdges] : (n * 2654435761u) >> (n % 31);
+            b[k] = kEdges[(i * 3 + k * 7) % kNumEdges] ^ (n * 40503u);
+            wa[k] = (static_cast<std::uint64_t>(a[k]) << 32) | b[(k + 1) % 4];
+            wb[k] = i % 3 == 0 ? (static_cast<std::uint64_t>(a[k]) << 32) | b[k] : ~wa[k] >> (n % 63);
+            if (i % 5 == 0) wb[k] = wa[k];
+        }
+        const hlsl::uint4 u(a[0], a[1], a[2], a[3]), v(b[0], b[1], b[2], b[3]);
+        const glsl::uvec4 gu(a[0], a[1], a[2], a[3]), gv(b[0], b[1], b[2], b[3]);
+        const hlsl::uint4 count = hlsl::countbits(u), rev = hlsl::reversebits(u), high = hlsl::firstbithigh(u),
+                          low = hlsl::firstbitlow(u), shigh = hlsl::firstbithigh(hlsl::int4(u));
+        const int offset = i % 33, bits = (i * 7) % (33 - offset);
+        const glsl::uvec4 field = glsl::bitfieldExtract(gu, offset, bits), put = glsl::bitfieldInsert(gu, gv, offset, bits);
+        const glsl::ivec4 sfield = glsl::bitfieldExtract(glsl::ivec4(gu), offset, bits);
+        const glsl::ivec4 msb = glsl::findMSB(gu), lsb = glsl::findLSB(gu);
+        glsl::uvec4 hi, lo;
+        glsl::ivec4 shi, slo;
+        glsl::umulExtended(gu, gv, hi, lo);
+        glsl::imulExtended(glsl::ivec4(gu), glsl::ivec4(gv), shi, slo);
+        for (int k = 0; k < 4; ++k) {
+            CHECK(count[k] == slow_bits(a[k], 0) && hlsl::countbits(a[k]) == slow_bits(a[k], 0));
+            CHECK(rev[k] == slow_bits(a[k], 1) && hlsl::reversebits(a[k]) == slow_bits(a[k], 1));
+            CHECK(high[k] == slow_bits(a[k], 2) && msb[k] == static_cast<int>(slow_bits(a[k], 2)));
+            CHECK(low[k] == slow_bits(a[k], 3) && lsb[k] == static_cast<int>(slow_bits(a[k], 3)));
+            CHECK(shigh[k] == slow_bits(as_s(a[k]) < 0 ? ~a[k] : a[k], 2));
+            const std::uint64_t mask = (std::uint64_t(1) << bits) - 1;
+            const auto f = static_cast<std::uint32_t>((a[k] >> (offset % 32)) & (bits == 0 ? 0 : mask));
+            CHECK(field[k] == f);
+            const bool negative = bits > 0 && ((f >> (bits - 1)) & 1u) != 0;
+            CHECK(sfield[k] == as_s(negative ? f | ~static_cast<std::uint32_t>(mask) : f));
+            const auto at = static_cast<std::uint32_t>(bits == 0 ? 0 : mask << offset);
+            CHECK(put[k] == ((a[k] & ~at) | (static_cast<std::uint32_t>(std::uint64_t(b[k]) << offset) & at)));
+            const std::uint64_t p = std::uint64_t(a[k]) * b[k];
+            CHECK(hi[k] == static_cast<std::uint32_t>(p >> 32) && lo[k] == static_cast<std::uint32_t>(p));
+            const auto sp = static_cast<std::uint64_t>(std::int64_t(as_s(a[k])) * as_s(b[k]));
+            CHECK(shi[k] == as_s(static_cast<std::uint32_t>(sp >> 32)) && slo[k] == as_s(static_cast<std::uint32_t>(sp)));
+        }
+
+        const auto wide = [&]<class T, class V>(V) {
+            const V x(static_cast<T>(wa[0]), static_cast<T>(wa[1]), static_cast<T>(wa[2]), static_cast<T>(wa[3]));
+            const V y(static_cast<T>(wb[0]), static_cast<T>(wb[1]), static_cast<T>(wb[2]), static_cast<T>(wb[3]));
+            const V sum = x + y, product = x * y, left = x << y, right = x >> y, least = hlsl::min(x, y),
+                    most = hlsl::max(x, y), pick = hlsl::select(x < y, y, x);
+            const hlsl::bool4 lt = x < y, le = x <= y, eq = x == y, ne = x != y;
+            const V from32 = V(u);
+            for (int k = 0; k < 4; ++k) {
+                const T p = static_cast<T>(wa[k]), q = static_cast<T>(wb[k]);
+                CHECK(sum[k] == static_cast<T>(wa[k] + wb[k]) && product[k] == static_cast<T>(wa[k] * wb[k]));
+                CHECK(left[k] == static_cast<T>(wa[k] << (wb[k] & 63)) && right[k] == static_cast<T>(p >> (wb[k] & 63)));
+                CHECK(least[k] == (p < q ? p : q) && most[k] == (p < q ? q : p) && pick[k] == (p < q ? q : p));
+                CHECK(lt[k] == (p < q) && le[k] == (p <= q) && eq[k] == (p == q) && ne[k] == (p != q));
+                CHECK(from32[k] == static_cast<T>(a[k]));
+            }
+        };
+        wide.operator()<std::int64_t>(hlsl::int64_t4());
+        wide.operator()<std::uint64_t>(hlsl::uint64_t4());
+
+        hlsl::bool4 m((i & 1) != 0, (i & 2) != 0, (i & 4) != 0, (i & 8) != 0);
+        const hlsl::bool3 swizzled = m.wxz;
+        CHECK(swizzled.x == ((i & 8) != 0) && swizzled.y == ((i & 1) != 0) && swizzled.z == ((i & 4) != 0));
+        m.zx = hlsl::bool2((i & 16) != 0, (i & 32) != 0);
+        CHECK(m.x == ((i & 32) != 0) && m.y == ((i & 2) != 0) && m.z == ((i & 16) != 0) && m.w == ((i & 8) != 0));
+    }
+
+    // binary16 both ways against the scalar conversions, NaN payloads included
+    bool same = true;
+    for (std::uint32_t h = 0; h < 0x10000u; h += 4) {
+        const hlsl::float4 f = hlsl::f16tof32(hlsl::uint4(h, h + 1, h + 2, h + 3));
+        for (std::uint32_t k = 0; k < 4; ++k) same = same && f_bits(f[static_cast<int>(k)]) == f_bits(hlsl::f16tof32(h + k));
+    }
+    CHECK(same);
+    same = true;
+    for (std::uint32_t n = 0; n < 0xFFFF0000u; n += 65521u) {
+        float f;
+        std::memcpy(&f, &n, sizeof f);
+        const std::uint32_t pair = glsl::packHalf2x16(glsl::vec2(f, -f));
+        same = same && (pair & 0xFFFFu) == (detail::half_to_bits(f) & 0xFFFFu) && (pair >> 16) == (detail::half_to_bits(-f) & 0xFFFFu);
+    }
+    CHECK(same);
+}
+
 }  // namespace
 
 void test_int_ops() {
+    test_whole_registers();
     test_binary_ops<iops>();
     test_binary_ops<uops>();
     test_unary_ops<iops>();
