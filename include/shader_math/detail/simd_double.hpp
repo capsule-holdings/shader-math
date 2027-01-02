@@ -74,7 +74,14 @@ struct dpack {
     __m128d l, h;
     SHADER_MATH_INLINE dpack(__m128d x, __m128d y) : l(x), h(y) {}
     static SHADER_MATH_INLINE dpack load(const double* p) { return {_mm_loadu_pd(p), _mm_loadu_pd(p + 2)}; }
-#    if defined(_MSC_VER) && !defined(__clang__)  // as integers, like d_splat and d_set
+#    if defined(SHADER_MATH_MSVC_SLP_BUG)  // through memory (see dops::splat)
+    static SHADER_MATH_INLINE __m128d pair(double x, double y) {
+        const double t[2] = {x, y};
+        return _mm_loadu_pd(t);
+    }
+    static SHADER_MATH_INLINE dpack splat(double s) { return {pair(s, s), pair(s, s)}; }
+    static SHADER_MATH_INLINE dpack set(double x, double y, double z, double w) { return {pair(x, y), pair(z, w)}; }
+#    elif defined(_MSC_VER) && !defined(__clang__)  // as integers, like d_splat and d_set
     static SHADER_MATH_INLINE __m128i bits(const double& s) { return _mm_loadl_epi64(reinterpret_cast<const __m128i*>(&s)); }
     static SHADER_MATH_INLINE __m128d pair(const double& x, const double& y) {
         return _mm_castsi128_pd(_mm_unpacklo_epi64(bits(x), bits(y)));
@@ -137,7 +144,10 @@ struct dpack {
 #endif
 
 struct dops {
-#if defined(SHADER_MATH_ISA_SSE2)
+    // 19.52 loses the low 32 bits of the lanes where whole registers write a dreg
+    // that is then read as a single lane: max(x, y), modf(x, y) and asdouble of
+    // scalars. So it makes, loads and stores them lane by lane.
+#if defined(SHADER_MATH_ISA_SSE2) && (!defined(SHADER_MATH_MSVC_SLP_BUG) || defined(SHADER_MATH_HAS_D256))
     static SHADER_MATH_INLINE dreg zero() { return dpack::splat(0.0); }
     static SHADER_MATH_INLINE dreg splat(double s) { return dpack::splat(s); }
     static SHADER_MATH_INLINE dreg set(double x, double y, double z, double w) { return dpack::set(x, y, z, w); }
@@ -265,14 +275,24 @@ struct dops {
     // rounding of mul and fmadd; the sum stays in registers
     template <int K, class V>
     static SHADER_MATH_INLINE dreg combine(const dreg& coeff, const V* regs) {
-        const auto step = [&](int i, dpack acc) {
-#  if defined(SHADER_MATH_HAS_FMA)
-            return dpack::fma(dpack::splat(coeff.v[i]), regs[i].q_, acc);
+        // all lanes are coeff[i]
+        const auto by = [&](int i) {
+#  if defined(SHADER_MATH_MSVC_SLP_BUG) && !defined(SHADER_MATH_HAS_D256)
+            const __m128d c = _mm_loadu_pd(coeff.v + (i & 2));  // (splat goes through memory)
+            const __m128d l = (i & 1) ? _mm_unpackhi_pd(c, c) : _mm_unpacklo_pd(c, c);
+            return dpack(l, l);
 #  else
-            return dpack::splat(coeff.v[i]) * regs[i].q_ + acc;
+            return dpack::splat(coeff.v[i]);
 #  endif
         };
-        dpack acc = dpack::splat(coeff.v[0]) * regs[0].q_;
+        const auto step = [&](int i, dpack acc) {
+#  if defined(SHADER_MATH_HAS_FMA)
+            return dpack::fma(by(i), regs[i].q_, acc);
+#  else
+            return by(i) * regs[i].q_ + acc;
+#  endif
+        };
+        dpack acc = by(0) * regs[0].q_;
         if constexpr (K > 1) acc = step(1, acc);
         if constexpr (K > 2) acc = step(2, acc);
         if constexpr (K > 3) acc = step(3, acc);
@@ -349,7 +369,13 @@ struct dops {
 #endif
 
 #if defined(SHADER_MATH_ISA_SSE2)
+#  if defined(SHADER_MATH_MSVC_SLP_BUG) && !defined(SHADER_MATH_HAS_D256)
+    static SHADER_MATH_INLINE dreg abs(const dreg& a) {
+        return {{std::fabs(a.v[0]), std::fabs(a.v[1]), std::fabs(a.v[2]), std::fabs(a.v[3])}};
+    }
+#  else
     static SHADER_MATH_INLINE dreg abs(const dreg& a) { return dpack::andnot(dpack::splat(-0.0), a); }
+#  endif
     static SHADER_MATH_INLINE dreg sqrt(const dreg& a) { return dpack::sqrt(a); }
 #endif
 #if defined(SHADER_MATH_ISA_SSE2) && defined(SHADER_MATH_HAS_SSE41)

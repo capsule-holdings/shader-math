@@ -20,12 +20,26 @@ SHADER_MATH_INLINE vreg<T> divide_by(const vreg<T>& a, T s) {
     else
         return O::div(a, O::splat(s));
 }
+// a + s, and s + a with Swap, for a scalar s, which MSVC needs add_splat for
+template <bool Swap, class T>
+SHADER_MATH_INLINE vreg<T> add_scalar(const vreg<T>& a, T s) {
+    using O = vops<T>;
+    if constexpr (requires { O::add_splat(a, s); })
+        return O::add_splat(a, s);
+    else if constexpr (Swap)
+        return O::add(O::splat(s), a);
+    else
+        return O::add(a, O::splat(s));
+}
 #define SM_BY_SPLAT(fn, a, s) vops<T>::fn(a, vops<T>::splat(s))
+#define SM_BY_ADD(fn, a, s) add_scalar<false, T>(a, s)
+#define SM_SPLAT_BY(fn, s, b) vops<T>::fn(vops<T>::splat(s), b)
+#define SM_ADD_BY(fn, s, b) add_scalar<true, T>(b, s)
 #define SM_BY_DIV(fn, a, s) divide_by<false, T>(a, s)
 #define SM_BY_REM(fn, a, s) divide_by<true, T>(a, s)
 
 // ---- component-wise vector operators (identical in HLSL and GLSL) ---------
-#define SM_VEC_BINOP(sym, fn, by)                                                      \
+#define SM_VEC_BINOP(sym, fn, by, from)                                                \
     template <class A, class B>                                                        \
         requires SameVec<A, B>                                                         \
     SHADER_MATH_INLINE auto operator sym(const A& a, const B& b) {                     \
@@ -44,14 +58,17 @@ SHADER_MATH_INLINE vreg<T> divide_by(const vreg<T>& a, T s) {
     SHADER_MATH_INLINE auto operator sym(const S& s, const B& b)                       \
         SHADER_MATH_WARN_INT_CUT((int_cut_v<S, B> && SHADER_MATH_MAY_CUT(s))) {        \
         using T = vec_elem_t<B>;                                                       \
-        return vec_t<B>(vops<T>::fn(vops<T>::splat(static_cast<T>(s)), to_vec(b).q_)); \
+        return vec_t<B>(from(fn, static_cast<T>(s), to_vec(b).q_));                    \
     }
 
-SM_VEC_BINOP(+, add, SM_BY_SPLAT)
-SM_VEC_BINOP(-, sub, SM_BY_SPLAT)
-SM_VEC_BINOP(*, mul, SM_BY_SPLAT)
-SM_VEC_BINOP(/, div, SM_BY_DIV)
+SM_VEC_BINOP(+, add, SM_BY_ADD, SM_ADD_BY)
+SM_VEC_BINOP(-, sub, SM_BY_SPLAT, SM_SPLAT_BY)
+SM_VEC_BINOP(*, mul, SM_BY_SPLAT, SM_SPLAT_BY)
+SM_VEC_BINOP(/, div, SM_BY_DIV, SM_SPLAT_BY)
 #undef SM_VEC_BINOP
+#undef SM_BY_ADD
+#undef SM_ADD_BY
+#undef SM_SPLAT_BY
 
 template <class A>
     requires VecLike<A>
