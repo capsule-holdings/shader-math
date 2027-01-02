@@ -497,6 +497,10 @@ static void half_geometry(std::uint32_t& state) {
             }
         }
         // one component
+        ok = ok && same_half(static_cast<float>(H(h::dot(H(a[0]), H(b[0])))), r(a[0] * b[0]));
+        ok = ok && same_half(static_cast<float>(H(h::distance(H(a[0]), H(b[0])))), std::fabs(r(a[0] - b[0])));
+        ok = ok && same_half(static_cast<float>(H(h::normalize(H(a[0])))), r(a[0] / std::fabs(a[0])));
+        ok = ok && same_half(static_cast<float>(H(h::faceforward(H(a[0]), H(b[0]), H(c[0])))), r(c[0] * b[0]) < 0.0f ? a[0] : -a[0]);
         const float n = r(b[0] * a[0]), k1 = r(1.0f - r(r(eta * eta) * r(1.0f - r(n * n))));
         const float s1 = r(r(eta * n) + r(std::sqrt(k1)));
         ok = ok && same_half(static_cast<float>(H(h::reflect(H(a[0]), H(b[0])))), r(a[0] - r(b[0] * r(2.0f * n))));

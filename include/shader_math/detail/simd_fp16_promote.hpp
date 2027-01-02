@@ -58,7 +58,12 @@ struct hops {
     // One instruction each way. vcvtps2ph with an explicit round-to-nearest-
     // even immediate gives the same bits as static_cast<half_t>(float).
     static SHADER_MATH_INLINE freg widen(hreg v) {
-        return vex::half_to_float(load(v));
+        freg f = vex::half_to_float(load(v));
+#if defined(__clang__)
+        // clang would compare the halves themselves, one by one with branches
+        __asm__("" : "+x"(f));
+#endif
+        return f;
     }
     static SHADER_MATH_INLINE hreg narrow(freg f) {
         return from_bits(vex::float_to_half<_MM_FROUND_TO_NEAREST_INT>(f));
@@ -130,6 +135,12 @@ struct hops {
     static SHADER_MATH_INLINE hreg splat(half_t s) {
 #if defined(SHADER_MATH_ISA_SSE2) && defined(_MSC_VER) && !defined(__clang__)
         return from_bits(_mm_shufflelo_epi16(_mm_cvtsi32_si128(s.bits_), 0));
+#elif defined(SHADER_MATH_ISA_SSE2) && defined(SHADER_MATH_HALF_IS_FLOAT16) && !defined(SHADER_MATH_HAS_F16C)
+        // through an integer: compilers load a _Float16 into one lane of an old
+        // register, and a loop waits for that
+        unsigned bits = __builtin_bit_cast(unsigned short, s);
+        if (!__builtin_constant_p(bits)) __asm__("" : "+r"(bits));
+        return from_bits(_mm_shufflelo_epi16(_mm_cvtsi32_si128(static_cast<int>(bits)), 0));
 #else
         return set(s, s, s, s);
 #endif
