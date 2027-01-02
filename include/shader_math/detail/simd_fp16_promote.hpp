@@ -41,12 +41,18 @@ SHADER_MATH_INLINE half_t lane_of(const hreg& r, int i) { return r.h[i]; }
 
 struct hops {
 #if defined(SHADER_MATH_ISA_SSE2)
+#  if defined(_MSC_VER) && defined(_M_X64) && !defined(__clang__)
+    // through a general register: MSVC takes these through memory
+    static SHADER_MATH_INLINE __m128i load(const hreg& a) { return _mm_cvtsi64_si128(__builtin_bit_cast(long long, a)); }
+    static SHADER_MATH_INLINE hreg from_bits(__m128i v) { return __builtin_bit_cast(hreg, _mm_cvtsi128_si64(v)); }
+#  else
     static SHADER_MATH_INLINE __m128i load(const hreg& a) { return _mm_loadl_epi64(reinterpret_cast<const __m128i*>(&a)); }
     static SHADER_MATH_INLINE hreg from_bits(__m128i v) {
         hreg r;
         _mm_storel_epi64(reinterpret_cast<__m128i*>(&r), v);
         return r;
     }
+#  endif
 #endif
 #if defined(SHADER_MATH_HAS_F16C)
     // One instruction each way. vcvtps2ph with an explicit round-to-nearest-
@@ -90,8 +96,7 @@ struct hops {
         return sse2_half_to_float<false>(_mm_unpacklo_epi16(load(v), _mm_setzero_si128()));
     }
     static SHADER_MATH_INLINE hreg narrow(freg f) {
-        // pack the four 16-bit results (sign-extended first: no saturation)
-        const __m128i o = _mm_srai_epi32(_mm_slli_epi32(sse2_float_to_half<false>(f), 16), 16);
+        const __m128i o = sse2_float_to_half<false, true>(f);
         return from_bits(_mm_packs_epi32(o, o));
     }
 #else
@@ -108,12 +113,16 @@ struct hops {
 #endif
 
     static SHADER_MATH_INLINE hreg zero() {
+#if defined(SHADER_MATH_ISA_SSE2) && defined(__GNUC__)
+        return from_bits(_mm_setzero_si128());
+#else
+        // (MSVC drops this one where the lanes are written later)
         const half_t z = static_cast<half_t>(0.0f);
-        return set(z, z, z, z);
+        return {{z, z, z, z}};
+#endif
     }
     static SHADER_MATH_INLINE hreg splat(half_t s) {
 #if defined(SHADER_MATH_ISA_SSE2) && defined(_MSC_VER) && !defined(__clang__)
-        // (a load of four lanes just stored waits for the stores)
         return from_bits(_mm_shufflelo_epi16(_mm_cvtsi32_si128(s.bits_), 0));
 #else
         return set(s, s, s, s);
@@ -122,6 +131,10 @@ struct hops {
     static SHADER_MATH_INLINE hreg set(half_t x, half_t y, half_t z, half_t w) {
 #if defined(SHADER_MATH_ISA_NEON) && defined(_MSC_VER) && !defined(__clang__)
         return pack_lanes16<hreg>(x.bits_, y.bits_, z.bits_, w.bits_);
+#elif defined(SHADER_MATH_ISA_SSE2) && defined(_MSC_VER) && defined(_M_X64) && !defined(__clang__)
+        // (a load of the lanes just stored would wait for the stores)
+        const auto pair = [](half_t a, half_t b) { return a.bits_ | static_cast<unsigned>(b.bits_) << 16; };
+        return __builtin_bit_cast(hreg, pair(x, y) | static_cast<unsigned long long>(pair(z, w)) << 32);
 #elif defined(SHADER_MATH_ISA_SSE2) && defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
         const half_t t[4] = {x, y, z, w};
         unsigned short b[4];
@@ -209,6 +222,14 @@ struct hops {
     // (-fexcess-precision=fast), unlike clang and ARM.
     template <int N>
     static SHADER_MATH_INLINE half_t sum_lanes(hreg a) { return lane_of(narrow(sum<N>(widen(a))), 0); }
+
+    // lane J of a, b, c and d
+    template <int J>
+    static SHADER_MATH_INLINE hreg column(hreg a, hreg b, hreg c, hreg d) {
+        const __m128i ab = _mm_unpacklo_epi16(load(a), load(b)), cd = _mm_unpacklo_epi16(load(c), load(d));
+        const __m128i two = J < 2 ? _mm_unpacklo_epi32(ab, cd) : _mm_unpackhi_epi32(ab, cd);
+        return from_bits(J % 2 == 0 ? two : _mm_unpackhi_epi64(two, two));
+    }
 #endif
 
 #define SHADER_MATH_HP_UNARY(name, fn)                             \
@@ -246,6 +267,8 @@ struct hops {
     static SHADER_MATH_INLINE hreg sel(mreg m, hreg a, hreg b) {
         return narrow(ops::sel(m, widen(a), widen(b)));
     }
+    // m ? a : -a
+    static SHADER_MATH_INLINE hreg neg_unless(mreg m, hreg a) { return sel(m, a, neg(a)); }
     static SHADER_MATH_INLINE hreg neg(hreg a) { return narrow(ops::neg(widen(a))); }
     static SHADER_MATH_INLINE hreg abs(hreg a) { return narrow(ops::abs(widen(a))); }
 #endif

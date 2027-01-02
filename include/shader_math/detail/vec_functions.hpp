@@ -52,6 +52,8 @@ struct half_steps {
     static SHADER_MATH_INLINE freg sub(freg a, freg b) { return O::rounded(ops::sub(a, b)); }
     static SHADER_MATH_INLINE freg mul(freg a, freg b) { return O::rounded(ops::mul(a, b)); }
     static SHADER_MATH_INLINE freg div(freg a, freg b) { return O::rounded(ops::div(a, b)); }
+    static SHADER_MATH_INLINE freg even(freg a, freg b) { return ops::even(a, b); }
+    static SHADER_MATH_INLINE freg odd(freg a, freg b) { return ops::odd(a, b); }
     static SHADER_MATH_INLINE freg sqrt(freg a) { return O::rounded(ops::sqrt(a)); }
     // in every lane, the last addition not yet rounded (which leaves its sign)
     template <int N>
@@ -259,26 +261,36 @@ template <class A>
     requires FloatVec<A>
 SHADER_MATH_INLINE auto saturate_impl(const A& a) {
     using T = vec_elem_t<A>;
-    return vec_t<A>(vops<T>::min(vops<T>::max(to_vec(a).q_, vops<T>::zero()),
-                                   vops<T>::splat(T(1.0f))));
+    if constexpr (half_in_float<T>)
+        return vec_t<A>(vops<T>::narrow(ops::min(ops::max(vops<T>::widen(to_vec(a).q_), ops::zero()), ops::splat(1.0f))));
+    else
+        return vec_t<A>(vops<T>::min(vops<T>::max(to_vec(a).q_, vops<T>::zero()),
+                                     vops<T>::splat(T(1.0f))));
 }
 
 // hlsl::lerp: a + t*(b - a), the form DXC emits for DXIL; fmadd path (rounding
 // differs with FMA). Double arguments lower through float in hlsl.hpp.
+template <class T>
+SHADER_MATH_INLINE vreg<T> lerp_core(vreg<T> a, vreg<T> b, vreg<T> t) {
+    using O = vops<T>;
+    if constexpr (half_in_float<T>) {
+        const freg x = O::widen(a);
+        return O::narrow(ops::fmadd(O::widen(t), half_steps<O>::sub(O::widen(b), x), x));
+    } else {
+        return O::fmadd(t, O::sub(b, a), a);
+    }
+}
 template <class A, class B, class C>
     requires(SameNonDoubleFloatVec<A, B> && SameVec<A, C>)
 SHADER_MATH_INLINE auto lerp_impl(const A& a, const B& b, const C& t) {
     using T = vec_elem_t<A>;
-    const auto av = to_vec(a).q_;
-    return vec_t<A>(vops<T>::fmadd(to_vec(t).q_, vops<T>::sub(to_vec(b).q_, av), av));
+    return vec_t<A>(lerp_core<T>(to_vec(a).q_, to_vec(b).q_, to_vec(t).q_));
 }
 template <class A, class B, class S>
     requires(SameNonDoubleFloatVec<A, B> && FnScalarOf<S, A>)
 SHADER_MATH_INLINE auto lerp_impl(const A& a, const B& b, const S& t) {
     using T = vec_elem_t<A>;
-    const auto av = to_vec(a).q_;
-    return vec_t<A>(vops<T>::fmadd(vops<T>::splat(static_cast<T>(t)),
-                                     vops<T>::sub(to_vec(b).q_, av), av));
+    return vec_t<A>(lerp_core<T>(to_vec(a).q_, to_vec(b).q_, vops<T>::splat(static_cast<T>(t))));
 }
 
 // glsl::mix: x * (1 - a) + y * a, the formula GLSL defines mix by. Exact at

@@ -718,20 +718,24 @@ SHADER_MATH_INLINE void copy_rows(const V* in, V* out) {
 #endif
 }
 
+// mad_accum for half computed in float: every step rounds, but the factors
+// convert once. row(i) is register i as floats.
+template <class T, int K, class F>
+SHADER_MATH_INLINE vreg<T> half_mad(vreg<T> coeff, const F& row) {
+    using O = vops<T>;
+    const freg c = O::widen(coeff);
+    freg acc = ops::mul(ops::bcast<0>(c), row(0));
+    unroll<K - 1>([&]<int J>() { acc = ops::fmadd(ops::bcast<J + 1>(c), row(J + 1), O::rounded(acc)); });
+    return O::narrow(acc);
+}
+
 // acc = sum_J bcast<J>(coeff) * regs[J]   (the matrix-product accumulator).
 // It starts from the first product, not from zero: the sum of terms that are
 // all -0 is -0, as in dot and in the compilers' output.
 template <int K, int L, class T, class Lg>
 SHADER_MATH_INLINE vreg<T> mad_accum(vreg<T> coeff, const fvec<L, T, Lg>* regs) {
     if constexpr (requires { vops<T>::rounded(ops::zero()); }) {
-        // half computed in float: every step rounds, but the factors convert once
-        using O = vops<T>;
-        const freg c = O::widen(coeff);
-        freg acc = ops::mul(ops::bcast<0>(c), O::widen(regs[0].q_));
-        unroll<K - 1>([&]<int J>() {
-            acc = ops::fmadd(ops::bcast<J + 1>(c), O::widen(regs[J + 1].q_), O::rounded(acc));
-        });
-        return O::narrow(acc);
+        return half_mad<T, K>(coeff, [&](int i) { return vops<T>::widen(regs[i].q_); });
     } else if constexpr (requires { vops<T>::template combine<K>(coeff, regs); }) {
         return vops<T>::template combine<K>(coeff, regs);
     } else {
@@ -748,6 +752,39 @@ SHADER_MATH_INLINE vreg<T> mad_accum(vreg<T> coeff, const fvec<L, T, Lg>* regs) 
     }
 }
 
+// Whether a product of two matrices converts the second one to floats once, for all
+// rows of the first (with F16C that is one instruction, also from memory)
+template <class T>
+inline constexpr bool converts_first_v =
+#if defined(SHADER_MATH_HAS_F16C)
+    false;
+#else
+    requires { vops<T>::rounded(ops::zero()); };
+#endif
+// out[i] = mad_accum(l[i], m) for i in [0, N), for such a T
+template <int K, int N, int L, class T, class Lg>
+SHADER_MATH_INLINE void half_mad_rows(const fvec<K, T, Lg>* l, const fvec<L, T, Lg>* m, fvec<L, T, Lg>* out) {
+    freg rows[K];
+    each_row<K>([&](int i) { rows[i] = vops<T>::widen(m[i].q_); });
+    each_row<N>([&](int i) { out[i] = fvec<L, T, Lg>(half_mad<T, K>(l[i].q_, [&](int k) { return rows[k]; })); });
+}
+
+// The sums of the first K lanes of a, b, c and d, four lanes in pairs, (x + y) + (z + w)
+template <int K, class O, class R>
+SHADER_MATH_INLINE R add_lanes(R a, R b, R c, R d) {
+    const R ab_even = O::even(a, b), cd_even = O::even(c, d);
+    const R ab_odd = O::odd(a, b), cd_odd = O::odd(c, d);
+    if constexpr (K == 3) {
+        const R xy = O::add(O::even(ab_even, cd_even), O::even(ab_odd, cd_odd));
+        return O::add(xy, O::odd(ab_even, cd_even));
+    } else {
+        const R ab = O::add(ab_even, ab_odd), cd = O::add(cd_even, cd_odd);
+        const R xy = O::even(ab, cd);
+        if constexpr (K == 2) return xy;
+        else return O::add(xy, O::odd(ab, cd));
+    }
+}
+
 // lane i = dot(regs[i], v) for i in [0, N): a matrix times a vector where the
 // registers are the matrix's rows, with dot's order of the sums. Lanes past K
 // are never added.
@@ -755,20 +792,19 @@ template <int K, int N, class T, class Lg>
 SHADER_MATH_INLINE vreg<T> dot_regs(const fvec<K, T, Lg>* regs, const fvec<K, T, Lg>& v) {
     static_assert(K >= 2 && N >= 2);
     using O = vops<T>;
-    if constexpr (requires(vreg<T> r) { O::even(r, r); }) {
-        const auto product = [&](int i) { return i < N ? O::mul(regs[i].q_, v.q_) : O::zero(); };
-        const vreg<T> a = product(0), b = product(1), c = product(2), d = product(3);
-        const vreg<T> ab_even = O::even(a, b), cd_even = O::even(c, d);
-        const vreg<T> ab_odd = O::odd(a, b), cd_odd = O::odd(c, d);
-        if constexpr (K == 3) {
-            const vreg<T> xy = O::add(O::even(ab_even, cd_even), O::even(ab_odd, cd_odd));
-            return O::add(xy, O::odd(ab_even, cd_even));
+    if constexpr (core::half_in_float<T>) {
+        using H = core::half_steps<O>;
+        const freg x = O::widen(v.q_);
+        if constexpr (K == 2 && N == 2) {
+            const freg p = H::mul(ops::cat_lo(O::widen(regs[0].q_), O::widen(regs[1].q_)), ops::cat_lo(x, x));
+            return O::narrow(ops::add(ops::even(p, p), ops::odd(p, p)));
         } else {
-            const vreg<T> ab = O::add(ab_even, ab_odd), cd = O::add(cd_even, cd_odd);
-            const vreg<T> xy = O::even(ab, cd);
-            if constexpr (K == 2) return xy;
-            else return O::add(xy, O::odd(ab, cd));
+            const auto product = [&](int i) { return i < N ? H::mul(O::widen(regs[i].q_), x) : ops::zero(); };
+            return O::narrow(add_lanes<K, H>(product(0), product(1), product(2), product(3)));
         }
+    } else if constexpr (requires(vreg<T> r) { O::even(r, r); }) {
+        const auto product = [&](int i) { return i < N ? O::mul(regs[i].q_, v.q_) : O::zero(); };
+        return add_lanes<K, O>(product(0), product(1), product(2), product(3));
     } else if constexpr (requires(vreg<T> r) { O::template sums<K>(r, r, r, r); }) {
         const auto product = [&](int i) { return i < N ? O::mul(regs[i].q_, v.q_) : O::zero(); };
         return O::template sums<K>(product(0), product(1), product(2), product(3));
@@ -830,40 +866,118 @@ SHADER_MATH_INLINE void unpack_dense(const T* q, fvec<L, T, Lg>* regs) {
         for (int j = 0; j < L; ++j) regs[i][j] = q[i * L + j];
 }
 
-#if defined(SHADER_MATH_ISA_SSE2) && !defined(SHADER_MATH_FUSES) && !defined(__clang__)
-// det4 on the rows themselves: the same operations in the same order, the
-// minors four at a time (clang does that itself, and with FMA the lanes are faster)
-SHADER_MATH_INLINE float det4_regs(freg r0, freg r1, freg r2, freg r3) {
-    const auto minors = [](freg a, freg b, freg c, freg d) {
-        const freg ab = _mm_mul_ps(a, b);
-        const freg cd = _mm_mul_ps(c, d);
-        return _mm_sub_ps(ab, cd);
+#if defined(SHADER_MATH_ISA_SSE2)
+// minors4 on the rows themselves, for the operations S of a float register: the
+// same operations in the same order, four at a time
+template <class S>
+struct minors4_regs {
+    freg s, c, q;  // s0 s1 s2 s3, c5 c4 c3 c2 and s4 s5 c1 c0
+    static SHADER_MATH_INLINE freg minors(freg a, freg b, freg c, freg d) {
+        const freg ab = S::mul(a, b);
+        const freg cd = S::mul(c, d);
+        return S::sub(ab, cd);
+    }
+    SHADER_MATH_INLINE minors4_regs(freg r0, freg r1, freg r2, freg r3)
+        : s(minors(_mm_shuffle_ps(r0, r0, _MM_SHUFFLE(1, 0, 0, 0)), _mm_shuffle_ps(r1, r1, _MM_SHUFFLE(2, 3, 2, 1)),
+                   _mm_shuffle_ps(r0, r0, _MM_SHUFFLE(2, 3, 2, 1)), _mm_shuffle_ps(r1, r1, _MM_SHUFFLE(1, 0, 0, 0)))),
+          c(minors(_mm_shuffle_ps(r2, r2, _MM_SHUFFLE(0, 1, 1, 2)), _mm_shuffle_ps(r3, r3, _MM_SHUFFLE(3, 2, 3, 3)),
+                   _mm_shuffle_ps(r2, r2, _MM_SHUFFLE(3, 2, 3, 3)), _mm_shuffle_ps(r3, r3, _MM_SHUFFLE(0, 1, 1, 2)))),
+          q(minors(_mm_shuffle_ps(r0, r2, _MM_SHUFFLE(0, 0, 2, 1)), _mm_shuffle_ps(r1, r3, _MM_SHUFFLE(1, 2, 3, 3)),
+                   _mm_shuffle_ps(r0, r2, _MM_SHUFFLE(1, 2, 3, 3)), _mm_shuffle_ps(r1, r3, _MM_SHUFFLE(0, 0, 2, 1)))) {}
+    // the determinant, in lane 0
+    SHADER_MATH_INLINE freg det() const {
+        const auto lane1 = [](freg v) { return _mm_shuffle_ps(v, v, _MM_SHUFFLE(1, 1, 1, 1)); };
+        const auto high = [](freg v) { return _mm_movehl_ps(v, v); };
+        const freg p = S::mul(s, c), e = S::mul(q, high(q));
+        const freg p23 = high(p);
+        freg d = S::sub(p, lane1(p));
+        d = S::add(d, p23);
+        d = S::add(d, lane1(p23));
+        d = S::sub(d, e);
+        return S::add(d, lane1(e));
+    }
+};
+
+// det2 to det4 and inv2 to inv4 for half computed in float registers (clang with
+// F16C puts the lanes into registers itself, and better)
+#if defined(SHADER_MATH_HAS_F16C) && defined(__clang__)
+template <class T>
+inline constexpr bool half_rows_v = false;
+#else
+template <class T>
+inline constexpr bool half_rows_v = core::half_in_float<T>;
+#endif
+template <int N, class T, class Lg>
+SHADER_MATH_INLINE T half_det(const fvec<N, T, Lg>* regs) {
+    using O = vops<T>;
+    using H = core::half_steps<O>;
+    const auto row = [&](int i) { return O::widen(regs[i].q_); };
+    freg d;
+    if constexpr (N == 2) {
+        const freg p = H::mul(row(0), ops::swap_pairs(row(1)));
+        d = ops::sub(p, ops::bcast<1>(p));
+    } else if constexpr (N == 3) {
+        const freg b = row(1), c = row(2);
+        const freg k = ops::yzx(H::sub(H::mul(b, ops::yzx(c)), H::mul(ops::yzx(b), c)));
+        const freg p = H::mul(row(0), k);
+        d = ops::add(H::add(p, ops::bcast<1>(p)), ops::bcast<2>(p));
+    } else {
+        d = minors4_regs<H>(row(0), row(1), row(2), row(3)).det();
+    }
+    return O::template lane_c<0>(O::narrow(d));
+}
+template <class T, class Lg>
+SHADER_MATH_INLINE void half_inv4(const fvec<4, T, Lg>* in, fvec<4, T, Lg>* out) {
+    using O = vops<T>;
+    using H = core::half_steps<O>;
+    const freg r0 = O::widen(in[0].q_), r1 = O::widen(in[1].q_), r2 = O::widen(in[2].q_), r3 = O::widen(in[3].q_);
+    const minors4_regs<H> k(r0, r1, r2, r3);
+    const freg id = H::div(ops::splat(1.0f), ops::bcast<0>(k.det()));
+    // lane j of rows 1, 0, 3 and 2
+    const freg e10 = _mm_unpacklo_ps(r1, r0), e32 = _mm_unpacklo_ps(r3, r2);
+    const freg f10 = _mm_unpackhi_ps(r1, r0), f32 = _mm_unpackhi_ps(r3, r2);
+    const freg m0 = ops::cat_lo(e10, e32), m1 = ops::cat_hi(e10, e32), m2 = ops::cat_lo(f10, f32), m3 = ops::cat_hi(f10, f32);
+    // (cj, cj, sj, sj)
+    const freg k5 = _mm_shuffle_ps(k.c, k.q, _MM_SHUFFLE(1, 1, 0, 0)), k4 = _mm_shuffle_ps(k.c, k.q, _MM_SHUFFLE(0, 0, 1, 1));
+    const freg k3 = _mm_shuffle_ps(k.c, k.s, _MM_SHUFFLE(3, 3, 2, 2)), k2 = _mm_shuffle_ps(k.c, k.s, _MM_SHUFFLE(2, 2, 3, 3));
+    const freg k1 = _mm_shuffle_ps(k.q, k.s, _MM_SHUFFLE(1, 1, 2, 2)), k0 = _mm_shuffle_ps(k.q, k.s, _MM_SHUFFLE(0, 0, 3, 3));
+    // +-a x -+ b y +- c z as sum3 adds them; the products round alike for both signs
+    const freg even = _mm_set_ps(0.0f, -0.0f, 0.0f, -0.0f), odd = _mm_set_ps(-0.0f, 0.0f, -0.0f, 0.0f);
+    const auto row = [&](freg a, freg x, freg b, freg y, freg c, freg z, freg first, freg second) {
+        const freg ax = _mm_xor_ps(H::mul(a, x), first), by = _mm_xor_ps(H::mul(b, y), second), cz = _mm_xor_ps(H::mul(c, z), first);
+        return fvec<4, T, Lg>(O::narrow(ops::mul(H::add(cz, H::add(by, ax)), id)));
     };
-    // s0 s1 s2 s3, c5 c4 c3 c2 and s4 s5 c1 c0 of minors4
-    const freg s = minors(_mm_shuffle_ps(r0, r0, _MM_SHUFFLE(1, 0, 0, 0)), _mm_shuffle_ps(r1, r1, _MM_SHUFFLE(2, 3, 2, 1)),
-                          _mm_shuffle_ps(r0, r0, _MM_SHUFFLE(2, 3, 2, 1)), _mm_shuffle_ps(r1, r1, _MM_SHUFFLE(1, 0, 0, 0)));
-    const freg c = minors(_mm_shuffle_ps(r2, r2, _MM_SHUFFLE(0, 1, 1, 2)), _mm_shuffle_ps(r3, r3, _MM_SHUFFLE(3, 2, 3, 3)),
-                          _mm_shuffle_ps(r2, r2, _MM_SHUFFLE(3, 2, 3, 3)), _mm_shuffle_ps(r3, r3, _MM_SHUFFLE(0, 1, 1, 2)));
-    const freg q = minors(_mm_shuffle_ps(r0, r2, _MM_SHUFFLE(0, 0, 2, 1)), _mm_shuffle_ps(r1, r3, _MM_SHUFFLE(1, 2, 3, 3)),
-                          _mm_shuffle_ps(r0, r2, _MM_SHUFFLE(1, 2, 3, 3)), _mm_shuffle_ps(r1, r3, _MM_SHUFFLE(0, 0, 2, 1)));
-    const auto lane1 = [](freg v) { return _mm_shuffle_ps(v, v, _MM_SHUFFLE(1, 1, 1, 1)); };
-    const auto high = [](freg v) { return _mm_movehl_ps(v, v); };
-    const freg p = _mm_mul_ps(s, c), e = _mm_mul_ps(q, high(q));
-    const freg p23 = high(p);
-    freg d = _mm_sub_ss(p, lane1(p));
-    d = _mm_add_ss(d, p23);
-    d = _mm_add_ss(d, lane1(p23));
-    d = _mm_sub_ss(d, e);
-    d = _mm_add_ss(d, lane1(e));
-    return _mm_cvtss_f32(d);
+    out[0] = row(m1, k5, m2, k4, m3, k3, odd, even);
+    out[1] = row(m0, k5, m2, k2, m3, k1, even, odd);
+    out[2] = row(m0, k4, m1, k2, m3, k0, odd, even);
+    out[3] = row(m0, k3, m1, k1, m2, k0, even, odd);
+}
+template <class T, class Lg>
+SHADER_MATH_INLINE void half_inv2(const fvec<2, T, Lg>* in, fvec<2, T, Lg>* out) {
+    using O = vops<T>;
+    using H = core::half_steps<O>;
+    const freg m = ops::cat_lo(O::widen(in[0].q_), O::widen(in[1].q_));
+    const freg p = H::mul(m, _mm_shuffle_ps(m, m, _MM_SHUFFLE(0, 1, 2, 3)));
+    const freg id = H::div(ops::splat(1.0f), ops::bcast<0>(H::sub(p, ops::bcast<1>(p))));
+    // m3, -m1, -m2, m0
+    const freg a = _mm_xor_ps(_mm_shuffle_ps(m, m, _MM_SHUFFLE(0, 2, 1, 3)), _mm_set_ps(0.0f, -0.0f, -0.0f, 0.0f));
+    const freg r = ops::mul(a, id);
+    out[0] = fvec<2, T, Lg>(O::narrow(r));
+    out[1] = fvec<2, T, Lg>(O::narrow(ops::cat_hi(r, r)));
 }
 #endif
 
 template <int N, class T, class Lg>
 SHADER_MATH_INLINE T det_regs(const fvec<N, T, Lg>* regs) {
+#if defined(SHADER_MATH_ISA_SSE2)
+    if constexpr (N > 1 && half_rows_v<T>)
+        return half_det<N>(regs);
+    else
+#endif
 #if defined(SHADER_MATH_ISA_SSE2) && !defined(SHADER_MATH_FUSES) && !defined(__clang__)
+    // (clang does that itself, and with FMA the lanes are faster)
     if constexpr (N == 4 && std::is_same_v<T, float>)
-        return det4_regs(regs[0].q_, regs[1].q_, regs[2].q_, regs[3].q_);
+        return ops::lane_c<0>(minors4_regs<ops>(regs[0].q_, regs[1].q_, regs[2].q_, regs[3].q_).det());
     else
 #endif
     if constexpr (N == 1) {
@@ -948,27 +1062,38 @@ SHADER_MATH_INLINE void inv4_regs(const fvec<4, float, Lg>* in, fvec<4, float, L
     out[3] = fvec<4, float, Lg>(O::mul(minor3, id));
 }
 
-// float 3x3 inverse in registers, with the registers as rows a, b, c: the
-// cofactors are b x c, c x a and a x b, the determinant is a . (b x c), and
-// the inverse is their transpose over it. The same on every backend.
-template <class Lg>
-SHADER_MATH_INLINE void inv3_regs(const fvec<3, float, Lg>* in, fvec<3, float, Lg>* out) {
-    using O = vops<float>;
-    using R = vreg<float>;
-    const R a = in[0].q_, b = in[1].q_, c = in[2].q_;
-    const R ya = O::yzx(a), yb = O::yzx(b), yc = O::yzx(c);
+// 3x3 inverse in float registers by the operations O, with the registers as rows
+// a, b, c: the cofactors are b x c, c x a and a x b, the determinant is a . (b x c),
+// and the inverse is their transpose over it, here without that last product.
+// The same on every backend.
+template <class O>
+SHADER_MATH_INLINE freg inv3_rows(freg a, freg b, freg c, freg* out) {
+    using R = freg;
+    const R ya = ops::yzx(a), yb = ops::yzx(b), yc = ops::yzx(c);
     // x y z of p x q = yzx(p * yzx(q) - yzx(p) * q), both products rounded
-    const R k0 = O::yzx(O::sub(O::mul(b, yc), O::mul(yb, c)));
-    const R k1 = O::yzx(O::sub(O::mul(c, ya), O::mul(yc, a)));
-    const R k2 = O::yzx(O::sub(O::mul(a, yb), O::mul(ya, b)));
+    const R k0 = ops::yzx(O::sub(O::mul(b, yc), O::mul(yb, c)));
+    const R k1 = ops::yzx(O::sub(O::mul(c, ya), O::mul(yc, a)));
+    const R k2 = ops::yzx(O::sub(O::mul(a, yb), O::mul(ya, b)));
     const R d = O::mul(a, k0);
-    const R det = O::add(O::add(O::template bcast<0>(d), O::template bcast<1>(d)), O::template bcast<2>(d));
-    const R id = O::div(O::splat(1.0f), det);
-    const R e01 = O::even(k0, k1), o01 = O::odd(k0, k1);  // x0 z0 x1 z1, y0 . y1 .
-    const R e2 = O::even(k2, k2), o2 = O::odd(k2, k2);
-    out[0] = fvec<3, float, Lg>(O::mul(O::even(e01, e2), id));
-    out[1] = fvec<3, float, Lg>(O::mul(O::even(o01, o2), id));
-    out[2] = fvec<3, float, Lg>(O::mul(O::odd(e01, e2), id));
+    const R det = O::add(O::add(ops::bcast<0>(d), ops::bcast<1>(d)), ops::bcast<2>(d));
+    const R e01 = ops::even(k0, k1), o01 = ops::odd(k0, k1);  // x0 z0 x1 z1, y0 . y1 .
+    const R e2 = ops::even(k2, k2), o2 = ops::odd(k2, k2);
+    out[0] = ops::even(e01, e2);
+    out[1] = ops::even(o01, o2);
+    out[2] = ops::odd(e01, e2);
+    return O::div(ops::splat(1.0f), det);
+}
+template <class T, class Lg>
+SHADER_MATH_INLINE void inv3_regs(const fvec<3, T, Lg>* in, fvec<3, T, Lg>* out) {
+    using O = vops<T>;
+    freg k[3];
+    if constexpr (std::is_same_v<T, float>) {
+        const freg id = inv3_rows<ops>(in[0].q_, in[1].q_, in[2].q_, k);
+        each_row<3>([&](int i) { out[i] = fvec<3, T, Lg>(O::mul(k[i], id)); });
+    } else {
+        const freg id = inv3_rows<core::half_steps<O>>(O::widen(in[0].q_), O::widen(in[1].q_), O::widen(in[2].q_), k);
+        each_row<3>([&](int i) { out[i] = fvec<3, T, Lg>(O::narrow(ops::mul(k[i], id))); });
+    }
 }
 
 template <int N, class T, class Lg>
@@ -979,6 +1104,14 @@ SHADER_MATH_INLINE void inv_regs(const fvec<N, T, Lg>* in, fvec<N, T, Lg>* out) 
         inv4_regs(in, out);
     } else if constexpr (N == 3 && std::is_same_v<T, float>) {
         inv3_regs(in, out);
+#if defined(SHADER_MATH_ISA_SSE2)
+    } else if constexpr (N == 2 && half_rows_v<T>) {
+        half_inv2(in, out);
+    } else if constexpr (N == 3 && half_rows_v<T>) {
+        inv3_regs(in, out);
+    } else if constexpr (N == 4 && half_rows_v<T>) {
+        half_inv4(in, out);
+#endif
     } else {
         T p[N * N];
         T q[N * N];
@@ -1014,6 +1147,11 @@ SHADER_MATH_INLINE void transpose_regs(const fvec<LI, T, LgI>* in, fvec<NI, T, L
         put(1, ops::even(b, d));
         if constexpr (LI > 2) put(2, ops::odd(a, c));
         if constexpr (LI > 3) put(3, ops::odd(b, d));
+#if defined(SHADER_MATH_HAS_AVX) && defined(__clang__)
+    } else if constexpr (NI == 4 && LI == 4 && is_half_elem_v<T>) {
+        // (clang shuffles the two halves of the matrix whole)
+        each_row<NI>([&](int i) { each_row<LI>([&](int j) { out[j][i] = in[i][j]; }); });
+#endif
     } else if constexpr (NI >= 2 && LI >= 2 && requires(vreg<T> r) { vops<T>::template column<0>(r, r, r, r); }) {
         const auto row = [in](int i) { return i < NI ? in[i].q_ : vops<T>::zero(); };
         const vreg<T> a = row(0), b = row(1), c = row(2), d = row(3);

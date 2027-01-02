@@ -1996,6 +1996,9 @@ SHADER_MATH_INLINE auto mul(const A& a, const B& b)
             detail::avx2row::mul4x4(l.row_, m.row_, o.row_);
         else
 #endif
+        if constexpr (K > 1 && Y::cols > 1 && detail::converts_first_v<E>)
+            detail::half_mad_rows<K, X::rows>(l.row_, m.row_, o.row_);
+        else
             detail::each_row<X::rows>([&](int r) { o.row_[r] = detail::mul_row<K, Y::cols>(l.row_[r], m.row_); });
         return o;
     }

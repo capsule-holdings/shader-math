@@ -1658,7 +1658,10 @@ template <int C1, int R1, int C2, class T>
 SHADER_MATH_INLINE matrix<C2, R1, T> operator*(const matrix<C1, R1, T>& a,
                                                const matrix<C2, C1, T>& b) {
     matrix<C2, R1, T> o;
-    detail::each_row<C2>([&](int j) { o.col_[j] = detail::gvec<R1, T>(detail::mad_accum<C1>(b.col_[j].q_, a.col_)); });
+    if constexpr (detail::converts_first_v<T>)
+        detail::half_mad_rows<C1, C2>(b.col_, a.col_, o.col_);
+    else
+        detail::each_row<C2>([&](int j) { o.col_[j] = detail::gvec<R1, T>(detail::mad_accum<C1>(b.col_[j].q_, a.col_)); });
     return o;
 }
 template <int C1, int R1, int C2, class T, class U>
