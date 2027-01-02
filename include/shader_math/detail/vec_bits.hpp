@@ -14,15 +14,22 @@ template <class R, class A, class F>
 SHADER_MATH_INLINE fvec<vec_size_v<A>, R, vec_lang_t<A>> map_int_lanes(const A& a, F f) {
     constexpr int n = vec_size_v<A>;
     const vec_t<A> v = to_vec(a);
+    // on the register where the backend has the function for it
+    if constexpr (is_int32_elem_v<vec_elem_t<A>> && is_int32_elem_v<R> &&
+                  requires { F::template lanes<vops<vec_elem_t<A>>>(v.q_); }) {
+        return fvec<n, R, vec_lang_t<A>>(F::template lanes<vops<vec_elem_t<A>>>(v.q_));
+    } else {
 #if defined(SHADER_MATH_ISA_NEON) && defined(_MSC_VER) && !defined(__clang__)
-    // no array: see int_ops::set in simd_neon.hpp
-    return fvec<n, R, vec_lang_t<A>>(vops<R>::set(f(v[0]), f(v[1]), n > 2 ? f(v[n > 2 ? 2 : 0]) : R(0),
-                                                  n > 3 ? f(v[n > 3 ? 3 : 0]) : R(0)));
+        // no array: see int_ops::set in simd_neon.hpp
+        return fvec<n, R, vec_lang_t<A>>(vops<R>::set(static_cast<R>(f(v[0])), static_cast<R>(f(v[1])),
+                                                      n > 2 ? static_cast<R>(f(v[n > 2 ? 2 : 0])) : R(0),
+                                                      n > 3 ? static_cast<R>(f(v[n > 3 ? 3 : 0])) : R(0)));
 #else
-    R out[4] = {R(0), R(0), R(0), R(0)};
-    for (int i = 0; i < n; ++i) out[i] = f(v[i]);
-    return fvec<n, R, vec_lang_t<A>>(vops<R>::load4(out));
+        R out[4] = {R(0), R(0), R(0), R(0)};
+        for (int i = 0; i < n; ++i) out[i] = static_cast<R>(f(v[i]));
+        return fvec<n, R, vec_lang_t<A>>(vops<R>::load4(out));
 #endif
+    }
 }
 
 // The argument of an HLSL bit function: int / uint lanes of any width as they
@@ -59,45 +66,84 @@ SHADER_MATH_INLINE auto bits_scalar(const S& s) {
 
 // Lanes of the bit functions (hlsl countbits / firstbithigh / firstbitlow /
 // reversebits, glsl bitCount / findMSB / findLSB / bitfieldExtract ...), on
-// integers of every width
+// integers of every width; lanes is the function on a register of 32-bit ones
 struct popcount_fn {
+    template <class O>
+    static SHADER_MATH_INLINE auto lanes(ireg r) -> decltype(O::popcount(r)) {
+        return O::popcount(r);
+    }
     SHADER_MATH_INLINE std::uint32_t operator()(auto x) const {
         return int_lane::popcount(static_cast<std::make_unsigned_t<decltype(x)>>(x));
     }
 };
 // on signed integers, the highest bit that differs from the sign bit
 struct high_fn {
-    SHADER_MATH_INLINE std::uint32_t operator()(auto x) const {
+    template <class O>
+    static SHADER_MATH_INLINE auto lanes(ireg r) -> decltype(O::high_bit(r)) {
+        return O::high_bit(r);
+    }
+    SHADER_MATH_INLINE std::int32_t operator()(auto x) const {
         if constexpr (std::is_signed_v<decltype(x)>)
-            return static_cast<std::uint32_t>(int_lane::msb_s(x));
+            return int_lane::msb_s(x);
         else
-            return static_cast<std::uint32_t>(int_lane::msb(x));
+            return int_lane::msb(x);
     }
 };
 struct low_fn {
-    SHADER_MATH_INLINE std::uint32_t operator()(auto x) const {
-        return static_cast<std::uint32_t>(int_lane::lsb(static_cast<std::make_unsigned_t<decltype(x)>>(x)));
+    template <class O>
+    static SHADER_MATH_INLINE auto lanes(ireg r) -> decltype(O::low_bit(r)) {
+        return O::low_bit(r);
+    }
+    SHADER_MATH_INLINE std::int32_t operator()(auto x) const {
+        return int_lane::lsb(static_cast<std::make_unsigned_t<decltype(x)>>(x));
     }
 };
 struct reverse_fn {
+    template <class O>
+    static SHADER_MATH_INLINE auto lanes(ireg r) -> decltype(O::reverse(r)) {
+        return O::reverse(r);
+    }
     SHADER_MATH_INLINE auto operator()(auto x) const {
         using T = decltype(x);
         return static_cast<T>(int_lane::reverse(static_cast<std::make_unsigned_t<T>>(x)));
     }
 };
 template <class T>
-SHADER_MATH_INLINE int find_msb_lane(T x) {
-    if constexpr (std::is_signed_v<T>)
-        return int_lane::msb_s(x);
-    else
-        return int_lane::msb(x);
-}
-template <class T>
 SHADER_MATH_INLINE T extract_lane(T x, int offset, int bits) {
     if constexpr (std::is_same_v<T, std::int32_t>)
         return int_lane::extract_s(x, offset, bits);
     else
         return int_lane::extract_u(x, offset, bits);
+}
+// ... and int_lane::insert, on every lane of vectors of 32-bit integers
+template <int N, class T, class Lg>
+SHADER_MATH_INLINE fvec<N, T, Lg> extract_vec(const fvec<N, T, Lg>& v, int offset, int bits) {
+    using O = vops<T>;
+    if constexpr (requires { O::shr_all(v.q_, offset); }) {
+        int_lane::clamp_field(offset, bits);
+        const ireg f = O::band(O::shr_all(v.q_, offset), O::splat(static_cast<T>(int_lane::low_mask(bits))));
+        if constexpr (std::is_same_v<T, std::int32_t>) {
+            const ireg sign = O::splat(static_cast<T>(bits == 0 ? 0u : 1u << (bits - 1)));
+            return fvec<N, T, Lg>(O::sub(O::bxor(f, sign), sign));
+        } else {
+            return fvec<N, T, Lg>(f);
+        }
+    } else {
+        return map_int_lanes<T>(v, [=](T x) { return extract_lane(x, offset, bits); });
+    }
+}
+template <int N, class T, class Lg>
+SHADER_MATH_INLINE fvec<N, T, Lg> insert_vec(const fvec<N, T, Lg>& base, const fvec<N, T, Lg>& v, int offset, int bits) {
+    using O = vops<T>;
+    if constexpr (requires { O::shl_all(v.q_, offset); }) {
+        int_lane::clamp_field(offset, bits);
+        const ireg m = O::splat(static_cast<T>(bits == 0 ? 0u : int_lane::low_mask(bits) << offset));
+        return fvec<N, T, Lg>(O::bor(O::band(base.q_, O::bnot(m)), O::band(O::shl_all(v.q_, offset), m)));
+    } else {
+        T r[4] = {T(0), T(0), T(0), T(0)};
+        for (int i = 0; i < N; ++i) r[i] = int_lane::insert(base[i], v[i], offset, bits);
+        return fvec<N, T, Lg>(O::load4(r));
+    }
 }
 // an int or uint scalar, or one component of an int / uint vector
 template <class S>
@@ -120,15 +166,22 @@ SHADER_MATH_INLINE void mul_extended(const A& x, const B& y, vec_t<A>& msb, vec_
     using W = std::conditional_t<std::is_same_v<T, std::int32_t>, std::int64_t, std::uint64_t>;
     const vec_t<A> a = to_vec(x);
     const vec_t<A> b = to_vec(y);
-    T hi[4] = {T(0), T(0), T(0), T(0)};
-    T lo[4] = {T(0), T(0), T(0), T(0)};
-    for (int i = 0; i < vec_size_v<A>; ++i) {
-        const auto p = static_cast<std::uint64_t>(static_cast<W>(a[i]) * static_cast<W>(b[i]));
-        hi[i] = static_cast<T>(static_cast<std::uint32_t>(p >> 32));
-        lo[i] = static_cast<T>(static_cast<std::uint32_t>(p));
+    if constexpr (requires(ireg r) { vops<T>::mul_wide(r, r, r, r); }) {
+        ireg h = vops<T>::zero(), l = vops<T>::zero();
+        vops<T>::mul_wide(a.q_, b.q_, h, l);
+        msb = vec_t<A>(h);
+        lsb = vec_t<A>(l);
+    } else {
+        T hi[4] = {T(0), T(0), T(0), T(0)};
+        T lo[4] = {T(0), T(0), T(0), T(0)};
+        for (int i = 0; i < vec_size_v<A>; ++i) {
+            const auto p = static_cast<std::uint64_t>(static_cast<W>(a[i]) * static_cast<W>(b[i]));
+            hi[i] = static_cast<T>(static_cast<std::uint32_t>(p >> 32));
+            lo[i] = static_cast<T>(static_cast<std::uint32_t>(p));
+        }
+        msb = vec_t<A>(vops<T>::load4(hi));
+        lsb = vec_t<A>(vops<T>::load4(lo));
     }
-    msb = vec_t<A>(vops<T>::load4(hi));
-    lsb = vec_t<A>(vops<T>::load4(lo));
 }
 
 // Integer, double and half arguments of an HLSL float-only function converted

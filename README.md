@@ -394,7 +394,7 @@ Semantic notes:
 - `min` / `max` return the other operand when one is NaN (IEEE minNum / maxNum; the D3D rule). Therefore `saturate(NaN) = 0` and
   `clamp(NaN, lo, hi) = lo`. This is the same on every backend (GLSL leaves it undefined, so this behavior is within the spec)
 - `rcp` / `rsqrt` / `inversesqrt` are exact versions that do not use the approximation instructions (`rcpps` / `rsqrtps`)
-- Transcendental functions of three- and four-component vectors are computed with SIMD in double precision and rounded once, within 0.52 ulp. Scalars, two components, the scalar backend and special arguments (zeros, infinities, NaN, sines of 2^20 and more) call libm. `pow` of a negative base is NaN, as in shaders (they compute `exp2(y * log2(x))`), except for the exponent 2
+- Transcendental functions of vectors are computed with SIMD in double precision and rounded once, within 0.52 ulp. Scalars, the scalar backend and special arguments (zeros, infinities, NaN, sines of 2^20 and more) call libm, except for the fixed results of `log`, `log2`, `log10` and `atanh` outside their domains and of `pow` of zero, and for the functions of a scalar that the platform's libm takes longer for than SIMD (`atan2` and the hyperbolic functions, and others such as `exp2` and `log2` with MSVC and `tan` with glibc). `pow` of a negative base is NaN, as in shaders (they compute `exp2(y * log2(x))`), except for the exponent 2
 - `select(c, a, b)` gives a in the components where c is true; `mix(x, y, bvec)` gives y where true (the argument order is reversed)
 - `lerp` is `x + s*(y - x)` (the same as DXC's DXIL), and `mix` is `x*(1 - a) + y*a` (GLSL's defining formula; `mix(x, y, 1) = y` is
   exact regardless of the magnitudes of x and y). They differ only in rounding

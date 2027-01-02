@@ -741,13 +741,13 @@ SHADER_MATH_INLINE decltype(auto) hconv(const A& a) {
         }
     } else {
         R o;
-        for (int r = 0; r < rows; ++r) {
+        each_row<rows>([&](int r) {
             if constexpr (X::kind == hkind::mat && cols >= 2 && X::cols >= 2)
                 o.row_[r] = hconv<E, hshape_vec(cols)>(a.row_[r]);
             else
                 for (int c = 0; c < cols; ++c)
                     o.row_[r][c] = hat<E>(a, X::kind == hkind::mat ? r * X::cols + c : r * cols + c);
-        }
+        });
         return o;
     }
 }
@@ -799,8 +799,7 @@ SHADER_MATH_INLINE auto hmap(F f, const As&... as) {
         return [&f](const auto&... ms) {
             using V = std::remove_cvref_t<decltype(f(hlanes(ms.row_[0])...))>;
             hlsl::matrix<typename hresult_elem<V>::type, hrows_v<S>, hcols_v<S>> o;
-            for (int r = 0; r < hrows_v<S>; ++r)
-                o.row_[r] = hresult<hcols_v<S>>(f(hlanes(ms.row_[r])...));
+            each_row<hrows_v<S>>([&](int r) { o.row_[r] = hresult<hcols_v<S>>(f(hlanes(ms.row_[r])...)); });
             return o;
         }(hconv<E, S>(as)...);
     }
@@ -1143,6 +1142,17 @@ SM_HLSL_STEP(-)
         using E = Elem;                                                                  \
         return detail::hmap<E, detail::hshape_v<A>>([](const auto& x) { return expr; }, a); \
     }
+// ... for the transcendental functions, which have a path of their own for a scalar
+#define SM_HLSL_LIBM_FN1(name, fn)                                                       \
+    template <class A>                                                                   \
+        requires detail::HlslCall<A>                                                     \
+    SHADER_MATH_INLINE auto name(const A& a) {                                           \
+        using E = detail::hfloat_t<A>;                                                   \
+        if constexpr (detail::hshape_v<A> == detail::hshape_scalar)                      \
+            return detail::core::fn##_scalar<E>(detail::hat<E>(a, 0));                   \
+        else                                                                             \
+            return detail::hmap<E, detail::hshape_v<A>>([](const auto& x) { return detail::core::fn(x); }, a); \
+    }
 #define SM_HLSL_FN2(name, Elem, expr)                                                    \
     template <class... As>                                                               \
         requires detail::HlslCallOf<2, As...>                                            \
@@ -1151,6 +1161,18 @@ SM_HLSL_STEP(-)
         using E = Elem;                                                                  \
         return detail::hmap<E, detail::hfn_shape<As...>()>(                              \
             [](const auto& x, const auto& y) { return expr; }, as...);                   \
+    }
+#define SM_HLSL_LIBM_FN2(name, fn, scalar)                                               \
+    template <class... As>                                                               \
+        requires detail::HlslCallOf<2, As...>                                            \
+    SHADER_MATH_INLINE auto name(const As&... as)                                        \
+        SHADER_MATH_WARN_INT_CUT((SM_HLSL_CUT(As, as, hcommon_t<As...>) || ...)) {       \
+        using E = detail::hfloat_t<As...>;                                               \
+        constexpr int shape = detail::hfn_shape<As...>();                                \
+        if constexpr (shape == detail::hshape_scalar)                                    \
+            return scalar<E>(detail::hat<E>(as, 0)...);                                  \
+        else                                                                             \
+            return detail::hmap<E, shape>([](const auto& x, const auto& y) { return fn(x, y); }, as...); \
     }
 #define SM_HLSL_FN3(name, Elem, expr)                                                    \
     template <class... As>                                                               \
@@ -1192,32 +1214,32 @@ SM_HLSL_FN1(sign, detail::hcommon_t<A>, detail::hsign(x))
 // The others compute in half where every argument is half (or an integer, a
 // bool or a literal next to one), in float otherwise, double included, as DXC
 // lowers them
-SM_HLSL_FN1(acos, detail::hfloat_t<A>, detail::core::acos(x))
-SM_HLSL_FN1(asin, detail::hfloat_t<A>, detail::core::asin(x))
-SM_HLSL_FN1(atan, detail::hfloat_t<A>, detail::core::atan(x))
+SM_HLSL_LIBM_FN1(acos, acos)
+SM_HLSL_LIBM_FN1(asin, asin)
+SM_HLSL_LIBM_FN1(atan, atan)
 SM_HLSL_FN1(ceil, detail::hfloat_t<A>, detail::core::ceil(x))
-SM_HLSL_FN1(cos, detail::hfloat_t<A>, detail::core::cos(x))
-SM_HLSL_FN1(cosh, detail::hfloat_t<A>, detail::core::cosh(x))
+SM_HLSL_LIBM_FN1(cos, cos)
+SM_HLSL_LIBM_FN1(cosh, cosh)
 SM_HLSL_FN1(degrees, detail::hfloat_t<A>, detail::core::degrees(x))
-SM_HLSL_FN1(exp, detail::hfloat_t<A>, detail::core::exp(x))
-SM_HLSL_FN1(exp2, detail::hfloat_t<A>, detail::core::exp2(x))
+SM_HLSL_LIBM_FN1(exp, exp)
+SM_HLSL_LIBM_FN1(exp2, exp2)
 SM_HLSL_FN1(floor, detail::hfloat_t<A>, detail::core::floor(x))
 SM_HLSL_FN1(frac, detail::hfloat_t<A>, detail::core::fract_impl(x))
-SM_HLSL_FN1(log, detail::hfloat_t<A>, detail::core::log(x))
-SM_HLSL_FN1(log10, detail::hfloat_t<A>, detail::core::log10_impl(x))
-SM_HLSL_FN1(log2, detail::hfloat_t<A>, detail::core::log2(x))
+SM_HLSL_LIBM_FN1(log, log)
+SM_HLSL_LIBM_FN1(log10, log10_impl)
+SM_HLSL_LIBM_FN1(log2, log2)
 SM_HLSL_FN1(radians, detail::hfloat_t<A>, detail::core::radians(x))
 SM_HLSL_FN1(rsqrt, detail::hfloat_t<A>, detail::core::rsqrt_impl(x))
-SM_HLSL_FN1(sin, detail::hfloat_t<A>, detail::core::sin(x))
-SM_HLSL_FN1(sinh, detail::hfloat_t<A>, detail::core::sinh(x))
+SM_HLSL_LIBM_FN1(sin, sin)
+SM_HLSL_LIBM_FN1(sinh, sinh)
 SM_HLSL_FN1(sqrt, detail::hfloat_t<A>, detail::core::sqrt(x))
-SM_HLSL_FN1(tan, detail::hfloat_t<A>, detail::core::tan(x))
-SM_HLSL_FN1(tanh, detail::hfloat_t<A>, detail::core::tanh(x))
+SM_HLSL_LIBM_FN1(tan, tan)
+SM_HLSL_LIBM_FN1(tanh, tanh)
 SM_HLSL_FN1(trunc, detail::hfloat_t<A>, detail::core::trunc(x))
-SM_HLSL_FN2(atan2, detail::hfloat_t<As...>, detail::core::atan2_dxil_impl(x, y))
+SM_HLSL_LIBM_FN2(atan2, detail::core::atan2_dxil_impl, detail::core::atan2_dxil_scalar)
 SM_HLSL_FN2(fmod, detail::hfloat_t<As...>, detail::core::fmod_impl(x, y))
 SM_HLSL_FN2(ldexp, detail::hfloat_t<As...>, detail::core::ldexp_impl(x, y))
-SM_HLSL_FN2(pow, detail::hfloat_t<As...>, detail::core::pow(x, y))
+SM_HLSL_LIBM_FN2(pow, detail::core::pow, detail::core::pow_scalar)
 SM_HLSL_FN2(step, detail::hfloat_t<As...>, detail::core::step(x, y))
 SM_HLSL_FN3(lerp, detail::hfloat_t<As...>, detail::core::lerp_impl(x, y, z))
 SM_HLSL_FN3(smoothstep, detail::hfloat_t<As...>, detail::core::smoothstep(x, y, z))
@@ -1454,10 +1476,22 @@ template <class A, class Si, class Co>
 SHADER_MATH_INLINE void sincos(const A& a, Si&& s, Co&& c) {
     using E = detail::hfloat_t<A, Si, Co>;
     constexpr int shape = detail::hfn_shape<A, Si, Co>();
-    const auto si = detail::hmap<E, shape>([](const auto& x) { return detail::core::sin(x); }, a);
-    const auto co = detail::hmap<E, shape>([](const auto& x) { return detail::core::cos(x); }, a);
-    detail::hassign(s, si);
-    detail::hassign(c, co);
+    if constexpr (shape == detail::hshape_scalar) {
+        const E x = detail::hat<E>(a, 0);
+        detail::hassign(s, detail::core::sin_scalar<E>(x));
+        detail::hassign(c, detail::core::cos_scalar<E>(x));
+    } else {
+        detail::htype_t<E, shape> co;
+        const auto si = detail::hmap_out<E, shape>(
+            [](const auto& x, auto& cx) {
+                auto sx = x;
+                detail::core::sincos_impl(x, sx, cx);
+                return sx;
+            },
+            a, co);
+        detail::hassign(s, si);
+        detail::hassign(c, co);
+    }
 }
 
 // ---- geometric functions ----------------------------------------------------------
@@ -1710,8 +1744,8 @@ SHADER_MATH_INLINE void asuint(const A& a, Lo&& lo, Hi&& hi) {
         return detail::hmap<double, shape>(
             [k](const auto& x) {
                 uint t[8];
-                static_assert(sizeof t == sizeof x.q_.v);
-                std::memcpy(t, x.q_.v, sizeof t);
+                static_assert(sizeof t == sizeof x.q_);
+                std::memcpy(t, &x.q_, sizeof t);
                 return detail::lvec<std::remove_cvref_t<decltype(x)>::size_v, uint>(
                     detail::vops<uint>::set(t[k], t[2 + k], t[4 + k], t[6 + k]));
             },
@@ -1727,18 +1761,28 @@ SHADER_MATH_INLINE void asuint(const A& a, Lo&& lo, Hi&& hi) {
 // argument's integer type; other arguments convert to int. firstbithigh on a
 // signed integer is the highest bit that differs from the sign bit, and both
 // give 0xFFFFFFFF where there is no such bit.
+// (without the instructions, the registers are faster for a scalar too)
+#if defined(__clang__) || defined(__POPCNT__) || !defined(SHADER_MATH_ISA_SSE2)
+#  define SM_SCALAR_BITS true
+#else
+#  define SM_SCALAR_BITS false
+#endif
 #define SM_HLSL_BITFN(name, fn, R)                                                       \
     template <class A>                                                                   \
         requires detail::HlslCall<A>                                                     \
     SHADER_MATH_INLINE auto name(const A& a) {                                           \
         using E = detail::hbits_t<A>;                                                    \
-        return detail::hmap_lanes<E, R>(detail::fn{}, a);                                \
+        if constexpr (SM_SCALAR_BITS && detail::HlslScalar<A>)                           \
+            return static_cast<R>(detail::fn{}(detail::hat<E>(a, 0)));                   \
+        else                                                                             \
+            return detail::hmap_lanes<E, R>(detail::fn{}, a);                            \
     }
 SM_HLSL_BITFN(countbits, popcount_fn, uint)
 SM_HLSL_BITFN(firstbithigh, high_fn, uint)
 SM_HLSL_BITFN(firstbitlow, low_fn, uint)
 SM_HLSL_BITFN(reversebits, reverse_fn, E)
 #undef SM_HLSL_BITFN
+#undef SM_SCALAR_BITS
 
 // f32tof16 / f16tof32: the binary16 bits of a float in the low 16 bits of a
 // uint (rounded toward zero, as D3D12 does), and back; a scalar for one
@@ -1925,14 +1969,15 @@ SHADER_MATH_INLINE auto mul(const A& a, const B& b)
     } else if constexpr (detail::HlslVec<A> && detail::HlslVec<B>) {
         return ::shader_math::hlsl::dot(a, b);
     } else if constexpr (detail::HlslVec<A>) {
+        // (references here and below: MSVC keeps copies of the operands in memory)
         constexpr int K = X::cols < Y::rows ? X::cols : Y::rows;
-        const vector<E, K> v = detail::hconv<E, detail::hshape_vec(K)>(a);
-        const matrix<E, K, Y::cols> m = detail::hconv<E, detail::hshape_mat(K, Y::cols)>(b);
+        const vector<E, K>& v = detail::hconv<E, detail::hshape_vec(K)>(a);
+        const matrix<E, K, Y::cols>& m = detail::hconv<E, detail::hshape_mat(K, Y::cols)>(b);
         return detail::mul_row<K, Y::cols>(v, m.row_);
     } else if constexpr (detail::HlslVec<B>) {
         constexpr int K = X::cols < Y::cols ? X::cols : Y::cols;
-        const matrix<E, X::rows, K> m = detail::hconv<E, detail::hshape_mat(X::rows, K)>(a);
-        const vector<E, K> v = detail::hconv<E, detail::hshape_vec(K)>(b);
+        const matrix<E, X::rows, K>& m = detail::hconv<E, detail::hshape_mat(X::rows, K)>(a);
+        const vector<E, K>& v = detail::hconv<E, detail::hshape_vec(K)>(b);
         if constexpr (X::rows >= 2 && K >= 2 && !std::is_same_v<E, bool>) {
             return vector<E, X::rows>(detail::dot_regs<K, X::rows>(m.row_, v));
         } else {
@@ -1942,8 +1987,8 @@ SHADER_MATH_INLINE auto mul(const A& a, const B& b)
         }
     } else {
         constexpr int K = X::cols < Y::rows ? X::cols : Y::rows;
-        const matrix<E, X::rows, K> l = detail::hconv<E, detail::hshape_mat(X::rows, K)>(a);
-        const matrix<E, K, Y::cols> m = detail::hconv<E, detail::hshape_mat(K, Y::cols)>(b);
+        const matrix<E, X::rows, K>& l = detail::hconv<E, detail::hshape_mat(X::rows, K)>(a);
+        const matrix<E, K, Y::cols>& m = detail::hconv<E, detail::hshape_mat(K, Y::cols)>(b);
         matrix<E, X::rows, Y::cols> o;
 #if defined(SHADER_MATH_HAS_AVX_2ROW)
         // the shared YMM kernel (AVX1 + FMA3), bit-identical to the 128-bit path
@@ -1951,7 +1996,10 @@ SHADER_MATH_INLINE auto mul(const A& a, const B& b)
             detail::avx2row::mul4x4(l.row_, m.row_, o.row_);
         else
 #endif
-        for (int r = 0; r < X::rows; ++r) o.row_[r] = detail::mul_row<K, Y::cols>(l.row_[r], m.row_);
+        if constexpr (K > 1 && Y::cols > 1 && detail::converts_first_v<E>)
+            detail::half_mad_rows<K, X::rows>(l.row_, m.row_, o.row_);
+        else
+            detail::each_row<X::rows>([&](int r) { o.row_[r] = detail::mul_row<K, Y::cols>(l.row_[r], m.row_); });
         return o;
     }
 }
@@ -1987,6 +2035,8 @@ SHADER_MATH_INLINE auto determinant(const A& a) {
     }
 }
 #undef SM_HLSL_FN1
+#undef SM_HLSL_LIBM_FN1
+#undef SM_HLSL_LIBM_FN2
 #undef SM_HLSL_FN2
 #undef SM_HLSL_FN3
 #undef SM_HLSL_CUT

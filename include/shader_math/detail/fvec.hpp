@@ -244,7 +244,10 @@ private:
     static SHADER_MATH_INLINE reg_t gathered(const As&... as) {
         T t[4] = {T(0.0f), T(0.0f), T(0.0f), T(0.0f)};
         gather_components<T>(t, N, as...);
-        return ops_t::load4(t);
+        if constexpr (std::is_same_v<T, double>)  // a load of the four would wait for their stores
+            return ops_t::set(t[0], t[1], t[2], t[3]);
+        else
+            return ops_t::load4(t);
     }
     // the first N components of a wider vector: the same register, converted
     template <int N2, class U>
@@ -265,14 +268,23 @@ private:
             return vops<U>::widen(o.q_);
         } else if constexpr (is_int_elem_v<U> && sizeof(U) == 2 && sizeof(T) == 8) {
             return convert(fvec<N, typename vops<U>::W, Lg2>(vops<U>::widen(o.q_)));
+        } else if constexpr (is_int32_elem_v<U> && is_int_elem_v<T> && sizeof(T) == 8 &&
+                             requires { ops_t::template from_i32<U>(o.q_); }) {
+            return ops_t::template from_i32<U>(o.q_);
         } else if constexpr (is_int32_elem_v<U> && is_int_elem_v<T> && sizeof(T) == 2) {
             return ops_t::narrow(o.q_);  // modulo 2^16
+        } else if constexpr (std::is_same_v<U, float> && std::is_same_v<T, double> &&
+                             requires { ops_t::from_f32(o.q_); }) {
+            return ops_t::from_f32(o.q_);
+        } else if constexpr (std::is_same_v<U, double> && std::is_same_v<T, float> &&
+                             requires { vops<U>::to_f32(o.q_); }) {
+            return vops<U>::to_f32(o.q_);
         } else if constexpr (std::is_same_v<U, double> && is_int32_elem_v<T> &&
                              requires { vops<U>::template to_i32<T>(o.q_); }) {
             return vops<U>::template to_i32<T>(o.q_);
         } else if constexpr (std::is_same_v<U, double> && is_int_elem_v<T> && sizeof(T) == 8 &&
-                             requires { ops_t::from_f64(o.q_.v); }) {
-            return ops_t::from_f64(o.q_.v);
+                             requires { ops_t::from_f64(data(o.q_)); }) {
+            return ops_t::from_f64(data(o.q_));
         } else {
             return ops_t::set(elem_cast<T>(o[0]), elem_cast<T>(o[1]),
                               N > 2 ? elem_cast<T>(o[2]) : T(0.0f),

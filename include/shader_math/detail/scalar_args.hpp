@@ -261,6 +261,18 @@ using sign_elem_t = std::conditional_t<is_glsl_v<Lg>, A, std::int32_t>;
         using T_ = ::shader_math::detail::scalar_call_t<A>;                           \
         return name(SHADER_MATH_SCALAR_LANE(T_, a))[0];                               \
     }
+// ... where core has a path of its own for a scalar. It computes in the type of
+// the vector function's result: sin of an int is a float, and in HLSL of a double
+#define SHADER_MATH_SCALAR_FN1_BY(name, scalar)                                       \
+    template <class A>                                                                \
+        requires(::shader_math::detail::ScalarCall<A> && requires(const A& a) {       \
+            name(::shader_math::detail::lane_of<lang_tag, A>(a)); \
+        })                                                                            \
+    SHADER_MATH_INLINE auto name(const A& a) {                                        \
+        using T_ = std::remove_cvref_t<decltype(                                      \
+            name(::shader_math::detail::lane_of<lang_tag, A>(a))[0])>;                \
+        return ::shader_math::detail::core::scalar<T_>(static_cast<T_>(a));           \
+    }
 // min / max / clamp / sign on plain C++ integers (max(int, int)): a call with
 // a vector, a component or a floating-point argument takes the other overloads
 #define SHADER_MATH_INT_SCALAR_FNS                                                              \
@@ -297,6 +309,18 @@ using sign_elem_t = std::conditional_t<is_glsl_v<Lg>, A, std::int32_t>;
     SHADER_MATH_INLINE auto name(const A& a, const B& b) {                              \
         using T_ = ::shader_math::detail::scalar_call_t<A, B>;                          \
         return name(SHADER_MATH_SCALAR_LANE(T_, a), SHADER_MATH_SCALAR_LANE(T_, b))[0]; \
+    }
+#define SHADER_MATH_SCALAR_FN2_BY(name, scalar, cond)                                   \
+    template <class A, class B>                                                         \
+        requires(::shader_math::detail::ScalarCall<A, B> && cond && requires(const A& a, const B& b) { \
+            name(::shader_math::detail::lane_of<lang_tag, A, B>(a),  \
+                 ::shader_math::detail::lane_of<lang_tag, A, B>(b)); \
+        })                                                                              \
+    SHADER_MATH_INLINE auto name(const A& a, const B& b) {                              \
+        using T_ = std::remove_cvref_t<decltype(                                        \
+            name(::shader_math::detail::lane_of<lang_tag, A, B>(a),                     \
+                 ::shader_math::detail::lane_of<lang_tag, A, B>(b))[0])>;               \
+        return ::shader_math::detail::core::scalar<T_>(static_cast<T_>(a), static_cast<T_>(b)); \
     }
 #define SHADER_MATH_SCALAR_FN3(name) SHADER_MATH_SCALAR_FN3_IF(name, true)
 #define SHADER_MATH_SCALAR_FN3_IF(name, cond) \
@@ -353,29 +377,48 @@ namespace core {
     }
 
 SM_DETAIL_SCALAR_FN1(abs)
-SM_DETAIL_SCALAR_FN1(acos)
-SM_DETAIL_SCALAR_FN1(asin)
-SM_DETAIL_SCALAR_FN1(atan)
 SM_DETAIL_SCALAR_FN1(ceil)
-SM_DETAIL_SCALAR_FN1(cos)
-SM_DETAIL_SCALAR_FN1(cosh)
 SM_DETAIL_SCALAR_FN1(degrees)
-SM_DETAIL_SCALAR_FN1(exp)
-SM_DETAIL_SCALAR_FN1(exp2)
 SM_DETAIL_SCALAR_FN1(floor)
-SM_DETAIL_SCALAR_FN1(log)
-SM_DETAIL_SCALAR_FN1(log2)
 SM_DETAIL_SCALAR_FN1(radians)
 SM_DETAIL_SCALAR_FN1(sign)
-SM_DETAIL_SCALAR_FN1(sin)
-SM_DETAIL_SCALAR_FN1(sinh)
 SM_DETAIL_SCALAR_FN1(sqrt)
-SM_DETAIL_SCALAR_FN1(tan)
-SM_DETAIL_SCALAR_FN1(tanh)
 SM_DETAIL_SCALAR_FN1(trunc)
+// The transcendental functions have a path of their own for a scalar
+#define SM_DETAIL_SCALAR_LIBM(name)                                                          \
+    template <class A>                                                                       \
+        requires(ScalarCall<A> && requires(const A& a) {                                     \
+            name(lane_of<scalar_lane_t<A>, A>(a));                                           \
+        })                                                                                   \
+    SHADER_MATH_INLINE auto name(const A& a) {                                               \
+        using T_ = std::remove_cvref_t<decltype(name(lane_of<scalar_lane_t<A>, A>(a))[0])>;  \
+        return name##_scalar<T_>(static_cast<T_>(a));                                        \
+    }
+SM_DETAIL_SCALAR_LIBM(acos)
+SM_DETAIL_SCALAR_LIBM(asin)
+SM_DETAIL_SCALAR_LIBM(atan)
+SM_DETAIL_SCALAR_LIBM(cos)
+SM_DETAIL_SCALAR_LIBM(cosh)
+SM_DETAIL_SCALAR_LIBM(exp)
+SM_DETAIL_SCALAR_LIBM(exp2)
+SM_DETAIL_SCALAR_LIBM(log)
+SM_DETAIL_SCALAR_LIBM(log2)
+SM_DETAIL_SCALAR_LIBM(sin)
+SM_DETAIL_SCALAR_LIBM(sinh)
+SM_DETAIL_SCALAR_LIBM(tan)
+SM_DETAIL_SCALAR_LIBM(tanh)
+#undef SM_DETAIL_SCALAR_LIBM
+template <class A, class B>
+    requires(ScalarCall<A, B> && requires(const A& a, const B& b) {
+        pow(lane_of<scalar_lane_t<A, B>, A, B>(a), lane_of<scalar_lane_t<A, B>, A, B>(b));
+    })
+SHADER_MATH_INLINE auto pow(const A& a, const B& b) {
+    using T = std::remove_cvref_t<decltype(
+        pow(lane_of<scalar_lane_t<A, B>, A, B>(a), lane_of<scalar_lane_t<A, B>, A, B>(b))[0])>;
+    return pow_scalar<T>(static_cast<T>(a), static_cast<T>(b));
+}
 SM_DETAIL_SCALAR_FN2(max, (FnScalars<hlsl::lang_tag, A, B>))
 SM_DETAIL_SCALAR_FN2(min, (FnScalars<hlsl::lang_tag, A, B>))
-SM_DETAIL_SCALAR_FN2(pow, true)
 SM_DETAIL_SCALAR_FN2(step, (FnScalars<hlsl::lang_tag, A, B>))
 SM_DETAIL_SCALAR_FN3(clamp, (FnScalars<hlsl::lang_tag, A, B, C>))
 SM_DETAIL_SCALAR_FN3(smoothstep, (FnScalars<hlsl::lang_tag, A, B, C>))
@@ -396,11 +439,32 @@ SHADER_MATH_INLINE T round_lane(T a) {
 }
 
 // geometric functions on scalars (one-component vectors)
+// whether a function of one half computes in float, each step rounded, rather than
+// with the half type, whose every operation converts (two or three calls without F16C)
+#if defined(SHADER_MATH_HAS_HALF) && defined(SHADER_MATH_ISA_SSE2)
+template <class T>
+inline constexpr bool half_scalar_in_float = is_half_elem_v<T>;
+#else
+template <class T>
+inline constexpr bool half_scalar_in_float = false;
+#endif
+// ... and where the plain expression is no faster: with F16C on gcc, and on clang,
+// which turns a loop of it into vectors
+#if (defined(__GNUC__) || defined(__clang__)) && defined(SHADER_MATH_HAS_F16C)
+template <class T>
+inline constexpr bool half_scalar_steps = false;
+#else
+template <class T>
+inline constexpr bool half_scalar_steps = half_scalar_in_float<T>;
+#endif
 template <class A, class B>
     requires(FloatScalarCall<A, B> && FnScalars<hlsl::lang_tag, A, B>)
 SHADER_MATH_INLINE auto dot(const A& a, const B& b) {
     using T = scalar_call_t<A, B>;
-    return static_cast<T>(static_cast<T>(a) * static_cast<T>(b));
+    if constexpr (half_scalar_in_float<T>)
+        return scalar_from_f32<T>(scalar_to_f32(static_cast<T>(a)) * scalar_to_f32(static_cast<T>(b)));
+    else
+        return static_cast<T>(static_cast<T>(a) * static_cast<T>(b));
 }
 template <class A>
     requires GlslDoubleOrFloatScalarCall<A>
@@ -411,7 +475,10 @@ template <class A, class B>
     requires(GlslDoubleOrFloatScalarCall<A, B> && FnScalars<hlsl::lang_tag, A, B>)
 SHADER_MATH_INLINE auto distance(const A& a, const B& b) {
     using T = scalar_call_t<A, B>;
-    return abs(static_cast<T>(static_cast<T>(a) - static_cast<T>(b)));
+    if constexpr (half_scalar_in_float<T>)
+        return scalar_from_f32<T>(std::fabs(scalar_to_f32(static_cast<T>(a)) - scalar_to_f32(static_cast<T>(b))));
+    else
+        return abs(static_cast<T>(static_cast<T>(a) - static_cast<T>(b)));
 }
 // normalize / reflect / refract / faceforward compute in scalars: on a splat
 // lane the vector forms would count the value once per lane
@@ -420,7 +487,12 @@ template <class A>
 SHADER_MATH_INLINE auto normalize(const A& a) {
     using T = scalar_call_t<A>;
     const T v = static_cast<T>(a);
-    return static_cast<T>(v / abs(v));
+    if constexpr (half_scalar_in_float<T>) {
+        const float f = scalar_to_f32(v);
+        return scalar_from_f32<T>(f / std::fabs(f));
+    } else {
+        return static_cast<T>(v / abs(v));
+    }
 }
 template <class A, class B>
     requires(GlslDoubleOrFloatScalarCall<A, B> && FnScalars<hlsl::lang_tag, A, B>)
@@ -428,7 +500,17 @@ SHADER_MATH_INLINE auto reflect(const A& i0, const B& n0) {
     using T = scalar_call_t<A, B>;
     const T i = static_cast<T>(i0);
     const T n = static_cast<T>(n0);
-    return static_cast<T>(i - n * (T(2.0f) * (n * i)));
+    if constexpr (half_scalar_steps<T>) {
+        using H = half_steps<vops<T>>;
+        const freg x = ops::splat(scalar_to_f32(i)), y = ops::splat(scalar_to_f32(n));
+        const freg d = H::mul(y, x);
+        return scalar_from_f32<T>(ops::lane(ops::sub(x, H::mul(y, H::add(d, d))), 0));
+    } else if constexpr (is_half_elem_v<T>) {  // (each step in half, as in refract)
+        const T d = n * i, c = d + d, nc = n * c;
+        return static_cast<T>(i - nc);
+    } else {
+        return static_cast<T>(i - n * (T(2.0f) * (n * i)));
+    }
 }
 template <class A, class B, class S>
     requires(GlslDoubleOrFloatScalarCall<A, B, S> && FnScalars<hlsl::lang_tag, A, B, S>)
@@ -437,14 +519,34 @@ SHADER_MATH_INLINE auto refract(const A& i0, const B& n0, const S& eta0) {
     const T i = static_cast<T>(i0);
     const T n = static_cast<T>(n0);
     const T eta = static_cast<T>(eta0);
-    const T d = n * i;
-    const T k = T(1.0f) - eta * eta * (T(1.0f) - d * d);
-    if (k < T(0.0f)) return T(0.0f);
-    if constexpr (std::is_same_v<T, double>)
-        return i * eta - n * (eta * d + std::sqrt(k));
-    else {
-        const T root = static_cast<T>(std::sqrt(static_cast<float>(k)));
-        return static_cast<T>(i * eta - n * (eta * d + root));
+    if constexpr (half_scalar_in_float<T>) {
+        using H = half_steps<vops<T>>;
+        const freg x = ops::splat(scalar_to_f32(i)), y = ops::splat(scalar_to_f32(n)), e = ops::splat(scalar_to_f32(eta));
+        const freg one = ops::splat(1.0f), d = H::mul(y, x);
+        const freg k = H::sub(one, H::mul(H::mul(e, e), H::sub(one, H::mul(d, d))));
+        if (ops::lane(k, 0) < 0.0f) return T(0.0f);
+        const freg c = H::add(H::mul(e, d), H::sqrt(k));
+        return scalar_from_f32<T>(ops::lane(ops::sub(H::mul(x, e), H::mul(y, c)), 0));
+    } else {
+        const T d = n * i;
+        if constexpr (is_half_elem_v<T>) {
+            // a variable for each step: within an expression _Float16 may keep the
+            // excess precision of float, which a GPU does not
+            const T dd = d * d, ee = eta * eta, rest = T(1.0f) - dd, er = ee * rest, k = T(1.0f) - er;
+            if (k < T(0.0f)) return T(0.0f);
+            const T root = static_cast<T>(std::sqrt(static_cast<float>(k)));
+            const T ed = eta * d, c = ed + root, ie = i * eta, nc = n * c;
+            return static_cast<T>(ie - nc);
+        } else {
+            const T k = T(1.0f) - eta * eta * (T(1.0f) - d * d);
+            if (k < T(0.0f)) return T(0.0f);
+            if constexpr (std::is_same_v<T, double>)
+                return i * eta - n * (eta * d + std::sqrt(k));
+            else {
+                const T root = static_cast<T>(std::sqrt(static_cast<float>(k)));
+                return static_cast<T>(i * eta - n * (eta * d + root));
+            }
+        }
     }
 }
 template <class A, class B, class C>
@@ -452,7 +554,13 @@ template <class A, class B, class C>
 SHADER_MATH_INLINE auto faceforward(const A& n0, const B& i, const C& nref) {
     using T = scalar_call_t<A, B, C>;
     const T n = static_cast<T>(n0);
-    return static_cast<T>(static_cast<T>(nref) * static_cast<T>(i) < T(0.0f) ? n : -n);
+    if constexpr (half_scalar_steps<T>) {
+        const freg p = ops::splat(scalar_to_f32(static_cast<T>(nref)) * scalar_to_f32(static_cast<T>(i)));
+        return ops::lane(vops<T>::rounded(p), 0) < 0.0f ? n : -n;
+    } else {
+        const T p = static_cast<T>(nref) * static_cast<T>(i);  // (a variable, as in refract)
+        return static_cast<T>(p < T(0.0f) ? n : -n);
+    }
 }
 // modf(x, out ip); under its own name, because ADL would find a modf here next
 // to the language's own (v.x and the software half are types of detail)

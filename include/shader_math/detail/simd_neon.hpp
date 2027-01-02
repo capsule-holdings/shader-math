@@ -269,6 +269,23 @@ struct int_ops {
             return vreinterpretq_s32_u32(vshlq_u32(vreinterpretq_u32_s32(a), c));
     }
 
+    // int_lane's bit functions on four lanes
+    static SHADER_MATH_INLINE ireg popcount(ireg x) {
+        return vreinterpretq_s32_u32(vpaddlq_u16(vpaddlq_u8(vcntq_u8(vreinterpretq_u8_s32(x)))));
+    }
+    static SHADER_MATH_INLINE ireg reverse(ireg x) {
+        return vreinterpretq_s32_u8(vrev32q_u8(vrbitq_u8(vreinterpretq_u8_s32(x))));
+    }
+    static SHADER_MATH_INLINE ireg high_bit(ireg x) {
+        if constexpr (Signed) x = veorq_s32(x, vshrq_n_s32(x, 31));
+        return vsubq_s32(vdupq_n_s32(31), vclzq_s32(x));
+    }
+    // the number of zeros below it is that above it in the reversed lane
+    static SHADER_MATH_INLINE ireg low_bit(ireg x) {
+        const int32x4_t n = vclzq_s32(reverse(x));
+        return vorrq_s32(n, vreinterpretq_s32_u32(vceqq_s32(x, vdupq_n_s32(0))));
+    }
+
     // m ? a : b, per lane
     static SHADER_MATH_INLINE ireg sel(mreg m, ireg a, ireg b) { return vbslq_s32(m, a, b); }
 

@@ -99,6 +99,12 @@ struct ops {
         return _mm_xor_ps(a, _mm_set1_ps(-0.0f));
 #endif
     }
+#if !defined(__GNUC__) || defined(__clang__)  // (gcc: see neg)
+    // m ? a : -a
+    static SHADER_MATH_INLINE freg neg_unless(mreg m, freg a) {
+        return _mm_xor_ps(a, _mm_andnot_ps(m, _mm_set1_ps(-0.0f)));
+    }
+#endif
     // a*b + c: single rounding with FMA3, two roundings on plain SSE2
     static SHADER_MATH_INLINE freg fmadd(freg a, freg b, freg c) {
 #if defined(SHADER_MATH_HAS_FMA)
@@ -286,6 +292,34 @@ struct int_ops {
         const ireg by_zero = _mm_cmpeq_epi32(b, _mm_setzero_si128());
         return _mm_or_si128(sub(a, mul(quotient(a, b, by_zero), b)), by_zero);
     }
+    // a / s and a % s. For |s| > 1 every quotient is an int, so that it takes one
+    // multiplication in double; scaled up as in quotient below.
+    template <bool Rem>
+    static SHADER_MATH_INLINE ireg divide_by(ireg a, T s) {
+#if defined(__clang__)
+        // (clang finds an integer multiplication for a constant)
+        if (__builtin_constant_p(s)) return Rem ? rem(a, splat(s)) : div(a, splat(s));
+#endif
+        if (s == T(0)) return splat(static_cast<T>(-1));
+        if (s == T(1)) return Rem ? zero() : a;
+        if constexpr (Signed)
+            if (s == T(-1)) return Rem ? zero() : neg(a);
+        const double inverse = (1.0 + 0x1p-45) / static_cast<double>(s);
+        // unsigned ones through a shift by 2^31
+        const ireg x = Signed ? a : _mm_xor_si128(a, _mm_set1_epi32(INT32_MIN));
+#if defined(SHADER_MATH_HAS_D256)
+        const vex::d256 wide = vex::d_from_i32(x), by = vex::d_splat(inverse);
+        const ireg q = vex::d_truncate(vex::d_mul(Signed ? wide : vex::d_add(wide, vex::d_splat(2147483648.0)), by));
+#else
+        const auto two = [&](ireg v) {
+            const __m128d wide = _mm_cvtepi32_pd(v);
+            return _mm_cvttpd_epi32(
+                _mm_mul_pd(Signed ? wide : _mm_add_pd(wide, _mm_set1_pd(2147483648.0)), _mm_set1_pd(inverse)));
+        };
+        const ireg q = _mm_unpacklo_epi64(two(x), two(_mm_unpackhi_epi64(x, x)));
+#endif
+        return Rem ? sub(a, mul(q, splat(s))) : q;
+    }
     static SHADER_MATH_INLINE bool known(ireg b) {
 #if defined(__GNUC__) || defined(__clang__)
         const T x = lane_c<0>(b), y = lane_c<1>(b), z = lane_c<2>(b), w = lane_c<3>(b);
@@ -361,6 +395,9 @@ struct int_ops {
         // the count modulo 32, as int_lane has it (the instruction gives 0 from 32 on)
         return vex::sllv(a, _mm_and_si128(n, _mm_set1_epi32(31)));
 #else
+#if !defined(__clang__)  // (which finds a form of its own for the lanes)
+        if (!known(n)) return shift_each(n, [a](__m128i c) { return _mm_sll_epi32(a, c); });
+#endif
         std::uint32_t x[4], c[4];
         _mm_storeu_si128(reinterpret_cast<__m128i*>(x), a);
         _mm_storeu_si128(reinterpret_cast<__m128i*>(c), n);
@@ -378,6 +415,15 @@ struct int_ops {
         else
             return vex::srlv(a, c);
 #else
+#if !defined(__clang__)
+        if (!known(n))
+            return shift_each(n, [a](__m128i c) {
+                if constexpr (Signed)
+                    return _mm_sra_epi32(a, c);
+                else
+                    return _mm_srl_epi32(a, c);
+            });
+#endif
         T x[4];
         std::uint32_t c[4];
         store4(a, x);
@@ -389,6 +435,66 @@ struct int_ops {
             return set(int_lane::shr_u(x[0], c[0]), int_lane::shr_u(x[1], c[1]),
                        int_lane::shr_u(x[2], c[2]), int_lane::shr_u(x[3], c[3]));
 #endif
+    }
+
+    // one count from 0 to 32 for all lanes, without sign
+    static SHADER_MATH_INLINE ireg shl_all(ireg a, int n) { return _mm_sll_epi32(a, _mm_cvtsi32_si128(n)); }
+    static SHADER_MATH_INLINE ireg shr_all(ireg a, int n) { return _mm_srl_epi32(a, _mm_cvtsi32_si128(n)); }
+
+    // int_lane's bit functions on four lanes
+    static SHADER_MATH_INLINE ireg popcount(ireg x) {
+        const __m128i n4 = _mm_set1_epi8(0x0F);
+#if defined(SHADER_MATH_HAS_SSE41)
+        const __m128i count = _mm_setr_epi8(0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4);
+        x = _mm_add_epi8(_mm_shuffle_epi8(count, _mm_and_si128(x, n4)),
+                         _mm_shuffle_epi8(count, _mm_and_si128(_mm_srli_epi16(x, 4), n4)));
+#else
+        x = _mm_sub_epi8(x, _mm_and_si128(_mm_srli_epi16(x, 1), _mm_set1_epi8(0x55)));
+        const __m128i n2 = _mm_set1_epi8(0x33);
+        x = _mm_add_epi8(_mm_and_si128(x, n2), _mm_and_si128(_mm_srli_epi16(x, 2), n2));
+        x = _mm_and_si128(_mm_add_epi8(x, _mm_srli_epi16(x, 4)), n4);
+#endif
+        // the sum of the four bytes
+        x = _mm_add_epi16(_mm_srli_epi16(x, 8), _mm_and_si128(x, _mm_set1_epi16(0x00FF)));
+        return _mm_madd_epi16(x, _mm_set1_epi16(1));
+    }
+    static SHADER_MATH_INLINE ireg reverse(ireg x) {
+        const __m128i n4 = _mm_set1_epi8(0x0F);
+#if defined(SHADER_MATH_HAS_SSE41)
+        const __m128i low = _mm_setr_epi8(0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15);
+        x = _mm_or_si128(_mm_slli_epi16(_mm_shuffle_epi8(low, _mm_and_si128(x, n4)), 4),
+                         _mm_shuffle_epi8(low, _mm_and_si128(_mm_srli_epi16(x, 4), n4)));
+        return _mm_shuffle_epi8(x, _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12));
+#else
+        const __m128i n1 = _mm_set1_epi8(0x55), n2 = _mm_set1_epi8(0x33);
+        x = _mm_or_si128(_mm_and_si128(_mm_srli_epi16(x, 1), n1), _mm_slli_epi16(_mm_and_si128(x, n1), 1));
+        x = _mm_or_si128(_mm_and_si128(_mm_srli_epi16(x, 2), n2), _mm_slli_epi16(_mm_and_si128(x, n2), 2));
+        x = _mm_or_si128(_mm_and_si128(_mm_srli_epi16(x, 4), n4), _mm_slli_epi16(_mm_and_si128(x, n4), 4));
+        x = _mm_or_si128(_mm_srli_epi16(x, 8), _mm_slli_epi16(x, 8));
+        return _mm_or_si128(_mm_srli_epi32(x, 16), _mm_slli_epi32(x, 16));
+#endif
+    }
+    // the highest bit, in signed lanes the highest that differs from the sign;
+    // -1 where there is none
+    static SHADER_MATH_INLINE ireg high_bit(ireg x) {
+        if constexpr (Signed) x = _mm_xor_si128(x, _mm_srai_epi32(x, 31));
+        // without the bit below it, so that the conversion does not round up
+        return exponent(_mm_andnot_si128(_mm_srli_epi32(x, 1), x));
+    }
+    static SHADER_MATH_INLINE ireg low_bit(ireg x) {
+        return exponent(_mm_and_si128(x, _mm_sub_epi32(_mm_setzero_si128(), x)));
+    }
+    // the 64-bit products, as their high and low halves
+    static SHADER_MATH_INLINE void mul_wide(ireg a, ireg b, ireg& hi, ireg& lo) {
+        const __m128i even = _mm_mul_epu32(a, b);
+        const __m128i odd = _mm_mul_epu32(_mm_srli_epi64(a, 32), _mm_srli_epi64(b, 32));
+        lo = _mm_unpacklo_epi32(_mm_shuffle_epi32(even, _MM_SHUFFLE(0, 0, 2, 0)),
+                                _mm_shuffle_epi32(odd, _MM_SHUFFLE(0, 0, 2, 0)));
+        hi = _mm_unpacklo_epi32(_mm_shuffle_epi32(even, _MM_SHUFFLE(0, 0, 3, 1)),
+                                _mm_shuffle_epi32(odd, _MM_SHUFFLE(0, 0, 3, 1)));
+        if constexpr (Signed)
+            hi = _mm_sub_epi32(hi, _mm_add_epi32(_mm_and_si128(_mm_srai_epi32(a, 31), b),
+                                                 _mm_and_si128(_mm_srai_epi32(b, 31), a)));
     }
 
     // m ? a : b, per lane
@@ -498,6 +604,23 @@ struct int_ops {
     static SHADER_MATH_INLINE ireg from_mask(mreg m) { return _mm_castps_si128(m); }
 
 private:
+    // log2 of lanes with one bit set (two next to each other at most), from the
+    // exponent of a float; bit 31 converts as a negative number. -1 for 0.
+    static SHADER_MATH_INLINE ireg exponent(ireg x) {
+        const __m128i e = _mm_srli_epi32(_mm_castps_si128(_mm_cvtepi32_ps(x)), 23);
+        // (on 16-bit lanes: SSE2 has no 32-bit minimum)
+        return _mm_max_epi16(_mm_sub_epi32(_mm_min_epi16(e, _mm_set1_epi32(127 + 31)), _mm_set1_epi32(127)),
+                             _mm_set1_epi32(-1));
+    }
+    // f(count), which shifts all lanes by one count, for the count of each lane
+    template <class F>
+    static SHADER_MATH_INLINE ireg shift_each(ireg n, F f) {
+        const __m128i c = _mm_and_si128(n, _mm_set1_epi32(31));
+        const __m128i s0 = f(_mm_and_si128(c, _mm_setr_epi32(-1, 0, 0, 0))), s1 = f(_mm_srli_epi64(c, 32));
+        const __m128i s2 = f(_mm_unpackhi_epi32(c, _mm_setzero_si128())), s3 = f(_mm_srli_si128(c, 12));
+        return _mm_castps_si128(_mm_shuffle_ps(_mm_castsi128_ps(_mm_unpacklo_epi64(s0, s1)),
+                                               _mm_castsi128_ps(_mm_unpackhi_epi64(s2, s3)), _MM_SHUFFLE(3, 0, 3, 0)));
+    }
     // a > b; unsigned lanes compare as signed after flipping the sign bit
     static SHADER_MATH_INLINE __m128i gt(ireg a, ireg b) {
         if constexpr (Signed) {

@@ -5,6 +5,7 @@
 // mixed-precision operations, and explicit instantiations.
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <type_traits>
 
@@ -531,9 +532,78 @@ void test_scalar_double_priority() {
     CHECK_EQD(min(ds, 2), 0.25);
 }
 
+// Each lane of r as the bits that are in memory, a NaN as one pattern. MSVC
+// (19.44, /arch:AVX and up) read another lane here after _mm256_set_pd or
+// _mm_set_pd; the form of the two loops and of the test matters for that.
+template <int R, int C, class M>
+void hash_lanes(std::uint64_t& h, M& m) {
+    for (int r = 0; r < R; ++r)
+        for (int c = 0; c < C; ++c) {
+            double x = reinterpret_cast<double*>(&m)[r * 4 + c];
+            std::uint64_t u = 0;
+            if (x != x) u = 0x7ff8;
+            else std::memcpy(&u, &x, sizeof x);
+            h = (h ^ u) * 1099511628211ull;
+        }
+}
+std::uint64_t random_state;
+double random_lane() {
+    random_state ^= random_state << 13;
+    random_state ^= random_state >> 7;
+    random_state ^= random_state << 17;
+    if (random_state % 64 == 0) return std::numeric_limits<double>::quiet_NaN();
+    return static_cast<double>(static_cast<std::int64_t>(random_state)) * (1.0 / (1ull << (40 + (random_state >> 3) % 20)));
+}
+template <class M>
+void random_lanes(M& m, int n) {
+    double* p = reinterpret_cast<double*>(&m);
+    for (int i = 0; i < n; ++i) p[i] = random_lane();
+}
+template <class V, class F>
+std::uint64_t hash_results(F f) {
+    random_state = 88172645463325252ull;
+    std::uint64_t h = 1469598103934665603ull;
+    static V a, r;
+    for (int i = 0; i < 500; ++i) {
+        random_lanes(a, 4);
+        r = f(a);
+        hash_lanes<1, V::size_v>(h, r);
+    }
+    return h;
+}
+template <class V, class F>
+std::uint64_t hash_expected(F f) {
+    random_state = 88172645463325252ull;
+    std::uint64_t h = 1469598103934665603ull;
+    for (int i = 0; i < 500; ++i) {
+        double p[4];
+        for (double& x : p) x = random_lane();
+        for (int k = 0; k < V::size_v; ++k) {
+            const double x = f(p, k);
+            std::uint64_t u = 0x7ff8;
+            if (x == x) std::memcpy(&u, &x, sizeof x);
+            h = (h ^ u) * 1099511628211ull;
+        }
+    }
+    return h;
+}
+void test_read_back() {
+    using namespace shader_math::hlsl;
+    const auto cut = [](const double* p, int k) {
+        return static_cast<double>(shader_math::detail::int_lane::f2int<std::int32_t>(p[k]));
+    };
+    const auto sgn = [](const double* p, int k) { return p[k] > 0 ? 1.0 : p[k] < 0 ? -1.0 : 0.0; };
+    CHECK(hash_results<double4>([](const double4& a) { return double4(int4(a)); }) == hash_expected<double4>(cut));
+    CHECK(hash_results<double3>([](const double3& a) { return double3(int3(a)); }) == hash_expected<double3>(cut));
+    CHECK(hash_results<double4>([](const double4& a) { return double4(sign(a)); }) == hash_expected<double4>(sgn));
+    CHECK(hash_results<double4>([](const double4& a) { return double4(a.x + 1.0); }) ==
+          hash_expected<double4>([](const double* p, int) { return p[0] + 1.0; }));
+}
+
 }  // namespace
 
 void test_double() {
+    test_read_back();
     test_layout_and_f2int();
     test_hlsl_double();
     test_glsl_double();

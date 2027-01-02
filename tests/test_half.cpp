@@ -446,7 +446,274 @@ static void test_half_select_matrix() {
     }
 }
 
+// The geometric functions against float computation where every step is rounded
+// to half, as a GPU computes them.
+static float in_half(float f) { return d::half_bits::to_f32(d::half_bits::from_f32(f)); }
+static bool same_half(float a, float b) {
+    if (a != a || b != b) return a != a && b != b;
+    return a == b && std::signbit(a) == std::signbit(b);
+}
+template <int N, class V>
+static void half_geometry(std::uint32_t& state) {
+    using H = d::half_t;
+    const auto r = in_half;
+    const auto random = [&](int mode) {
+        state = state * 1664525u + 1013904223u;
+        const std::uint32_t b = state >> 12;
+        // any bits, or exponents around 1
+        const std::uint32_t h = mode == 0 ? b & 0xFFFFu : (b & 0x83FFu) | ((12u + (b >> 16) % 6u) << 10);
+        return d::half_bits::to_f32(static_cast<unsigned short>(h));
+    };
+    for (int t = 0; t < 2000; ++t) {
+        float a[N], b[N], c[N];
+        V va, vb, vc;
+        for (int i = 0; i < N; ++i) {
+            a[i] = random(t % 4), b[i] = random(t % 4), c[i] = random(t % 4);
+            va[i] = H(a[i]), vb[i] = H(b[i]), vc[i] = H(c[i]);
+        }
+        const float eta = random(1);
+        const auto dot = [&](const float* x, const float* y) {
+            float p[4];
+            for (int i = 0; i < N; ++i) p[i] = r(x[i] * y[i]);
+            const float xy = r(p[0] + p[1]);
+            return N == 2 ? xy : N == 3 ? r(xy + p[2]) : r(xy + r(p[2] + p[N - 1]));
+        };
+        const float ab = dot(a, b), len = r(std::sqrt(dot(a, a)));
+        const float k = r(1.0f - r(r(eta * eta) * r(1.0f - r(ab * ab))));
+        const float s = r(r(eta * ab) + r(std::sqrt(k)));
+        const V unit = h::normalize(va), mirror = h::reflect(va, vb), bent = h::refract(va, vb, H(eta)), front = h::faceforward(va, vb, vc);
+        bool ok = same_half(static_cast<float>(h::dot(va, vb)), ab) && same_half(static_cast<float>(h::length(va)), len);
+        for (int i = 0; i < N; ++i) {
+            ok = ok && same_half(static_cast<float>(H(unit[i])), r(a[i] / len));
+            ok = ok && same_half(static_cast<float>(H(mirror[i])), r(a[i] - r(b[i] * r(2.0f * ab))));
+            ok = ok && same_half(static_cast<float>(H(bent[i])), k < 0.0f ? 0.0f : r(r(a[i] * eta) - r(b[i] * s)));
+            ok = ok && same_half(static_cast<float>(H(front[i])), dot(c, b) < 0.0f ? a[i] : -a[i]);
+        }
+        if constexpr (N == 3) {
+            const V x = h::cross(va, vb);
+            for (int i = 0; i < 3; ++i) {
+                const int p = (i + 1) % 3, q = (i + 2) % 3;
+                ok = ok && same_half(static_cast<float>(H(x[i])), r(r(a[p] * b[q]) - r(a[q] * b[p])));
+            }
+        }
+        // one component
+        ok = ok && same_half(static_cast<float>(H(h::dot(H(a[0]), H(b[0])))), r(a[0] * b[0]));
+        ok = ok && same_half(static_cast<float>(H(h::distance(H(a[0]), H(b[0])))), std::fabs(r(a[0] - b[0])));
+        ok = ok && same_half(static_cast<float>(H(h::normalize(H(a[0])))), r(a[0] / std::fabs(a[0])));
+        ok = ok && same_half(static_cast<float>(H(h::faceforward(H(a[0]), H(b[0]), H(c[0])))), r(c[0] * b[0]) < 0.0f ? a[0] : -a[0]);
+        const float n = r(b[0] * a[0]), k1 = r(1.0f - r(r(eta * eta) * r(1.0f - r(n * n))));
+        const float s1 = r(r(eta * n) + r(std::sqrt(k1)));
+        ok = ok && same_half(static_cast<float>(H(h::reflect(H(a[0]), H(b[0])))), r(a[0] - r(b[0] * r(2.0f * n))));
+        ok = ok && same_half(static_cast<float>(H(h::refract(H(a[0]), H(b[0]), H(eta)))),
+                             k1 < 0.0f ? 0.0f : r(r(a[0] * eta) - r(b[0] * s1)));
+        CHECK(ok);
+    }
+}
+// A half whose operations each round, for the matrix functions written on the elements
+struct stepped {
+    float v = 0.0f;
+    stepped() = default;
+    explicit stepped(float f) : v(f) {}
+    friend stepped operator+(stepped a, stepped b) { return stepped(in_half(a.v + b.v)); }
+    friend stepped operator-(stepped a, stepped b) { return stepped(in_half(a.v - b.v)); }
+    friend stepped operator*(stepped a, stepped b) { return stepped(in_half(a.v * b.v)); }
+    friend stepped operator/(stepped a, stepped b) { return stepped(in_half(a.v / b.v)); }
+    friend stepped operator-(stepped a) { return stepped(-a.v); }
+};
+template <int N>
+static void half_matrices(std::uint32_t& state) {
+    using H = d::half_t;
+    const auto f = [](auto x) { return static_cast<float>(H(x)); };
+    for (int t = 0; t < 3000; ++t) {
+        h::matrix<H, N, N> m;
+        h::vector<H, N> v, w;
+        stepped e[N * N], x[N], y[N], inverse[N * N], det;
+        const auto random = [&] {
+            state = state * 1664525u + 1013904223u;
+            const std::uint32_t b = state >> 12;
+            const std::uint32_t any = t % 4 == 0 ? b & 0xFFFFu : (b & 0x83FFu) | ((12u + (b >> 16) % 6u) << 10);
+            return stepped(d::half_bits::to_f32(static_cast<unsigned short>(any)));
+        };
+        for (int i = 0; i < N; ++i) {
+            x[i] = random(), y[i] = random();
+            v[i] = H(x[i].v), w[i] = H(y[i].v);
+            for (int j = 0; j < N; ++j) e[i * N + j] = random(), m[i][j] = H(e[i * N + j].v);
+        }
+        if constexpr (N == 2) det = d::det2(e), d::inv2(e, inverse);
+        if constexpr (N == 3) det = d::det3(e), d::inv3(e, inverse);
+        if constexpr (N == 4) det = d::det4(e), d::inv4(e, inverse);
+        const auto turned = h::transpose(m);
+        const auto inv = shader_math::ext::inverse(m);
+        const auto mv = h::mul(m, v);
+        const auto between = h::lerp(v, w, v), limited = h::saturate(v);
+        bool ok = same_half(f(h::determinant(m)), det.v);
+        for (int i = 0; i < N; ++i) {
+            stepped p[4];
+            for (int j = 0; j < N; ++j) {
+                p[j] = e[i * N + j] * x[j];
+                ok = ok && same_half(f(turned[j][i]), e[i * N + j].v) && same_half(f(inv[i][j]), inverse[i * N + j].v);
+            }
+            const stepped xy = p[0] + p[1];
+            ok = ok && same_half(f(mv[i]), (N == 2 ? xy : N == 3 ? xy + p[2] : xy + (p[2] + p[3])).v);
+            // (t * (b - a) + a rounds once)
+            if (x[i].v == x[i].v && y[i].v == y[i].v) {
+                ok = ok && same_half(f(between[i]), in_half(x[i].v * (y[i] - x[i]).v + x[i].v));
+                ok = ok && f(limited[i]) == (x[i].v > 1.0f ? 1.0f : x[i].v > 0.0f ? x[i].v : 0.0f);
+            }
+        }
+        CHECK(ok);
+    }
+}
+// Every half through the functions of one argument, against libm's double. A value
+// that close to the middle of two halves that it may round to either passes.
+template <class H, class F, class R>
+static void half_function(const char* name, F f, R reference) {
+    int wrong = 0;
+    for (std::uint32_t b = 0; b < 0x10000u; b += 4) {
+        h::vector<H, 4> v4;
+        h::vector<H, 3> v3;
+        h::vector<H, 2> v2;
+        float x[4];
+        for (std::uint32_t i = 0; i < 4; ++i) {
+            // (neighbours in other lanes, so that the edges meet ordinary values)
+            x[i] = d::half_bits::to_f32(static_cast<unsigned short>(i % 2 ? b + i : (b + i) ^ 0x1234u));
+            v4[int(i)] = H(x[i]);
+            if (i < 3) v3[int(i)] = H(x[i]);
+            if (i < 2) v2[int(i)] = H(x[i]);
+        }
+        const auto r4 = f(v4);
+        const auto r3 = f(v3);
+        const auto r2 = f(v2);
+        for (int i = 0; i < 4; ++i) {
+            const double e = reference(static_cast<double>(x[i]));
+            const float once = in_half(static_cast<float>(e));
+            const float low = in_half(static_cast<float>(e * (1.0 - 2e-7))), high = in_half(static_cast<float>(e * (1.0 + 2e-7)));
+            const auto good = [&](H g) {
+                const float v = static_cast<float>(g);
+                return same_half(v, once) || same_half(v, low) || same_half(v, high);
+            };
+            const bool ok = good(H(r4[i])) && (i > 2 || good(H(r3[i]))) && (i > 1 || good(H(r2[i]))) && good(H(f(H(x[i]))));
+            if (!ok && ++wrong < 4)
+                std::printf("half %s(%.9g): %.9g, expected %.9g\n", name, double(x[i]), double(static_cast<float>(H(r4[i]))), double(once));
+        }
+    }
+    CHECK(wrong == 0);
+}
+#define HALF_IMPL(name)                                      \
+    template <class V>                                        \
+    static auto g_##name(const V& x) {                        \
+        if constexpr (d::is_half_elem_v<V>)                   \
+            return d::core::name##_impl_scalar(x);                  \
+        else                                                  \
+            return d::core::name##_impl(x);                         \
+    }
+HALF_IMPL(asinh)
+HALF_IMPL(acosh)
+HALF_IMPL(atanh)
+#undef HALF_IMPL
+static void test_half_functions() {
+    using H = d::half_t;
+#define HALF_FUNCTION(ns, name) half_function<H>(#name, [](auto x) { return ns::name(x); }, [](double x) { return std::name(x); })
+    HALF_FUNCTION(h, sin);
+    HALF_FUNCTION(h, cos);
+    HALF_FUNCTION(h, tan);
+    HALF_FUNCTION(h, asin);
+    HALF_FUNCTION(h, acos);
+    HALF_FUNCTION(h, atan);
+    HALF_FUNCTION(h, sinh);
+    HALF_FUNCTION(h, cosh);
+    HALF_FUNCTION(h, tanh);
+    HALF_FUNCTION(h, exp);
+    HALF_FUNCTION(h, exp2);
+    HALF_FUNCTION(h, log);
+    HALF_FUNCTION(h, log2);
+    HALF_FUNCTION(h, log10);
+    half_function<H>("asinh", [](auto x) { return g_asinh(x); }, [](double x) { return std::asinh(x); });
+    half_function<H>("acosh", [](auto x) { return g_acosh(x); }, [](double x) { return std::acosh(x); });
+    half_function<H>("atanh", [](auto x) { return g_atanh(x); }, [](double x) { return std::fabs(x) > 1.0 ? std::nan("") : std::atanh(x); });
+#undef HALF_FUNCTION
+}
+// The functions of several steps, each rounded to half
+template <class V, int N>
+static void half_steps_of(std::uint32_t& state) {
+    using H = d::half_t;
+    const auto r = [](float v) { return in_half(v); };
+    const auto lower = [](float a, float b) { return b < a ? b : a; };
+    const auto higher = [](float a, float b) { return a < b ? b : a; };
+    for (int t = 0; t < 3000; ++t) {
+        V x, y, z;
+        float a[N], b[N], c[N];
+        for (int i = 0; i < N; ++i) {
+            const auto random = [&] {
+                state = state * 1664525u + 1013904223u;
+                const std::uint32_t k = state >> 12;
+                return d::half_bits::to_f32(static_cast<unsigned short>((k & 0x83FFu) | ((9u + (k >> 16) % 12u) << 10)));
+            };
+            a[i] = random(), b[i] = random(), c[i] = random();
+            x[i] = H(a[i]), y[i] = H(b[i]), z[i] = H(c[i]);
+        }
+        const auto f = [](auto v) { return static_cast<float>(H(v)); };
+        const V clamped = h::clamp(x, y, z), part = h::frac(x), root = h::rsqrt(h::abs(x)), one = h::rcp(x), step = h::smoothstep(y, z, x);
+        const V degrees = h::degrees(x), radians = h::radians(x), mixed(d::core::mix_core<H>(x.q_, y.q_, z.q_)), rest(d::core::mod_core<H>(x.q_, y.q_));
+        const V angle = h::atan2(x, y);
+        for (int i = 0; i < N; ++i) {
+            bool ok = same_half(f(clamped[i]), lower(higher(a[i], b[i]), c[i])) && same_half(f(part[i]), r(a[i] - std::floor(a[i])));
+            ok = ok && same_half(f(root[i]), r(1.0f / r(std::sqrt(std::fabs(a[i]))))) && same_half(f(one[i]), r(1.0f / a[i]));
+            ok = ok && same_half(f(degrees[i]), r(a[i] * r(57.2957795f))) && same_half(f(radians[i]), r(a[i] * r(0.0174532925f)));
+            const float left = r(a[i] * r(1.0f - c[i])), right = r(b[i] * c[i]);
+            ok = ok && same_half(f(mixed[i]), r(left + right));
+            const float turns = std::floor(r(a[i] / b[i])), whole = r(b[i] * turns);
+            ok = ok && same_half(f(rest[i]), r(a[i] - whole));
+            if (b[i] != c[i]) {
+                const float s = r(r(a[i] - b[i]) / r(c[i] - b[i])), u = lower(higher(s, 0.0f), 1.0f);
+                const float uu = r(u * u), v = r(3.0f - 2.0f * u);
+                ok = ok && f(step[i]) == r(uu * v);
+            }
+            const double e = std::atan2(static_cast<double>(a[i]), static_cast<double>(b[i]));
+            const float low = in_half(static_cast<float>(e * (1.0 - 2e-6))), high = in_half(static_cast<float>(e * (1.0 + 2e-6)));
+            ok = ok && (f(angle[i]) == low || f(angle[i]) == high);
+            CHECK(ok);
+        }
+    }
+}
+static void test_half_geometry() {
+    std::uint32_t state = 1;
+    half_geometry<2, h::half2>(state);
+    half_geometry<3, h::half3>(state);
+    half_geometry<4, h::half4>(state);
+    half_matrices<2>(state);
+    half_matrices<3>(state);
+    half_matrices<4>(state);
+    half_steps_of<h::half2, 2>(state);
+    half_steps_of<h::half3, 3>(state);
+    half_steps_of<h::half4, 4>(state);
+    test_half_functions();
+#if !defined(SHADER_MATH_HAS_FP16)
+    // a float rounded to half in registers and alone, around the halves and between them
+    for (std::uint32_t b = 0; b < 0x10000u; ++b) {
+        const float f = d::half_bits::to_f32(static_cast<unsigned short>(b));
+        if (f != f) continue;
+        std::uint32_t u;
+        std::memcpy(&u, &f, sizeof u);
+        const std::uint32_t near[4] = {u + 0xFFFu, u + 0x1000u, u + 0x1001u, u - 1u};
+        float x[4], y[4];
+        std::memcpy(x, near, sizeof x);
+        d::ops::store4(d::hops::rounded(d::ops::load4(x)), y);
+        d::half_t n[4];
+        d::hops::store4(d::hops::narrow(d::ops::load4(x)), n);
+        bool ok = true;
+        for (int i = 0; i < 4; ++i) {
+            const float expected = in_half(x[i]);
+            ok = ok && same_half(y[i], expected) && same_half(static_cast<float>(n[i]), expected);
+            ok = ok && same_half(static_cast<float>(d::half_t(x[i])), expected);
+        }
+        CHECK(ok);
+    }
+#endif
+}
+
 void test_half() {
+    test_half_geometry();
     test_half_select<shader_math::hlsl::half3, shader_math::hlsl::half4>();
     test_half_select<shader_math::glsl::f16vec3, shader_math::glsl::f16vec4>();
     test_half_select_matrix();
