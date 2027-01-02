@@ -673,13 +673,15 @@ HALF_NAME = re.compile(r"\b(?:half|float16_t|f16vec|f16mat|min16float|min10float
 
 def set_compiler(args):
     """What there is to know about the C++ compiler."""
-    args.env, args.no_half, args.class_half = None, False, False
+    args.env, args.no_half, args.class_half, args.no_struct_ctor = None, False, False, False
     if args.cxx:
         if conformance.is_msvc(args.cxx):
             args.env = conformance.msvc_env(args.cxx)
         probe_args = argparse.Namespace(cxx=args.cxx, env=args.env, extra=["-I" + os.path.join(ROOT, "include"), *args.extra])
         out = conformance.preprocess(probe_args, "#include <shader_math/config.hpp>\n#if defined(SHADER_MATH_HAS_HALF)\n"
-                                     "has_half\n#endif\n#if defined(SHADER_MATH_HALF_IS_FLOAT16)\nis_float16\n#endif\n")
+                                     "has_half\n#endif\n#if defined(SHADER_MATH_HALF_IS_FLOAT16)\nis_float16\n#endif\n"
+                                     "#if defined(__cpp_aggregate_paren_init)\nhas_struct_ctor\n#endif\n")
+        args.no_struct_ctor = not re.search(r"^has_struct_ctor\s*$", out, re.M)
         args.no_half = not re.search(r"^has_half\s*$", out, re.M)
         args.class_half = not args.no_half and not re.search(r"^is_float16\s*$", out, re.M)
 

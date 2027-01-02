@@ -543,6 +543,7 @@ Demo: `-DSHADER_MATH_DEMO_SDLGPU=ON` builds a sample with SDL_GPU + FBX (ufbx) +
 
 Requirements: C++20 (concepts). gcc 10+ / clang 14+ / MSVC 19.30+ / clang-cl / Apple Clang.
 gcc 10 and clang 14 are checked in CI as the minimum versions (clang 11 to 12 hit internal compiler errors, and 13 produces false warnings).
+Writing a struct as `Ray(o, d)` or `(Ray)0` in shader code is C++20 that clang has since version 16; before, write `Ray{o, d}` and `Ray{}`.
 MSVC, clang-cl and Apple Clang are checked only at the CI runners' default versions.
 
 ## Known deviations (differences from HLSL/GLSL)

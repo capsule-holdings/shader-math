@@ -1271,7 +1271,7 @@ def cpp_source(args, part, index):
         refs = [list(words(f, i)) for i in range(SETS)]
         n_in, n_out = len(inputs[0]), len(refs[0])
         params = ", ".join(f"{name} v{i}" for i, (name, _) in enumerate(f.params))
-        out += [f"static void case_{k}({params}, number* o)", "{", *[f"    {ln}" for ln in f.body],
+        out += [f"static void case_{k}({params}, number* o)", "{", *(swap_loops(f.body) if run.conformance.is_msvc(args.cxx) else [f"    {ln}" for ln in f.body]),
                 *[f"    *o++ = {e};" for e in stores(lang, f)], "}",
                 f"static const number in_{k}[] = {{{', '.join(number(x) for v in inputs for x in v)}}};",
                 f"static const number ref_{k}[] = {{{', '.join(number(x) for v in refs for x in v)}}};",
@@ -1288,14 +1288,23 @@ def cpp_source(args, part, index):
     return "\n".join(out) + f"\n}}  // namespace shader\nint run_{index}()\n{{\n{calls}    return bad;\n}}\n"
 
 
+def swap_loops(body):
+    """MSVC (19.44 to 19.51) computes v[i] = v[1 - i] * v[i] for i < 2 from the old v with /O2, also of a plain
+    array, when two elements fill a register. Its vectorizer does that."""
+    lines = "\n".join(body).split("\n")
+    # `loop` is a macro between the syntax headers, for [loop]
+    before = '#pragma push_macro("loop")\n#undef loop\n#pragma loop(no_vector)\n'
+    return [f'{before}{ln}\n#pragma pop_macro("loop")' if re.match(r"\s*for \(int i = 0; i < 2; ", ln) else ln for ln in lines]
+
+
 def show(f):
     params = ", ".join(f"{name} v{i}" for i, (name, _) in enumerate(f.params))
     return f"function {f.cid}({params}) {{\n    " + "\n    ".join(f.body) + "\n}"
 
 
 def compile_functions(args, todo, tmp):
-    """The program, and the functions that do not compile."""
-    parts, texts, rejected = run.chunks(todo, args.per_file), {}, []
+    """The program, the functions that do not compile, and those that this compiler does not take."""
+    parts, texts, rejected, unfit = run.chunks(todo, args.per_file), {}, [], []
     again = list(range(len(parts)))
     while again:
         for i in again:
@@ -1310,6 +1319,9 @@ def compile_functions(args, todo, tmp):
             if not bad:
                 run.fail_on([(rc, out)], [f"f{i}.cpp"])
             for k, why in sorted(bad.items()):
+                if run.conformance.is_msvc(args.cxx) and "C2124" in why:  # a literal / 0.0, which shaders may write
+                    unfit.append(parts[i][k].cid)
+                    continue
                 print(f"does not compile: {why[:300]}\n{show(parts[i][k])}")
                 rejected.append(parts[i][k].cid)
             parts[i] = [f for k, f in enumerate(parts[i]) if k not in bad]
@@ -1322,7 +1334,7 @@ def compile_functions(args, todo, tmp):
     srcs, exe = [f"{tmp}/main.cpp", *[f"{tmp}/f{i}.cpp" for i in range(len(parts))]], f"{tmp}/functions"
     exe += ".exe" * run.conformance.takes_cl_options(args.cxx)
     run.fail_on([run.sh(run.link_cmd(args, srcs, exe), args.env)], ["link"])
-    return exe, rejected
+    return exe, rejected, unfit
 
 
 def main():
@@ -1353,7 +1365,7 @@ def main():
     if run.conformance.is_msvc(args.cxx):  # these are operators there
         todo = [f for f in todo if not re.search(r"\b(and|or|not)\(", show(f))]
     with tempfile.TemporaryDirectory() as tmp:
-        exe, rejected = compile_functions(args, todo, tmp)
+        exe, rejected, unfit = compile_functions(args, todo, tmp)
         rc, out = run.sh([exe])
     by_id = {f.cid: f for f in made}
     bad = {}
@@ -1373,6 +1385,7 @@ def main():
         print(f"FAIL {show(f)}\n    {what} is {value}, not {ref}, with {'literals ' * (s == SETS)}{given}")
     if crashed:
         return 1
+    todo = [f for f in todo if f.cid not in unfit]
     good = len(todo) - len(bad) - len(rejected)
     print(f"{args.lang}{' special' * args.special}{' syntax' * args.syntax}, seed {args.seed}: {good}/{len(todo)} random functions match")
     return 1 if bad or rejected else 0

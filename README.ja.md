@@ -535,6 +535,7 @@ C++ に貼ったとき、DXC / glslang と同じものを受け付け・弾く�
 
 要件: C++20（concepts）。gcc 10+ / clang 14+ / MSVC 19.30+ / clang-cl / Apple Clang。
 gcc 10 と clang 14 は CI で下限として確認している（clang 11〜12 はコンパイラ内部エラー、13 は誤警告が出る）。
+シェーダーのコードで構造体を `Ray(o, d)` や `(Ray)0` と書くのは C++20 の機能で、clang は 16 から対応している。それより前では `Ray{o, d}` と `Ray{}` と書く。
 MSVC・clang-cl・Apple Clang は CI ランナーの既定版のみ確認。
 
 ## 既知の逸脱（HLSL/GLSL との差分）

@@ -43,6 +43,16 @@ Call = collections.namedtuple("Call", "title code results")
 
 
 # ---- reading the functions ---------------------------------------------------
+# groups whose order of evaluation C++ leaves open: i++ + a[i]
+UNSEQUENCED = {"order_assign_order"}
+
+
+def constructs_struct(g):
+    """S(a, b) or (S)0 of a struct of the group: C++20, which clang has since 16"""
+    names = "|".join(re.findall(r"\bstruct\s+(\w+)", g.text))
+    return bool(names) and re.search(rf"(?<!struct )\b(?:{names})\s*\(|\(\s*(?:{names})\s*\)", g.text)
+
+
 def split(text, sep):
     """text at every sep outside of brackets"""
     parts, depth = [""], 0
@@ -350,6 +360,9 @@ def main():
         ap.error("--cxx is needed")
     args.dxil = False
     args.extra = [*extra, "-DSHADER_MATH_NESTED_SWIZZLE", "-DSHADER_MATH_MATRIX_SWIZZLE", *run.operator_name_flags(args)]
+    if args.cxx and not run.conformance.takes_cl_options(args.cxx):
+        # a fused a * b + c is another number, and frac(x * 43758.5453) shows it
+        args.extra.append("-ffp-contract=off")
     run.set_compiler(args)
 
     groups = read_groups(args.lang)
@@ -376,7 +389,9 @@ def main():
         if args.no_half:
             wanted = [g for g in wanted if not run.HALF_NAME.search(g.text)]
         if run.conformance.is_msvc(args.cxx):  # these are operators there
-            wanted = [g for g in wanted if not re.search(r"\b(and|or|not)\(", g.text)]
+            wanted = [g for g in wanted if not re.search(r"\b(and|or|not)\(", g.text) and g.name not in UNSEQUENCED]
+        if args.no_struct_ctor:
+            wanted = [g for g in wanted if not constructs_struct(g)]
         if len(wanted) < len(groups):
             print(f"not compared: {len(groups) - len(wanted)} groups with what this compiler does not have")
         cpp = run_cpp(args, wanted, tmp)

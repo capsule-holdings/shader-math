@@ -174,6 +174,8 @@ python3 tests/values/random_functions.py --lang glsl --cxx g++ --opt=-O2 --seed 
 Division of integers by 0 and overflow follow [design/int_vectors.md](design/int_vectors.md) for vectors and their
 32-bit components; those of plain C++ integers are undefined, and are left out. The sign of a zero is not compared where the compiler
 changes it: with an optimizing clang, and with gcc when it fuses a product and a sum.
+MSVC (19.44 to 19.51) computes `for (int i = 0; i < 2; ++i) v[i] = v[1 - i] * v[i];` from the old `v` with `/O2`, also for a plain
+`double v[2]`, so the check turns its vectorizer off for these loops (`#pragma loop(no_vector)`). Shader code with such a loop needs the same.
 `-DSHADER_MATH_RANDOM_FUNCTIONS=300` adds the check to `ctest` (`-R random_functions`), for each language with ordinary values and with
 `--special --syntax`; `-DSHADER_MATH_RANDOM_FUNCTIONS_OPT` sets the optimization level. Eight CI jobs run it: gcc on ARM, the scalar backend
 on x64 and ARM, clang for `x86-64-v2`, the sanitizers, MSVC on x64 and ARM64, and gcc 10.

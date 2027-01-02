@@ -160,7 +160,9 @@ struct SHADER_MATH_MAY_ALIAS shader_scalar {
     shader_scalar()
         requires(!std::is_trivially_default_constructible_v<T>)
         : value_() {}
-    constexpr shader_scalar(const shader_scalar& o) : value_(o.value_) {}
+    // Trivial: MSVC evaluates the arguments of float3{f(s), f(s), f(s)} from
+    // right to left when a class with a copy constructor of its own is passed by value
+    shader_scalar(const shader_scalar&) = default;
     constexpr shader_scalar& operator=(const shader_scalar& o) {
         value_ = o.value_;
         return *this;

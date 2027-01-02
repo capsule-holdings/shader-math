@@ -2,3 +2,5 @@
 # own headers convert -1 to size_t and the like (libstdc++'s <format>).
 [implicit-conversion]
 src:*/include/c++/*
+# The functions that tests/values/random_functions.py makes convert as shaders do.
+src:*/tmp*/f*.cpp
