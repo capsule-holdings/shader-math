@@ -187,6 +187,8 @@ class Rule:
             return "lavapipe converts 64-bit integers to float through 32 bits"
         if ("h" in self.kinds or kind == "h") and any(isinstance(x, int) and abs(x) > 65504 for x in near):
             return "an integer out of half's range converts to an undefined value"
+        if not DXIL and kind in "st" and self.kinds == {"h"} and "conv" in self.c.cid and any(map(isnan, near)):
+            return "a NaN converts to an undefined integer: lavapipe gives 0 or -32768 for a half, by the CPU it runs on"
         if kind in INT_RANGE and "conv" in self.c.cid and t.outer == 0:
             lo, hi = INT_RANGE[kind]
             if not all(finite(x) and lo - 1 < x < hi + 1 for x in near):
