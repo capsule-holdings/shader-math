@@ -289,6 +289,49 @@ SHADER_MATH_INLINE vreg<T> from_f32_regs(freg f) {
         return vops<T>::narrow(f);
 }
 
+// One float or half to float and back. Without F16C compilers convert a _Float16 by
+// a call of their runtime library, which takes longer than most functions here (but
+// which keeps a NaN under -ffast-math).
+template <class T>
+SHADER_MATH_INLINE float scalar_to_f32(T a) {
+#if defined(SHADER_MATH_HALF_IS_FLOAT16) && defined(SHADER_MATH_ISA_SSE2) && !defined(SHADER_MATH_HAS_F16C) && \
+    !defined(SHADER_MATH_FINITE_MATH)
+    if constexpr (is_half_elem_v<T>)
+        return _mm_cvtss_f32(sse2_half_to_float<true>(_mm_cvtsi32_si128(__builtin_bit_cast(unsigned short, a))));
+    else
+#endif
+        return static_cast<float>(a);
+}
+// The same for a float that is used in several places. There clang keeps the half in
+// an xmm register, which it loads over an old value: a loop then waits for that.
+template <class T>
+SHADER_MATH_INLINE float scalar_to_f32_shared(T a) {
+#if defined(SHADER_MATH_HALF_IS_FLOAT16) && defined(SHADER_MATH_ISA_SSE2) && defined(__clang__) && \
+    !defined(SHADER_MATH_FINITE_MATH)
+    if constexpr (is_half_elem_v<T>) {
+        unsigned bits = __builtin_bit_cast(unsigned short, a);
+        __asm__("" : "+r"(bits));
+        const __m128i h = _mm_cvtsi32_si128(static_cast<int>(bits));
+#  if defined(SHADER_MATH_HAS_F16C)
+        return _mm_cvtss_f32(vex::half_to_float(h));
+#  else
+        return _mm_cvtss_f32(sse2_half_to_float<true>(h));
+#  endif
+    } else
+#endif
+        return scalar_to_f32(a);
+}
+template <class T>
+SHADER_MATH_INLINE T scalar_from_f32(float f) {
+#if defined(SHADER_MATH_HALF_IS_FLOAT16) && defined(SHADER_MATH_ISA_SSE2) && !defined(SHADER_MATH_HAS_F16C) && \
+    !defined(SHADER_MATH_FINITE_MATH)
+    if constexpr (is_half_elem_v<T>)
+        return __builtin_bit_cast(T, static_cast<unsigned short>(_mm_cvtsi128_si32(sse2_float_to_half<true>(_mm_set_ss(f)))));
+    else
+#endif
+        return static_cast<T>(f);
+}
+
 // Vector-like operands (vectors and swizzles of two or more components) are
 // described by vec_traits; its specializations follow the types below.
 template <class V>

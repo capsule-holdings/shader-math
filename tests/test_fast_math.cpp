@@ -158,6 +158,33 @@ int main() {
             ok = ok && static_cast<float>(h::dot(v, v)) == want && static_cast<float>(h::half(h::normalize(v).x)) > 0.99f;
         }
         CHECK(ok);
+        // the functions of one argument stay within 0.51 of the last place
+        int far = 0;
+        for (unsigned b = 0; b < 0x7C00u; b += 3) {
+            h::half3 v;
+            double x[3];
+            for (unsigned i = 0; i < 3; ++i) {
+                const float f = d::half_bits::to_f32(static_cast<unsigned short>(b + i < 0x7C00u ? b + i : 0u));
+                v[int(i)] = h::half(f), x[i] = static_cast<double>(f);
+            }
+            const auto near = [&far](h::half g, double want) {
+                if (std::fabs(want) >= 65504.0) return;
+                int e;
+                std::frexp(want, &e);
+                if (std::fabs(static_cast<double>(static_cast<float>(g)) - want) > std::ldexp(0.51, (e < -13 ? -13 : e) - 11)) ++far;
+            };
+            const h::half3 s = h::sin(v), c = h::cos(v), t = h::tan(v), a = h::atan(v), e = h::exp2(v), q = h::tanh(v),
+                           l = h::log2(h::max(v, h::half3(h::half(1e-6f))));
+            for (int i = 0; i < 3; ++i) {
+                near(s[i], std::sin(x[i])), near(c[i], std::cos(x[i])), near(t[i], std::tan(x[i])), near(a[i], std::atan(x[i]));
+                near(e[i], std::exp2(x[i])), near(q[i], std::tanh(x[i]));
+                if (x[i] > 1e-5) near(l[i], std::log2(x[i]));
+            }
+        }
+        CHECK(far == 0);
+        const h::half3 huge(d::half_bits::to_f32(0x7C00), d::half_bits::to_f32(0xFC00), 1.0f);
+        const h::half3 angle = h::atan(huge);
+        CHECK(static_cast<float>(h::half(angle.x)) > 1.57f && static_cast<float>(h::half(angle.y)) < -1.57f);
     }
 #endif
     test_hlsl();

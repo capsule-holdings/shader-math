@@ -228,12 +228,20 @@ SHADER_MATH_INLINE auto sign(const A& a) {
                                    vops<T>::sel(vops<T>::cmp_lt(v, zero), one, zero)));
 }
 
+template <class T>
+SHADER_MATH_INLINE vreg<T> clamp_core(vreg<T> x, vreg<T> lo, vreg<T> hi) {
+    using O = vops<T>;
+    if constexpr (half_in_float<T>)
+        return O::narrow(ops::min(ops::max(O::widen(x), O::widen(lo)), O::widen(hi)));
+    else
+        return O::min(O::max(x, lo), hi);
+}
 template <class A, class B, class C>
     requires(SameVec<A, B> && SameVec<A, C>)
 SHADER_MATH_INLINE auto clamp(const A& x, const B& lo, const C& hi) {
     using T = vec_elem_t<A>;
     return vec_t<A>(
-        vops<T>::min(vops<T>::max(to_vec(x).q_, to_vec(lo).q_), to_vec(hi).q_));
+        clamp_core<T>(to_vec(x).q_, to_vec(lo).q_, to_vec(hi).q_));
 }
 template <class A, class B, class C>
     requires FnMixedVec3<A, B, C>
@@ -245,9 +253,8 @@ template <class A, class SL, class SH>
     requires(FnVecScalar<SL, A> && FnVecScalar<SH, A>)
 SHADER_MATH_INLINE auto clamp(const A& x, const SL& lo, const SH& hi) {
     using T = vec_elem_t<A>;
-    return vec_t<A>(vops<T>::min(
-        vops<T>::max(to_vec(x).q_, vops<T>::splat(static_cast<T>(lo))),
-        vops<T>::splat(static_cast<T>(hi))));
+    return vec_t<A>(clamp_core<T>(to_vec(x).q_, vops<T>::splat(static_cast<T>(lo)),
+                                  vops<T>::splat(static_cast<T>(hi))));
 }
 template <class A, class SL, class SH>
     requires(FnScalarOf<SL, A> && FnScalarOf<SH, A> && PromotingScalars<A, SL, SH>)
@@ -297,8 +304,14 @@ SHADER_MATH_INLINE auto lerp_impl(const A& a, const B& b, const S& t) {
 // both ends (mix(x, y, 1) = y even when |x| is much larger than |y|).
 template <class T>
 SHADER_MATH_INLINE vreg<T> mix_core(vreg<T> x, vreg<T> y, vreg<T> a) {
-    return vops<T>::add(vops<T>::mul(x, vops<T>::sub(vops<T>::splat(T(1.0f)), a)),
-                        vops<T>::mul(y, a));
+    using O = vops<T>;
+    if constexpr (half_in_float<T>) {
+        using H = half_steps<O>;
+        const freg t = O::widen(a), rest = H::sub(ops::splat(1.0f), t);
+        return O::narrow(ops::add(H::mul(O::widen(x), rest), H::mul(O::widen(y), t)));
+    } else {
+        return O::add(O::mul(x, O::sub(O::splat(T(1.0f)), a)), O::mul(y, a));
+    }
 }
 template <class A, class B, class C>
     requires(SameFloatVec<A, B> && SameVec<A, C>)
@@ -354,12 +367,19 @@ SHADER_MATH_INLINE auto step(const S& edge, const B& x) {
 // smoothstep(lo, hi, x): undefined for lo == hi (division by zero)
 template <class T>
 SHADER_MATH_INLINE vreg<T> smoothstep_core(vreg<T> lo, vreg<T> hi, vreg<T> x) {
-    const vreg<T> d = vops<T>::div(vops<T>::sub(x, lo), vops<T>::sub(hi, lo));
-    const vreg<T> t =
-        vops<T>::min(vops<T>::max(d, vops<T>::zero()), vops<T>::splat(T(1.0f)));
+    using O = vops<T>;
     // t*t*(3 - 2t)
-    return vops<T>::mul(vops<T>::mul(t, t),
-                        vops<T>::fmadd(vops<T>::splat(T(-2.0f)), t, vops<T>::splat(T(3.0f))));
+    if constexpr (half_in_float<T>) {
+        using H = half_steps<O>;
+        const freg from = O::widen(lo);
+        const freg d = H::div(H::sub(O::widen(x), from), H::sub(O::widen(hi), from));
+        const freg t = ops::min(ops::max(d, ops::zero()), ops::splat(1.0f));
+        return O::narrow(ops::mul(H::mul(t, t), O::rounded(ops::fmadd(ops::splat(-2.0f), t, ops::splat(3.0f)))));
+    } else {
+        const vreg<T> d = O::div(O::sub(x, lo), O::sub(hi, lo));
+        const vreg<T> t = O::min(O::max(d, O::zero()), O::splat(T(1.0f)));
+        return O::mul(O::mul(t, t), O::fmadd(O::splat(T(-2.0f)), t, O::splat(T(3.0f))));
+    }
 }
 template <class A, class B, class C>
     requires(SameGlslDoubleOrFloatVec<A, B> && SameVec<A, C>)
@@ -387,7 +407,12 @@ template <class A>
 SHADER_MATH_INLINE auto fract_impl(const A& a) {
     using T = vec_elem_t<A>;
     const auto v = to_vec(a).q_;
-    return vec_t<A>(vops<T>::sub(v, vops<T>::rnd_floor(v)));
+    if constexpr (half_in_float<T>) {
+        const freg f = vops<T>::widen(v);
+        return vec_t<A>(vops<T>::narrow(ops::sub(f, ops::rnd_floor(f))));
+    } else {
+        return vec_t<A>(vops<T>::sub(v, vops<T>::rnd_floor(v)));
+    }
 }
 
 // hlsl::rcp: exact 1/x (the approximate rcpps is NOT used: its precision is
@@ -397,7 +422,10 @@ template <class A>
     requires FloatVec<A>
 SHADER_MATH_INLINE auto rcp_impl(const A& a) {
     using T = vec_elem_t<A>;
-    return vec_t<A>(vops<T>::div(vops<T>::splat(T(1.0f)), to_vec(a).q_));
+    if constexpr (half_in_float<T>)  // (the constant as a float, here and below)
+        return vec_t<A>(vops<T>::narrow(ops::div(ops::splat(1.0f), vops<T>::widen(to_vec(a).q_))));
+    else
+        return vec_t<A>(vops<T>::div(vops<T>::splat(T(1.0f)), to_vec(a).q_));
 }
 
 // hlsl::rsqrt / glsl::inversesqrt: exact 1/sqrt(x) (rsqrtps not used, as above)
@@ -405,7 +433,10 @@ template <class A>
     requires GlslDoubleOrFloatVec<A>
 SHADER_MATH_INLINE auto rsqrt_impl(const A& a) {
     using T = vec_elem_t<A>;
-    return vec_t<A>(vops<T>::div(vops<T>::splat(T(1.0f)), vops<T>::sqrt(to_vec(a).q_)));
+    if constexpr (half_in_float<T>)
+        return vec_t<A>(vops<T>::narrow(ops::div(ops::splat(1.0f), half_steps<vops<T>>::sqrt(vops<T>::widen(to_vec(a).q_)))));
+    else
+        return vec_t<A>(vops<T>::div(vops<T>::splat(T(1.0f)), vops<T>::sqrt(to_vec(a).q_)));
 }
 
 // ---- geometric functions (same meaning in both languages) ------------------

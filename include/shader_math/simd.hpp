@@ -49,6 +49,10 @@
 #if !defined(SHADER_MATH_ISA_SCALAR)
 #  include "detail/simd_math.hpp"
 #  define SHADER_MATH_HAS_SIMD_MATH 1
+#  if defined(SHADER_MATH_HAS_HALF) && !defined(_M_FP_FAST)  // (each step has to round as written)
+#    include "detail/half_math.hpp"
+#    define SHADER_MATH_HAS_HALF_MATH 1
+#  endif
 #endif
 
 // Contract check: the selected backend must satisfy the full interface,

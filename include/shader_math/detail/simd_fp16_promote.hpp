@@ -93,7 +93,13 @@ struct hops {
     // Results match static_cast bit for bit except NaN payloads (a NaN stays
     // a NaN; narrow returns the canonical quiet NaN).
     static SHADER_MATH_INLINE freg widen(hreg v) {
-        return sse2_half_to_float<false>(_mm_unpacklo_epi16(load(v), _mm_setzero_si128()));
+        __m128i h = _mm_unpacklo_epi16(load(v), _mm_setzero_si128());
+#if defined(__clang__)
+        // clang would take the signs from an interleave with an undefined register,
+        // and a loop then waited for what its previous pass had left there
+        __asm__("" : "+x"(h));
+#endif
+        return sse2_half_to_float<false>(h);
     }
     static SHADER_MATH_INLINE hreg narrow(freg f) {
         const __m128i o = sse2_float_to_half<false, true>(f);
