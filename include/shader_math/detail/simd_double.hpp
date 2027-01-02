@@ -9,6 +9,12 @@
 
 #include <cmath>
 
+#if defined(SHADER_MATH_MSVC_SLP_BUG)
+#  pragma float_control(push)
+#  pragma float_control(precise, on)
+#  pragma float_control(except, on)
+#endif
+
 namespace shader_math {
 namespace detail {
 
@@ -257,3 +263,7 @@ struct dops {
 
 }  // namespace detail
 }  // namespace shader_math
+
+#if defined(SHADER_MATH_MSVC_SLP_BUG)
+#  pragma float_control(pop)
+#endif

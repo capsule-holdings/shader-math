@@ -134,6 +134,13 @@ jobs:
             package: true
             cmake_extra: -DSHADER_MATH_STORED_VALUES=ON '-DSHADER_MATH_STORED_VALUES_OPT=-O1,-O2'
             interop_tests: stored_values
+          # Visual Studio 2026 (SHADER_MATH_MSVC_SLP_BUG in config.hpp), which
+          # Blacksmith's image does not have. GitHub-hosted, free for public repos.
+          - name: windows-x64-msvc-2026
+            runner: windows-2025
+            cxx: cl
+            cmake_extra: -DSHADER_MATH_STORED_VALUES=ON -DSHADER_MATH_STORED_VALUES_OPT=-O2
+            interop_tests: stored_values
           # MSVC detects FMA / SSE4.1 / AVX from /arch (__AVX2__ / __AVX__),
           # not from the GCC-style macros; _INIT keeps MSVC's default flags.
           - name: windows-x64-msvc-avx2

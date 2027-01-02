@@ -110,6 +110,22 @@
 #  define SHADER_MATH_FINITE_MATH 1
 #endif
 
+//   SHADER_MATH_MSVC_SLP_BUG - MSVC 19.52 (Visual Studio 2026) for x64 loses
+//                              lanes with /O2 when it joins operations on
+//                              single lanes into vector instructions:
+//                              (m * s)[0][1] of a double3x3 became
+//                              (m * s)[0][0], and v + 0.0f of the scalar
+//                              backend kept -0 in two lanes. 19.44 is right,
+//                              and so is 19.52 for ARM64. The backends that
+//                              work on single lanes turn on
+//                              float_control(except), which stops it for their
+//                              operations, also after they are inlined. It
+//                              needs float_control(precise), also under
+//                              /fp:fast.
+#if defined(_MSC_VER) && _MSC_VER >= 1950 && !defined(__clang__) && (defined(_M_X64) || defined(_M_IX86))
+#  define SHADER_MATH_MSVC_SLP_BUG 1
+#endif
+
 // What `length` becomes between the GLSL syntax headers on MSVC: its default
 // preprocessor has no __VA_OPT__, so length(v) and v.length() need one name.
 #if defined(_MSC_VER) && !defined(__clang__)
