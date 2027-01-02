@@ -277,6 +277,9 @@ void test_whole_registers() {
             const auto n = static_cast<std::uint32_t>(i * 4 + k);
             a[k] = i < kNumEdges ? kEdges[(i + k) % kNumEdges] : (n * 2654435761u) >> (n % 31);
             b[k] = kEdges[(i * 3 + k * 7) % kNumEdges] ^ (n * 40503u);
+        }
+        for (int k = 0; k < 4; ++k) {
+            const auto n = static_cast<std::uint32_t>(i * 4 + k);
             wa[k] = (static_cast<std::uint64_t>(a[k]) << 32) | b[(k + 1) % 4];
             wb[k] = i % 3 == 0 ? (static_cast<std::uint64_t>(a[k]) << 32) | b[k] : ~wa[k] >> (n % 63);
             if (i % 5 == 0) wb[k] = wa[k];
