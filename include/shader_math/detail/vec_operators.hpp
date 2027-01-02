@@ -150,9 +150,13 @@ inline constexpr bool is_vague_with_half_v =
     std::is_same_v<num_elem_t<A>, float> ||
     (std::is_integral_v<num_elem_t<A>> && sizeof(num_elem_t<A>) >= 4) ||
     std::is_same_v<std::remove_cvref_t<A>, double>;  // a literal: float in GLSL
+// ... unless an argument is a double, no literal: then all convert to double
+template <class A>
+inline constexpr bool is_typed_double_v =
+    std::is_same_v<num_elem_t<A>, double> && !std::is_same_v<std::remove_cvref_t<A>, double>;
 template <class... As>
-inline constexpr bool half_ambiguous_v =
-    (is_half_elem_v<num_elem_t<As>> || ...) && (is_vague_with_half_v<As> || ...);
+inline constexpr bool half_ambiguous_v = (is_half_elem_v<num_elem_t<As>> || ...) &&
+                                         (is_vague_with_half_v<As> || ...) && !(is_typed_double_v<As> || ...);
 // plain half and literal (or 32- / 64-bit integer) scalars, nothing else
 template <class... As>
 concept HalfWithLiteral =

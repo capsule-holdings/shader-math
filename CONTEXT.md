@@ -175,10 +175,18 @@ A three-layer approach: concepts + not declaring the overloads + the equivalent 
   takes macros, one of them for `float`. The class behind that word is `detail::shader_float`. C++ gives `c ? a : b` no type when both
   sides convert to each other: `1.0` and `v.x` convert to it, and it does not convert to `int` or `double` by itself. It converts to
   `float`: `m[0][1] = s` needs that and `c ? s : 1.0f` needs its absence. The first was chosen because the second has a workaround
-  that is valid shader code, `c ? s : float(1.0f)`, and because `s` passes to C++ functions this way. What operators, the scalar
-  functions and `dot` / `length` / `distance` give is a `shader_float` again, except HLSL's `floor` `ceil` `round` `trunc`: a C++ float,
-  for `int i = floor(s)`. HLSL's `float f = v` is implicit from a vector or a matrix, which excludes `c ? v : s`. From a swizzle it would
+  that is valid shader code, `c ? s : float(1.0f)`, and because `s` passes to C++ functions this way. What operators and functions give is
+  a `shader_value` of it: a C++ value of the element type does not convert to that, for `c ? s * 2.0f : 1.0f`. HLSL's `floor` `ceil` `round`
+  `trunc` give a `shader_whole`, which also converts to int, for `int i = floor(s) + 1`. `double` is the same class with another element
+  type (`shader_scalar<T, Lg>`): with the C++ type, `d * s` was a float. `half` is too: `h * 0.1` with a `_Float16` was a double. A variable of it converts to a C++ double only as an rvalue, for
+  `c ? d : 1.0`. Components would give a plain C++ value: `v.x * 0.1` a double, `max(v.x, v.y)` a float whose product with `0.1` is one.
+  The operators of `detail::syntax_names` (`float_comps`) and the functions of `detail::hlsl_comp_fns` / `glsl_comp_fns` give a
+  `shader_value` for them. Only the begin headers bring them in, the functions by a using-directive, so that a shader can still name its
+  own things `max`. C++ cannot take a using-declaration back, so they stay in that namespace after the end header. The constructors are function-like macros for
+  `T{...}` (`detail/*_constructors.hpp`), the only way to a fixed order of evaluation in C++. HLSL's `float f = v` is implicit from a vector or a matrix, which excludes `c ? v : s`. From a swizzle it would
   make `f(v.xyz)` ambiguous for a function overloaded for `float` and `float3`
+- `float2 a = v.xyz` is an error in HLSL for the same reason (`detail::CutProxy`): C++ cannot rank the exact conversion of a
+  swizzle above the shorter ones, and `hash(v.xyz)` with overloads by width is far more common. `a = v.xyz` and `float2 a = v3` work
 - `c ? v.xy : 0` could work if swizzles converted from scalars. That made every translation unit about 12% slower to parse, so
   it takes `c ? v.xy : float2(0)`
 - `inout float3 p` becomes `sm_hlsl_inout::float3 p`, a namespace whose names are references. A type that is not in it (a
@@ -187,7 +195,9 @@ A three-layer approach: concepts + not declaring the overloads + the equivalent 
 - `v.x` converts implicitly to `float` only (template conversion functions, `CompToScalar`). With a plain `operator float()`,
   `c ? v.x : 1` was an `int` and `c ? d.x : 1.0f` a `float`, with the value cut and no warning. `int i = v.x` had to go for it.
   Integer components up to 32 bits keep the plain conversion, which `a[i.x]` and `switch (i.x)` need
-- `v.x` converts to `float&`, so that it binds to an `inout float`. A swizzle does not convert to `vec3&`: it would need a
+  The templates are in a base class that these integers lack (`comp_base`, `elem_base` for `m._11`): gcc rejects `switch` on a class with a conversion template,
+  whatever its constraint says
+- `v.x` and `m._11` convert to `float&`, so that they bind to an `inout float`. A swizzle does not convert to `vec3&`: it would need a
   copy that is written back after the call
 - The suffixes `7s` / `7us` are in a namespace of their own: libstdc++ defines the chrono ones as templates too, and `1s`
   would be ambiguous (clang) or an `int16_t` (gcc)
@@ -226,7 +236,7 @@ nearest ancestor that passed CI contains only documentation).
   consumer-side validation of the CMake package (install + `find_package` / `add_subdirectory`)
 - Other: Slang cross-validation (pinned version + sha256; regenerating the committed SPIR-V must produce identical output), GLSL cross-validation
   (glslang → SPIR-V → lavapipe), DXC cross-validation (SPIR-V → lavapipe, and DXIL → D3D12 WARP on Windows), both with the value comparison of the whole
-  conformance corpus (`tests/values`, docs/conformance.md), headless rendering of the SDL_GPU demo
+  conformance corpus (`tests/values`, docs/conformance.md), whole functions next to DXC and glslang (`function_cases.py`), random functions whose values Python computes (`random_functions.py`), headless rendering of the SDL_GPU demo
   on lavapipe, benchmarks (reference values are written to the job summary, with no pass/fail; on pushes to `main`,
   the `publish-bench` job accumulates history in `bench/` on `gh-pages`, and the graphs are published on GitHub Pages)
 - `release.yml` is a separate workflow (runs only when a `vX.Y.Z` tag is pushed; see "Versioning and releases")

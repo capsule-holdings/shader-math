@@ -85,6 +85,12 @@ struct literal {
     }
 };
 
+// A concept, so that the syntax headers can prefer their own 0.5h
+template <char... Cs>
+concept FloatLiteral = literal<Cs...>::is_float;
+template <char... Cs>
+concept ShaderFloatLiteral = FloatLiteral<Cs...> && (sizeof...(Cs) > 0);
+
 }  // namespace detail
 }  // namespace shader_math
 

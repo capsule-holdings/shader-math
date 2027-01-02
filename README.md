@@ -190,8 +190,8 @@ macros so that it can, and `syntax_end.hpp` puts them back. Nothing changes for 
 
 ```cpp
 #include <shader_math/syntax.hpp>
+namespace shaders {
 using namespace shader_math::hlsl;
-
 #include <shader_math/hlsl_syntax_begin.hpp>
 float3 desaturate(in float3 c, float k) {
     float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
@@ -201,18 +201,21 @@ void bend(inout float3 p, float t) {
     [unroll] for (int i = 0; i < 2; i++) p.x += p.y % t;
 }
 #include <shader_math/syntax_end.hpp>
+}  // namespace shaders
 ```
 
 | Shader code | Between the headers |
 | --- | --- |
-| `s.xxx`, HLSL `s % t`, GLSL `float(v)` | `float` is a class that has them. Functions and operators take it as they take `v.x` |
+| `s.xxx`, HLSL `s % t`, GLSL `float(v)` | `float` is a class that has them. Functions and operators take it as they take `v.x`. So are `half` `min16float` `min10float` and GLSL's `float16_t` |
+| `double d = 0.5; d * s` | `double` is a class as well, so `d * s` with a `float s` is a `double`. (C++ cannot tell a variable of its own `double` from the literal `0.5`, which has to be a `float` there) |
 | `in float3 c` | `in` is nothing |
-| `inout float3 p`, `out float s` | A reference. `f(v.x)` works for a component, a swizzle needs `f(ext::ref(v.xyz))`, and `inout float a[3]` does not compile |
+| `inout float3 p`, `out float s` | A reference. `f(v.x)` and HLSL `f(m._11)` work, but not with a bool; a swizzle or `v[i]` needs `f(ext::ref(v.xyz))`, and `inout float a[3]` does not compile |
 | `inout Ray r` with a struct of the shader | Needs `struct Ray; SHADER_MATH_INOUT_TYPE(Ray);` before the function; without it, it does not compile |
 | `precise`, `uniform`, interpolation qualifiers, HLSL `row_major` `column_major` `groupshared` `export` `unorm` `snorm`, GLSL `highp` `mediump` `lowp`, `precision highp float;`, `layout(...)`, `varying` `attribute` `shared` `invariant` | Ignored |
 | HLSL `[unroll]` `[loop]` `[branch]` `[flatten]` `[fastopt]` `[forcecase]` `[numthreads(8, 8, 1)]` | Ignored. `[unroll(4)]` does not compile |
 | HLSL `cbuffer C { ... }`, `tbuffer` | Its members are variables. `: register(b0)` does not compile |
 | HLSL `float f = v;`, `float f = m;` | The first component, as in HLSL. From a swizzle write `float(v.xy)` |
+| HLSL `interface I { ... };` | A struct: `struct S : I` works, calling a method through a parameter of type `I` does not |
 | HLSL `this.a` | `(*this).a`. The C++ `this->a` does not compile |
 | GLSL `bool(v)`, `a == b` with structs | The first component; member by member, up to 15 members and no arrays |
 | GLSL variables named `new`, `delete`, `signed`, `char`, ... | Ordinary names (listed in `glsl_syntax_begin.hpp`), so C++ code between the headers cannot use the keywords |
@@ -220,22 +223,79 @@ void bend(inout float3 p, float t) {
 - Include `syntax.hpp` with the other headers, outside every namespace, and no C++ header between begin and end (the C++ standard
   library does not allow a redefined `float`)
 - `begin` goes at namespace scope: not inside a class or a function
+- Give the shader code a namespace of its own, as above. The operators that make `v.x * 0.1` a shader `float` stay in that namespace after
+  `syntax_end.hpp`, and C++ code there would need `float(v.x * v.y)` for `double d = v.x * v.y;` or `printf`
 - `c ? s : 1.0` and `c ? s : dot(a, b)` work, but next to a half, a `uint` or a vector C++ finds no common type: write
-  `c ? s : float(u)`, `c ? float3(s) : v`, `c ? v.xy : float2(0)`. The same holds next to a C++ `float`, which is what `1.0f`, `v.x * v.y` and HLSL's
-  `floor` `ceil` `round` `trunc` are: `c ? s : float(1.0f)`
-- `int i = s;` and `double d = s;` need `int(s)` and `double(s)`
+  `c ? s : float(u)`, `c ? float3(s) : v`, `c ? v.xy : float2(0)`. The same holds for a variable next to `1.0f`, a C++ `float`: `c ? s : float(1.0f)`.
+  What operators and functions give takes both (`c ? s * 2.0f : 0.0f`, `c ? dot(a, b) : 1.0f`)
+- HLSL gives `?:` the larger type of its sides, and C++ would take the smaller one and lose the value. So `c ? v.x : h`, `c ? dv.x : s`,
+  `c ? iv.x : b` and `c ? s * t : iv` do not compile: write `float(h)`, `double(s)`, `int(b)`, `float3(iv)`. `c ? v[0] : iv` and
+  `c ? 0.5 : iv` compile and give an `int3`, and so does a longer vector or a bigger matrix on the other side (`c ? v4 : iv`).
+  In GLSL `c ? dv.x : s` needs `double(s)`, and `c ? h : 0.1` needs `float(h)` with g++
+- C++ leaves the order open in which it evaluates the arguments of a function and the two sides of an operator: g++ and MSVC can start
+  on the right. This matters when one of them changes a variable that another one uses. `float3(rand(seed), rand(seed), rand(seed))`
+  goes from left to right as in a shader (between the headers the constructors are macros for `float3{...}`). For
+  `f(rand(seed), rand(seed))`, `rand(seed) - rand(seed)`, `s * next(s)` and `v.x * next(v)`, which give another value without an error,
+  put the calls in statements of their own: `float a = rand(seed); float b = rand(seed);`
+- `int i = s;` needs `int(s)`, and so does what is computed (`int i = v.x * 8.0;`). So does `v[0] = s` for a `v` of
+  another element type (`v.x = s` works). HLSL's `floor` `ceil` `round` `trunc` convert, also with
+  literals and with each other: `int i = clamp(floor(s) + 1, 0, 3);`
+- A result has a type of its own, so `add(s, s * 2.0)` of a `template <typename T> T add(T a, T b)` needs `add<float>(s, s * 2.0)`
+- `v[0] * 0.1` and `m[0][1] * 0.1` are C++'s own operators, which compute in `double`. Where the last digit counts (`frac(v[0] * 43758.5453)`),
+  write `v.x`, `m._12` or `float(v[0])`. `v.x * 0.1` and `v.x < 0.1` compute in `float`, as `s * 0.1` does
+  (with a half in HLSL, in half)
+- An integer variable and a literal are C++'s as well: `i * 0.1` and `i > 16777216.0` with an `int i` compute in `double` (`iv.x * 0.1`
+  in `float`). So does `(c ? v.x : 0.1) * 433.7`. Write `float(i)` and `c ? v.x : float(0.1)` where the last digit counts
+- HLSL's `sqrt(i)`, `sin(i)` and so on of an integer variable give a C++ `float`, so `sin(i) * 43758.5453` computes in `double`: write
+  `sin(float(i))`. `pow(i, 2.0)`, `fmod(i, 3)`, `atan2(i, 2)` and GLSL's functions give a shader `float`. As with what `floor` gives,
+  `int n = pow(2, i);` works and `c ? pow(i, 2) : 0` does not: write `0.0`
+- `c ? hv.x : 1` with a component of a half vector and an `int` does not compile. Write `c ? hv.x : half(1)`
+- HLSL spreads the components of an initializer over an array or a struct, C++ gives one value to each element: `float a[4] = { v };`
+  and `S s = { v, 1 };` with a `float4 v` and a struct of `float3` and `float` compile, take the first components of `v` for the first
+  element and go on with the next value. Write `{ v.x, v.y, v.z, v.w }` and `{ v.xyz, v.w }`. Vectors and matrices are
+  filled as in HLSL (`float2x2 m = { v };`)
+- HLSL `(S)0` works while the first member takes a 0, so not with a struct as the first member (write `S{}`). `(S)1` sets the first
+  member only: C++ leaves the others 0
+- Integer variables are C++'s: a shift by 32 or more is undefined, two `int16_t` variables add up as `int` (write `int16_t(a + b)`; likewise `~w` and `-w` of a
+  `uint16_t`), HLSL's `uint - int64_t` of two variables is signed (`uint64_t` in HLSL; with a vector or `v.x` it is), and
+  `i > 0xfffffff0` with an `int i` compares as `uint`. An integer literal above `0x7fffffff` is negative in GLSL
+  (`float(0xffffffff)` is -1) and positive in C++ and HLSL: write `0xffffffffu`, or `-1`
+- With a double, `c ? d : 1.0` and `c ? d * s : 1.0` work. Write `c ? f(x) : double(1.0)` for a function `f` of the shader that returns a
+  double, and in HLSL `c ? d : double(s)`, because both convert to each other there
+- What C++ makes a plain `double` counts as a literal next to a `float`: `v[0] * v[1]`, `abs(v[0])`, `v[0]` of a `const` vector, and
+  `(c ? d : 1.0) * s`. Write `v.x * v.y`, or `double(v[0])`, or put the value in a variable: `double r = c ? d : 1.0;`
+- C++ code gets a `double` from a shader function (`double r = f(x);`). From a member or a variable it takes `static_cast<double>(o.r)`
 - `vector<float, 3>` and `matrix<float, 3, 3>` are `float3` and `float3x3`, but a function template with a `vector<T, 3>` parameter does
   not deduce `T`
 - A shader function overloaded for `float` and `float3` is ambiguous when called with a literal or `v.x` in HLSL. Write `f(float(2.0))`, or
-  define `SHADER_MATH_SYNTAX_PLAIN_FLOAT` before `begin`: `float` stays the C++ type then (literals work, and there is no `s.xxx`)
-- Outside, such a function takes `float` arguments as usual, and its result converts to `float`. Not for an `out` or `inout float`
+  define `SHADER_MATH_SYNTAX_PLAIN_FLOAT` before `begin`: `float` and `double` stay the C++ types then (literals work, and there is no `s.xxx`)
+- Overloaded for `float` and `int` (or `bool`), C++ takes the `int` one for what it knows as a plain number: `f(2.6)` and `f(v[0])` give `f(2)`
+  without an error, and so does `f(2.0, 2.0)`. Write `f(float(2.6))` and `f(v.x)`, or define `SHADER_MATH_SYNTAX_PLAIN_FLOAT`, with which
+  `f(v[0])` works and `f(2.6)` is an error. `f(iv.x)` is ambiguous (`f(int(iv.x))`). For `f(s, 3)` DXC takes the `int` one
+  and C++ the `float` one
+- Outside, such a function takes `float` arguments as usual, and its result converts to `float`. Not for an `out` or `inout float` (or `double`)
   parameter, which needs a variable declared between the headers
+- A function of your own with the name of an intrinsic (`float round(float x)`) is called for `round(s)` and `round(v)`, but for `v.x`,
+  `v.zyx`, `s * 2.0` and a mix such as `mod(v, v.x)` C++ can take the library's. Rename it after `begin`: `#define round my_round`. DXC
+  itself takes the intrinsic, for every argument, when the parameters are the intrinsic's too
 - A function of your own named `dot`, `length` or `distance` cannot be declared between the headers (the names are macros there
   that give the calls their shader type); a member or a variable of that name can
+- `inout T a` in a function template does not compile (the types after `inout` are names of the library); write `T& a`
+- The interpolation qualifier `sample` does not compile, because `sample` is an ordinary name in HLSL (`float3 sample(...)`). Write
+  `#define sample` after `begin` if a shader uses the qualifier
+- Between the headers, macros of the C library and of `<windows.h>` that shaders use as names of their own are not defined: `M_PI` and the
+  like, `NAN`, `INFINITY`, `OVERFLOW`, `FLT_MAX`, `INT_MAX`, `near`, `far`, ... (listed in `detail/c_macros.hpp`). A shader declares them
+  itself (`static const float M_PI = 3.14159;`), and after `end` they are the C ones again
+- Words that only C++ reserves cannot name anything there: `concept`, `requires`, `constexpr`, `decltype`, `noexcept`, `nullptr`,
+  `alignof`, `static_assert`, `thread_local`, `char16_t`, ..., nor can HLSL's `precise`
 - HLSL's attribute names (`loop`, `branch`, `flatten`, `unroll`, `fastopt`, `forcecase`) cannot name a variable between the headers
 - A GLSL `out` variable at global scope (`out vec4 fragColor;`) does not compile: `out` makes a reference. `in` and `uniform` ones do
 - `out` and `inout` arguments are references, not copies written back at the end: a function that reads an `inout` argument after it
   wrote an `out` one sees the new value where the caller passed the same variable for both. (`in` arguments are copies.)
+
+With and without these headers, a function template cannot deduce its type from a component or a swizzle: for
+`template <typename T> T sq(T x)`, write `sq<float>(v.x)` and `sq<float2>(v.xy)`, which HLSL takes too. A constant of a
+floating-point type in a struct (`static const float K = 2.0;`) needs C++'s `static constexpr float`, or a place outside the struct.
 
 HLSL `and(a, b)` / `or(a, b)` do not need these headers but two compiler options for the whole program (gcc / clang):
 `-fno-operator-names -DSHADER_MATH_NO_OPERATOR_NAMES`. GLSL `not(b)` is a real function then, and `!b` with a vector
@@ -373,7 +433,8 @@ HLSL:
   `hlsl::matrix<float, 3, 3>`; the `float3x3`-style aliases are unchanged
 - `reversebits` on an int vector is an int vector; it was a uint vector
 - The bit functions convert a float argument to int instead of uint, which changes negative values (`countbits(-2.0f)` is 31; it was 0)
-- HLSL's implicit conversions apply, including the ones that lose data: `float3 v = v4;` drops a component without an error
+- HLSL's implicit conversions apply, including the ones that lose data: `float3 v = v4;` drops a component without an error. A swizzle does so
+  only in an assignment or a cast: write `float2 a = v.xy`, not `v.xyz`
 - `sign` returns ints, as in HLSL; it returned the type of its argument. `sign(v) / 2` is therefore an integer division, and
   `auto s = sign(v)` is an `int3`
 
@@ -385,6 +446,7 @@ GLSL:
 - `pow(vec3, float)` does not compile, as in GLSL; write `pow(v, vec3(2.0))`
 - `ivec3 *= 2u` does not compile, because the product is a `uvec3`
 - `pow` of a component of a `float16_t` vector and a literal (`pow(h.x, 2.0)`) is a `float`; it was a `double`
+- GLSL functions of a half scalar and an `int16_t` or `uint16_t` (`mod(h, i16)`, `dot(h, i16)`) compute in half; some computed in `float`
 - `abs(uvec3)` does not compile, because GLSL has no unsigned overload and finds the call ambiguous
 - `mix(v, 1.0, bvec)` does not compile, as in GLSL; write `mix(v, vec3(1.0), b)`
 
@@ -481,6 +543,7 @@ Demo: `-DSHADER_MATH_DEMO_SDLGPU=ON` builds a sample with SDL_GPU + FBX (ufbx) +
 
 Requirements: C++20 (concepts). gcc 10+ / clang 14+ / MSVC 19.30+ / clang-cl / Apple Clang.
 gcc 10 and clang 14 are checked in CI as the minimum versions (clang 11 to 12 hit internal compiler errors, and 13 produces false warnings).
+Writing a struct as `Ray(o, d)` or `(Ray)0` in shader code is C++20 that clang has since version 16; before, write `Ray{o, d}` and `Ray{}`.
 MSVC, clang-cl and Apple Clang are checked only at the CI runners' default versions.
 
 ## Known deviations (differences from HLSL/GLSL)

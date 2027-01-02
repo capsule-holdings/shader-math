@@ -207,13 +207,21 @@ struct SHADER_MATH_MAY_ALIAS swz_store<3, T, N, glsl::lang_tag, I0, I1, I2> {
 #  undef SM_NGEN3
 #endif
 
-// The float of the opt-in syntax headers (syntax.hpp)
-template <class Lg>
-struct shader_float;
+// The float and double of the opt-in syntax headers (syntax.hpp)
+template <class T, class Lg>
+struct shader_scalar;
+template <class T, class Lg>
+struct shader_value;
+template <class T, class Lg>
+struct shader_whole;
 template <class S>
-inline constexpr bool is_shader_float_v = false;
-template <class Lg>
-inline constexpr bool is_shader_float_v<shader_float<Lg>> = true;
+inline constexpr bool is_shader_scalar_v = false;
+template <class T, class Lg>
+inline constexpr bool is_shader_scalar_v<shader_scalar<T, Lg>> = true;
+template <class T, class Lg>
+inline constexpr bool is_shader_scalar_v<shader_value<T, Lg>> = true;
+template <class T, class Lg>
+inline constexpr bool is_shader_scalar_v<shader_whole<T, Lg>> = true;
 
 // Swizzle proxies. They live inside fvec's union; d overlays the register
 // storage. T = element type, N = parent vector width, Lg = language tag,
@@ -316,10 +324,9 @@ struct SHADER_MATH_MAY_ALIAS swz<T, N, Lg, Is...>
         return *this;
     }
     template <class V>
-        requires cuts_v<V, T, Lg>
+        requires(cuts_v<V, T, Lg> || CutProxy<V, M, Lg>)
     SHADER_MATH_INLINE swz& operator=(const V& v) {
-        const fvec<M, T, Lg> t = v;
-        return *this = t;
+        return *this = fvec<M, T, Lg>(v);
     }
     SHADER_MATH_INLINE swz& operator=(const swz& o) {
         return *this = fvec<M, T, Lg>(o);  // gather first: handles aliasing (v.xy = v.yx)
@@ -333,17 +340,62 @@ struct SHADER_MATH_MAY_ALIAS swz<T, N, Lg, Is...>
 #undef SM_SWZ_READS
 
 // one component: v.x
-template <class T, int N, class Lg, int I>
-struct SHADER_MATH_MAY_ALIAS swz<T, N, Lg, I>
+// Its conversions that are templates are in a base, which integers of up to 32
+// bits do not have: gcc rejects `switch (i.x)` for a class with such a
+// conversion, even where the constraint keeps it out. In a chain of bases, as
+// MSVC gives an empty second base a size.
+template <class T, int N, class Lg, int I, bool = comp_converts_v<T>>
+struct SHADER_MATH_MAY_ALIAS comp_base
 #if defined(SHADER_MATH_NESTED_SWIZZLE)
     : swz_store<1, T, N, Lg, I>
 #endif
 {
+};
+template <class T, int N, class Lg, int I>
+struct SHADER_MATH_MAY_ALIAS comp_base<T, N, Lg, I, false>
+#if defined(SHADER_MATH_NESTED_SWIZZLE)
+    : swz_store<1, T, N, Lg, I>
+#endif
+{
+    SHADER_MATH_INLINE const swz<T, N, Lg, I>& self() const { return static_cast<const swz<T, N, Lg, I>&>(*this); }
+    // f(v.x) for an inout / out parameter (or shader_scalar&, which float
+    // and double are between the syntax headers)
+    template <class S>
+        requires(std::is_same_v<S, T> || std::is_same_v<S, shader_scalar<T, Lg>>)
+    SHADER_MATH_INLINE operator S&() & {
+        return reinterpret_cast<S&>(static_cast<swz<T, N, Lg, I>&>(*this).d[I]);
+    }
+    // the software half converts to float itself; a cast of the proxy would
+    // need two user-defined conversions
+    template <class F>
+        requires(is_soft_half_v<T> && std::is_floating_point_v<F>)
+    SHADER_MATH_INLINE operator F() const {
+        return static_cast<F>(static_cast<float>(self().d[I]));
+    }
+    // the other component of a ?: with half vectors, which clang finds
+    // ambiguous otherwise (half and float would both do)
+    template <int N2, int J>
+        requires(is_half_elem_v<T> && swz_converts(N, lane_list<I>{}, N2, lane_list<J>{}))
+    SHADER_MATH_INLINE operator swz<T, N2, Lg, J>() const {
+        swz<T, N2, Lg, J> r{};
+        r.d[J] = self().d[I];
+        return r;
+    }
+    // the value itself implicitly, and int(v.x) explicitly
+    template <class S>
+        requires CompToScalar<S, T>
+    SHADER_MATH_INLINE explicit(!CompWidens<S, T>) operator S() const {
+        return elem_cast<S>(self().d[I]);
+    }
+};
+
+template <class T, int N, class Lg, int I>
+struct SHADER_MATH_MAY_ALIAS swz<T, N, Lg, I> : comp_base<T, N, Lg, I> {
     static constexpr int M = 1;
     static constexpr int idx[1] = {I};
     static constexpr bool writable = true;
 #if defined(SHADER_MATH_NESTED_SWIZZLE)
-    using swz_store<1, T, N, Lg, I>::d;
+    using comp_base<T, N, Lg, I>::d;
 #else
     T d[N == 1 ? 1 : 4];
 #endif
@@ -362,40 +414,11 @@ struct SHADER_MATH_MAY_ALIAS swz<T, N, Lg, I>
     {
         return d[I];
     }
-    // f(v.x) for an inout / out parameter: void f(float& s)
-    // (or shader_float&, which float is between the syntax headers)
+    // f(i.x) for an inout / out parameter: void f(int& s)
     SHADER_MATH_INLINE operator T&() &
         requires comp_converts_v<T>
     {
         return d[I];
-    }
-    template <class S>
-        requires(!comp_converts_v<T> &&
-                 (std::is_same_v<S, T> || (std::is_same_v<S, shader_float<Lg>> && std::is_same_v<T, float>)))
-    SHADER_MATH_INLINE operator S&() & {
-        return reinterpret_cast<S&>(d[I]);
-    }
-    // the software half converts to float itself; a cast of the proxy would
-    // need two user-defined conversions
-    template <class F>
-        requires(is_soft_half_v<T> && std::is_floating_point_v<F>)
-    SHADER_MATH_INLINE operator F() const {
-        return static_cast<F>(static_cast<float>(d[I]));
-    }
-    // the other component of a ?: with half vectors, which clang finds
-    // ambiguous otherwise (half and float would both do)
-    template <int N2, int J>
-        requires(is_half_elem_v<T> && swz_converts(N, lane_list<I>{}, N2, lane_list<J>{}))
-    SHADER_MATH_INLINE operator swz<T, N2, Lg, J>() const {
-        swz<T, N2, Lg, J> r{};
-        r.d[J] = d[I];
-        return r;
-    }
-    // the value itself implicitly, and int(v.x) explicitly
-    template <class S>
-        requires CompToScalar<S, T>
-    SHADER_MATH_INLINE explicit(!CompWidens<S, T>) operator S() const {
-        return elem_cast<S>(d[I]);
     }
 
     // ---- writes ---------------------------------------------------------

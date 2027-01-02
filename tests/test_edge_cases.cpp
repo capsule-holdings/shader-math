@@ -150,6 +150,41 @@ void test_int_components() {
         s.x++;
         --s.y;
         CHECK(s.x == small && s.y == big);
+        // two components, or one and a number: as the vectors, without a trap
+        const ivec4 a(small, big, zero, minus);
+        CHECK(a.x + a.w == big && a.y + 1 == small && a.x - 1 == big && 2 * a.y == -2);
+        CHECK(a.x / a.w == small && a.x % a.w == 0 && a.y / a.z == -1 && a.y % a.z == -1);
+        CHECK(7 / a.z == -1 && a.x / minus == small && -a.x == small);
+        const ivec2 n(33, 35);
+        CHECK((a.w << n.x) == -2 && (a.x >> 35) == (small >> 3) && (1 << n.x) == 2);
+        const uvec2 b(static_cast<unsigned>(zero), 5u);
+        CHECK(b.y / b.x == 0xFFFFFFFFu && b.y % b.x == 0xFFFFFFFFu && b.x - 1u == 0xFFFFFFFFu);
+        static_assert(std::is_same_v<decltype(a.x + 1), int> && std::is_same_v<decltype(a.x * b.y), uint> &&
+                      std::is_same_v<decltype(a.x << 1u), int> && std::is_same_v<decltype(a.x * 2.0f), float>);
+        // a number on the left of a component
+        int i = big;
+        i += a.w;
+        CHECK(i == big - 1);
+        i -= a.x;
+        CHECK(i == -2);
+        i = small;
+        i /= a.w;
+        CHECK(i == small);
+        i %= a.w;
+        CHECK(i == 0);
+        i = big;
+        i *= n.x;
+        CHECK(i == big - 32);
+        i /= a.z;
+        CHECK(i == -1);
+        uint j = 7u;
+        j += a.w;
+        CHECK(j == 6u);
+        j %= b.x;
+        CHECK(j == 0xFFFFFFFFu);
+        float g = 1.5f;
+        g += n.x;
+        CHECK(g == 34.5f);
         vec2 f(1.5f, 2.0f);
         f.x /= 2.0f;
         f.y++;
@@ -603,9 +638,188 @@ void check_wide_conversions() {
     CHECK(wrong == 0);
 }
 
+// Differences found by comparing random calls with DXC and glslang
+template <class X, class Y>
+concept can_max = requires(X x, Y y) { shader_math::glsl::max(x, y); };
+template <class X, class S>
+concept can_mix = requires(X x, S s) { shader_math::glsl::mix(x, x, s); };
+// Functions overloaded for the width of a vector, called with swizzles: HLSL
+// cuts a wider vector short, but not to choose between two functions
+int width(shader_math::hlsl::float2) { return 2; }
+int width(shader_math::hlsl::float3) { return 3; }
+int width(shader_math::hlsl::float4) { return 4; }
+int bool_width(shader_math::hlsl::bool2) { return 2; }
+int bool_width(shader_math::hlsl::bool3) { return 3; }
+template <class V, class S>
+concept takes_implicitly = std::is_convertible_v<const S&, V>;
+
+// gcc takes `switch` on a component only without conversions that are templates
+int switch_component(hlsl::uint3 u, glsl::ivec2 i) {
+    int r = 0;
+    switch (u.x) {
+        case 0u: r = 1; break;
+        case 3u: r = 2; break;
+        default: r = 3;
+    }
+    switch (i.y) {
+        case -1: return r + 10;
+        default: return r + 20;
+    }
+}
+
+// the same for m._11, which binds to a reference as v.x does
+int switch_element(hlsl::int2x2 m) {
+    switch (m._m01) {
+        case 2: return 1;
+        default: return 0;
+    }
+}
+template <class T>
+void twice(T& a) {
+    a = static_cast<T>(a * T(2));
+}
+
+void test_matrix_elements() {
+    using namespace shader_math::hlsl;
+    int2x2 i(1, 2, 3, 4);
+    CHECK(switch_element(i) == 1);
+    twice<int>(i._m01);
+    CHECK(switch_element(i) == 0 && i[0][1] == 4 && i[0][0] == 1 && i[1][0] == 3);
+    float3x3 m(1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f);
+    twice<float>(m._22);
+    twice<float>(m._m20);
+    CHECK(m[1][1] == 10.0f && m[2][0] == 14.0f && m[1][0] == 4.0f && m[2][1] == 8.0f);
+    double2x2 d(1.0, 2.0, 3.0, 4.0);
+    twice<double>(d._21);
+    CHECK(d[1][0] == 6.0);
+    sincos(0.0f, m._m00, m._m01);
+    CHECK(m[0][0] == 0.0f && m[0][1] == 1.0f);
+    // the value converts as before
+    const int k = i._m00;
+    const bool c = k == 1;
+    CHECK((c ? m._m01 : 0.5) == 1.0 && int(m._m02) == 3 && i._m11 * 0.5f == 2.0f);
+    static_assert(!std::is_convertible_v<decltype((m._m00)), int> && !std::is_convertible_v<const decltype(m._m00)&, float&>);
+}
+
+void test_cut_swizzles() {
+    CHECK(switch_component(hlsl::uint3(3u, 0u, 1u), glsl::ivec2(3, -1)) == 12);
+    CHECK(switch_component(hlsl::uint3(1u, 3u, 0u), glsl::ivec2(-1, 0)) == 23);
+    using namespace shader_math::hlsl;
+    float4 v(1.0f, 2.0f, 0.0f, 4.0f);
+    const int4 i(5, 6, 7, 8);
+    const bool4 b(true, false, true, true);
+    CHECK(width(v.xy) == 2 && width(v.zyx) == 3 && width(v.wzyx) == 4 && width(v) == 4);
+    CHECK(width(i.xy) == 2 && width(i.xyz) == 3 && width(b.xyz) == 3);
+    CHECK(bool_width(b.xy) == 2 && bool_width(b.xyz) == 3 && bool_width(v.xyz) == 3 && bool_width(i.xy) == 2);
+
+    static_assert(takes_implicitly<float2, float3> && takes_implicitly<float3, decltype(i.xyz)>);
+    static_assert(!takes_implicitly<float2, decltype(v.xyz)> && !takes_implicitly<bool2, decltype(b.xyz)>);
+    // casts and assignments cut
+    float2 a(v.zyx);
+    CHECK(all(a == float2(0.0f, 2.0f)));
+    a = v.wzy;
+    CHECK(all(a == float2(4.0f, 0.0f)));
+    a = i.xyz;
+    CHECK(all(a == float2(5.0f, 6.0f)));
+    a = b.yzw;
+    CHECK(all(a == float2(0.0f, 1.0f)));
+    a += v.wzy;
+    CHECK(all(a == float2(4.0f, 1.0f)));
+    int2 k(v.wzy);
+    k = v.yxz;
+    CHECK(all(k == int2(2, 1)));
+    bool2 c(v.zyx);
+    c = b.yzw;
+    CHECK(all(c == bool2(false, true)));
+    c = v.yzw;
+    CHECK(all(c == bool2(true, false)));
+    v.xy = v.wzy;
+    CHECK(all(v == float4(4.0f, 0.0f, 0.0f, 4.0f)));
+    bool4 d = b;
+    d.zw = d.yxz;
+    CHECK(all(d == bool4(true, false, false, true)));
+}
+
+void test_random_calls() {
+    {
+        using namespace shader_math::hlsl;
+        // a bool component from the first component of a vector or matrix
+        bool4 b(false, true, false, true);
+        const float3 v(2.0f, 0.0f, 0.0f), w(0.0f, 1.0f, 1.0f);
+        b.x = v;
+        b.y = w;
+        CHECK(all(b == bool4(true, false, false, true)));
+        b.z = v.xy;
+        b.w = bool2(false, true);
+        CHECK(all(b == bool4(true, false, true, false)));
+        b[1] = int3(4, 0, 0);
+        b[0] = float2x2(0.0f, 1.0f, 1.0f, 1.0f);
+        CHECK(all(b == bool4(false, true, true, false)));
+        bool2x2 m(false, false, false, false);
+        m[1].x = v;
+        m[0][1] = v;
+        m._m11 = v;
+        CHECK(!m._m00 && m._m01 && m._m10 && m._m11);
+    }
+    {
+        using namespace shader_math::glsl;
+        // bvec from a list that ends in a matrix, cut short
+        const mat2 m(0.0f, 2.0f, 0.0f, 3.0f);
+        CHECK(bvec4(1.0f, m) == bvec4(true, false, true, false));
+        CHECK(bvec3(bvec2(false, true), m) == bvec3(false, true, false));
+        CHECK(bvec2(0, m) == bvec2(false, false));
+
+        // a 64-bit integer next to a float: double, as with vectors
+        const vec2 v(0.5f, 3.0f);
+        const float f = 0.5f;
+        const std::int64_t l = 16777217;  // not a float
+        const i64vec2 lv(l);
+        CHECK(max(v.x, l) == 16777217.0);
+        CHECK(max(f, l) == 16777217.0);
+        CHECK(max(lv.x, f) == 16777217.0);
+        CHECK(clamp(l, v.x, v.y) == 3.0);
+        CHECK(mod(l, 2.0f) == 1.0);
+        CHECK(mix(f, l, true) == 16777217.0);
+        static_assert(std::is_same_v<decltype(max(v.x, l)), double>);
+        static_assert(std::is_same_v<decltype(max(lv.x, l)), std::int64_t>);
+
+        // only a bool selects; the interpolating mix takes the others
+        const ivec2 i(4, 8);
+        CHECK(mix(i.x, i.y, 0.5f) == 6.0f);
+        CHECK(mix(i.x, i.y, true) == 8);
+        CHECK(mix(v.x, v.y, bvec2(false, true).x) == 0.5f);
+        CHECK(mix(f, 2.0f, bvec2(false, true).y) == 2.0f);
+        CHECK(mix(true, false, true) == false);
+#if defined(SHADER_MATH_HAS_HALF)
+        // half converts to bool in C++; glslang computes these in double (see half_ambiguous_v)
+        using half = shader_math::hlsl::half;
+        static_assert(!can_mix<int, half> && can_mix<half, half> && can_mix<half, bool>);
+        static_assert(!can_max<half, float>);
+        // f += h.x
+        const f16vec2 h(half(0.5f), half(4.0f));
+        float a = 1.0f;
+        a += h.x;
+        a *= h.y;
+        CHECK(a == 6.0f);
+        a -= h.x;
+        a /= h.x;
+        CHECK(a == 11.0f);
+        double d = 1.0;
+        d += h.x;
+        CHECK(d == 1.5);
+        vec2 e(1.0f, 2.0f);
+        e[1] *= h.y;
+        CHECK(e.y == 8.0f);
+#endif
+    }
+}
+
 }  // namespace
 
 void test_edge_cases() {
+    test_random_calls();
+    test_cut_swizzles();
+    test_matrix_elements();
     test_vector_of_bool();
     test_constant_conversions();
     check_wide_conversions<std::int64_t>();

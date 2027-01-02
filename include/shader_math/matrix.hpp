@@ -35,8 +35,52 @@ struct scalar_lang<mswz<T, R, C, RI, CI>> {
     using type = hlsl::lang_tag;
 };
 
+// Its conversions that are templates, in a base for the reason of comp_base.
+template <class T, int R, int C, int RI, int CI, bool = comp_converts_v<T>>
+struct SHADER_MATH_MAY_ALIAS elem_base {};
 template <class T, int R, int C, int RI, int CI>
-struct SHADER_MATH_MAY_ALIAS mswz {
+struct SHADER_MATH_MAY_ALIAS elem_base<T, R, C, RI, CI, false> {
+    static constexpr bool valid = (RI >= 0 && RI < R && CI >= 0 && CI < C);
+    SHADER_MATH_INLINE const T& get() const {
+        static_assert(valid, "shader-math: matrix element accessor out of range for this matrix size");
+        return static_cast<const mswz<T, R, C, RI, CI>&>(*this).d[RI * 4 + CI];
+    }
+    // f(m._11) for an inout / out parameter, as f(v.x)
+    template <class S>
+        requires(valid && (std::is_same_v<S, T> || std::is_same_v<S, shader_scalar<T, hlsl::lang_tag>>))
+    SHADER_MATH_INLINE operator S&() & {
+        return reinterpret_cast<S&>(static_cast<mswz<T, R, C, RI, CI>&>(*this).d[RI * 4 + CI]);
+    }
+    template <class S>
+        requires CompToScalar<S, T>
+    SHADER_MATH_INLINE explicit(!CompWidens<S, T>) operator S() const {
+        return elem_cast<S>(get());
+    }
+    template <class F>
+        requires(is_soft_half_v<T> && std::is_floating_point_v<F>)
+    SHADER_MATH_INLINE operator F() const {
+        return static_cast<F>(static_cast<float>(get()));
+    }
+    // the other element of a ?: of half matrices, or a component, as for swz
+    template <int R2, int C2, int RJ, int CJ>
+        requires(is_half_elem_v<T> && valid && mswz<T, R2, C2, RJ, CJ>::valid &&
+                 ((R * 4 + C) * 16 + RI * 4 + CI < (R2 * 4 + C2) * 16 + RJ * 4 + CJ))
+    SHADER_MATH_INLINE operator mswz<T, R2, C2, RJ, CJ>() const {
+        mswz<T, R2, C2, RJ, CJ> r{};
+        r.d[RJ * 4 + CJ] = get();
+        return r;
+    }
+    template <int N, int I>
+        requires(is_half_elem_v<T> && valid && I < N)
+    SHADER_MATH_INLINE operator swz<T, N, hlsl::lang_tag, I>() const {
+        swz<T, N, hlsl::lang_tag, I> r{};
+        r.d[I] = get();
+        return r;
+    }
+};
+
+template <class T, int R, int C, int RI, int CI>
+struct SHADER_MATH_MAY_ALIAS mswz : elem_base<T, R, C, RI, CI> {
     static constexpr bool valid = (RI >= 0 && RI < R && CI >= 0 && CI < C);
     T d[R * 4];
 
@@ -51,38 +95,16 @@ struct SHADER_MATH_MAY_ALIAS mswz {
     }
 
     // the conversions of v.x (comp_converts_v)
+    SHADER_MATH_INLINE operator T&() &
+        requires(valid && comp_converts_v<T>)
+    {
+        return d[RI * 4 + CI];
+    }
     SHADER_MATH_INLINE operator T() const
-        requires(comp_converts_v<T> || std::is_same_v<T, bool>)
+        requires comp_converts_v<T>
     {
         static_assert(valid, "shader-math: matrix element accessor out of range for this matrix size");
         return d[RI * 4 + CI];
-    }
-    template <class S>
-        requires(!std::is_same_v<T, bool> && CompToScalar<S, T>)
-    SHADER_MATH_INLINE explicit(!CompWidens<S, T>) operator S() const {
-        static_assert(valid, "shader-math: matrix element accessor out of range for this matrix size");
-        return elem_cast<S>(d[RI * 4 + CI]);
-    }
-    template <class F>
-        requires(is_soft_half_v<T> && std::is_floating_point_v<F>)
-    SHADER_MATH_INLINE operator F() const {
-        return static_cast<F>(static_cast<float>(d[RI * 4 + CI]));
-    }
-    // the other element of a ?: of half matrices, or a component, as for swz
-    template <int R2, int C2, int RJ, int CJ>
-        requires(is_half_elem_v<T> && valid && mswz<T, R2, C2, RJ, CJ>::valid &&
-                 ((R * 4 + C) * 16 + RI * 4 + CI < (R2 * 4 + C2) * 16 + RJ * 4 + CJ))
-    SHADER_MATH_INLINE operator mswz<T, R2, C2, RJ, CJ>() const {
-        mswz<T, R2, C2, RJ, CJ> r{};
-        r.d[RJ * 4 + CJ] = d[RI * 4 + CI];
-        return r;
-    }
-    template <int N, int I>
-        requires(is_half_elem_v<T> && valid && I < N)
-    SHADER_MATH_INLINE operator swz<T, N, hlsl::lang_tag, I>() const {
-        swz<T, N, hlsl::lang_tag, I> r{};
-        r.d[I] = d[RI * 4 + CI];
-        return r;
     }
     template <class S>
         requires(valid && CvtScalar<S, T>)
@@ -146,12 +168,14 @@ struct SHADER_MATH_MAY_ALIAS bool_row {
     mreg m;
     SHADER_MATH_INLINE bool get(int c) const { return ops::lane_b(m, c); }
     SHADER_MATH_INLINE void set(int c, bool b) { m = mask_with_lane(m, c, b); }
+    SHADER_MATH_INLINE bref<hlsl::lang_tag> ref(int c) { return bref<hlsl::lang_tag>(m, c); }
 };
 template <>
 struct SHADER_MATH_MAY_ALIAS bool_row<1> {
     bool m[4];
     SHADER_MATH_INLINE bool get(int) const { return m[0]; }
     SHADER_MATH_INLINE void set(int, bool b) { m[0] = b; }
+    SHADER_MATH_INLINE bool& ref(int) { return m[0]; }
 };
 template <int R, int C, int RI, int CI>
 struct SHADER_MATH_MAY_ALIAS mswz<bool, R, C, RI, CI> {
@@ -247,12 +271,26 @@ template <class T, int R, int... F>
 struct SHADER_MATH_MAY_ALIAS mmswz {
     static constexpr int K = static_cast<int>(sizeof...(F));
     static constexpr bool writable = swz_unique<F...>();
+    static constexpr int at[] = {F...};
     T d[R * 4];
 
     mmswz() = default;
     mmswz(const mmswz&) = default;
 
     SHADER_MATH_INLINE operator hvec<K, T>() const { return hvec<K, T>(d[F]...); }
+    // to what that vector converts to: another element type, fewer components
+    // (explicit, see CutProxy)
+    // (a bool vector takes it itself)
+    template <int N, class U>
+        requires(!(N == K && std::is_same_v<U, T>) && !std::is_same_v<U, bool> &&
+                 std::is_convertible_v<hvec<K, T>, hvec<N, U>>)
+    SHADER_MATH_INLINE explicit(N < K) operator hvec<N, U>() const {
+        return hvec<N, U>(hvec<K, T>(*this));
+    }
+
+    // m._m00_m11[i]
+    SHADER_MATH_INLINE T operator[](int i) const { return d[at[i]]; }
+    SHADER_MATH_INLINE T& operator[](int i) { return d[at[i]]; }
 
     SHADER_MATH_INLINE mmswz& operator=(const hvec<K, T>& v)
         requires(writable)
@@ -266,6 +304,11 @@ struct SHADER_MATH_MAY_ALIAS mmswz {
     SHADER_MATH_INLINE mmswz& operator=(const mmswz& o)
         requires(writable)
     {
+        return *this = hvec<K, T>(o);
+    }
+    template <class V>
+        requires(writable && CutProxy<V, K, hlsl::lang_tag>)
+    SHADER_MATH_INLINE mmswz& operator=(const V& o) {
         return *this = hvec<K, T>(o);
     }
     template <class V>
@@ -284,6 +327,76 @@ struct vec_traits<mmswz<T, R, F...>> {
         return hvec<size, T>(s);
     }
 };
+
+// ... of a bool matrix, whose rows are bool_row
+template <int C, int R, int... F>
+struct SHADER_MATH_MAY_ALIAS mmswz<bool_row<C>, R, F...> {
+    static constexpr int K = static_cast<int>(sizeof...(F));
+    static constexpr bool writable = swz_unique<F...>();
+    static constexpr int at[] = {F...};
+    using vec = bvec<K, hlsl::lang_tag>;
+    bool_row<C> d[R];
+
+    mmswz() = default;
+    mmswz(const mmswz&) = default;
+
+    SHADER_MATH_INLINE operator vec() const { return vec(d[F / 4].get(F % 4)...); }
+    template <int N, class U>
+        requires(!(N == K && std::is_same_v<U, bool>) && std::is_convertible_v<vec, fvec<N, U, hlsl::lang_tag>>)
+    SHADER_MATH_INLINE explicit(N < K) operator fvec<N, U, hlsl::lang_tag>() const {
+        return vec(*this);
+    }
+    SHADER_MATH_INLINE bool operator[](int i) const { return d[at[i] / 4].get(at[i] % 4); }
+    SHADER_MATH_INLINE decltype(auto) operator[](int i) { return d[at[i] / 4].ref(at[i] % 4); }
+
+    SHADER_MATH_INLINE mmswz& operator=(const vec& v)
+        requires(writable)
+    {
+        const vec src(v);
+        int k = 0;
+        (d[F / 4].set(F % 4, src[k++]), ...);
+        return *this;
+    }
+    SHADER_MATH_INLINE mmswz& operator=(const mmswz& o)
+        requires(writable)
+    {
+        return *this = vec(o);
+    }
+    template <class V>
+        requires(writable && CutProxy<V, K, hlsl::lang_tag>)
+    SHADER_MATH_INLINE mmswz& operator=(const V& o) {
+        return *this = vec(o);
+    }
+};
+
+template <int C, int R, int... F>
+struct bvec_traits<mmswz<bool_row<C>, R, F...>> {
+    static constexpr int size = static_cast<int>(sizeof...(F));
+    using lang = hlsl::lang_tag;
+};
+template <int C, int R, int... F>
+struct vec_traits<mmswz<bool_row<C>, R, F...>> {
+    static constexpr int size = 0;
+    using lang = void;
+};
+
+// m._m00_m11++
+#  define SM_MMSWZ_STEP(sym)                                                                \
+      template <class T, int R, int... F>                                                   \
+          requires(swz_unique<F...>())                                                      \
+      SHADER_MATH_INLINE mmswz<T, R, F...>& operator sym##sym(mmswz<T, R, F...>& a) {       \
+          return a = hvec<sizeof...(F), T>(a) sym T(1.0f);                                  \
+      }                                                                                     \
+      template <class T, int R, int... F>                                                   \
+          requires(swz_unique<F...>())                                                      \
+      SHADER_MATH_INLINE hvec<sizeof...(F), T> operator sym##sym(mmswz<T, R, F...>& a, int) { \
+          const hvec<sizeof...(F), T> old(a);                                               \
+          a = old sym T(1.0f);                                                              \
+          return old;                                                                       \
+      }
+SM_MMSWZ_STEP(+)
+SM_MMSWZ_STEP(-)
+#  undef SM_MMSWZ_STEP
 
 // Member generation: three nested loops over the shape's positions. A
 // position is four tokens (zero-based row and column, one-based row and
@@ -357,11 +470,11 @@ struct vec_traits<mmswz<T, R, F...>> {
 #  endif
 #  define SM_MX_AT1(R, C, a, b, a1, b1) SM_MX_GROUP(SM_MX_RB##R(R, C, SM_MX_AT2, a, b, a1, b1))
 #  define SM_MX_AT2(R, C, a, b, a1, b1, e, f, e1, f1)                          \
-      ::shader_math::detail::mmswz<T, R, a * 4 + b, e * 4 + f>                 \
+      ::shader_math::detail::mmswz<E, R, a * 4 + b, e * 4 + f>                 \
           _m##a##b##_m##e##f, _##a1##b1##_##e1##f1;                            \
       SM_MX_TRIPLES(R, C, a, b, a1, b1, e, f, e1, f1)
 #  define SM_MX_AT3(R, C, a, b, a1, b1, e, f, e1, f1, g, h, g1, h1)            \
-      ::shader_math::detail::mmswz<T, R, a * 4 + b, e * 4 + f, g * 4 + h>      \
+      ::shader_math::detail::mmswz<E, R, a * 4 + b, e * 4 + f, g * 4 + h>      \
           _m##a##b##_m##e##f##_m##g##h, _##a1##b1##_##e1##f1##_##g1##h1;
 #  define SM_MX_MULTI(R, C) SM_MX_RA##R(R, C, SM_MX_AT1)
 
@@ -369,11 +482,27 @@ struct vec_traits<mmswz<T, R, F...>> {
 // shape (the base keeps the union; the matrix names row_ / flat_ from it).
 template <int R, int C, class T>
 struct hmat_store;
+// ... the type of its rows, and what the element lists (mmswz) read there
+template <class T, int R, int C>
+struct hmat_rows {
+    using row = hvec<C, T>;
+    using flat = T[R * 4];
+    using elem = T;
+};
+template <int R, int C>
+struct hmat_rows<bool, R, C> {
+    using row = fvec<C, bool, hlsl::lang_tag>;
+    using flat = bool_row<C>[R];
+    using elem = bool_row<C>;
+};
 #  define SM_MX_STORE(R, C)                                \
       template <class T>                                   \
       struct SHADER_MATH_MAY_ALIAS hmat_store<R, C, T> {   \
+          using E = typename hmat_rows<T, R, C>::elem;     \
           union {                                          \
-              SM_HMAT_COMMON(R, C)                         \
+              typename hmat_rows<T, R, C>::row row_[R];    \
+              typename hmat_rows<T, R, C>::flat flat_;     \
+              SM_HMAT_ELEMENTS(R, C)                       \
               SM_MX_MULTI(R, C)                            \
           };                                               \
           SHADER_MATH_INLINE hmat_store() : row_{} {}      \
@@ -1044,7 +1173,11 @@ struct matrix
 // classification results. Not implicitly convertible to bool except 1x1;
 // reduce larger shapes with all() / any().
 template <int R, int C>
-struct matrix<bool, R, C> {
+struct matrix<bool, R, C>
+#if defined(SHADER_MATH_MATRIX_SWIZZLE)
+    : detail::hmat_store<R, C, bool>
+#endif
+{
     static_assert(R >= 1 && R <= 4 && C >= 1 && C <= 4,
                   "shader-math: matrix dimensions must be 1..4");
     static constexpr int rows_v = R;
@@ -1053,14 +1186,18 @@ struct matrix<bool, R, C> {
     using row_t = std::conditional_t<C == 1, detail::fvec<1, bool, lang_tag>,
                                      detail::bvec<C, lang_tag>>;
 
+#if defined(SHADER_MATH_MATRIX_SWIZZLE)
+    using detail::hmat_store<R, C, bool>::row_;
+#else
     using T = bool;
     union {
         row_t row_[R];
         SM_HMAT_ELEMENTS(R, C)
     };
+#endif
 
-    SHADER_MATH_INLINE matrix() : row_{} {}
-    SHADER_MATH_INLINE matrix(const matrix& o) : row_{} {
+    SHADER_MATH_INLINE matrix() SM_HMAT_INIT {}
+    SHADER_MATH_INLINE matrix(const matrix& o) SM_HMAT_INIT {
         for (int r = 0; r < R; ++r) row_[r] = o.row_[r];
     }
     SHADER_MATH_INLINE matrix& operator=(const matrix& o) {
@@ -1069,7 +1206,7 @@ struct matrix<bool, R, C> {
     }
     template <class S>
         requires detail::CvtScalar<S, bool>
-    SHADER_MATH_INLINE matrix(const S& s) : row_{} {
+    SHADER_MATH_INLINE matrix(const S& s) SM_HMAT_INIT {
         const bool b = static_cast<bool>(s);
         for (int r = 0; r < R; ++r) row_[r] = row_t(b);
     }
@@ -1077,19 +1214,19 @@ struct matrix<bool, R, C> {
     template <class... V>
         requires((sizeof...(V) >= 2 || detail::any_vector_arg<V...>) &&
                  detail::ctor_fill<R * C, bool, lang_tag, true, V...>() == 1)
-    SHADER_MATH_INLINE matrix(const V&... v) : row_{} {
+    SHADER_MATH_INLINE matrix(const V&... v) SM_HMAT_INIT {
         fill(v...);
     }
     template <class V>
         requires((R == 1 || C == 1) &&
                  (detail::ctor_arg_size<bool, lang_tag, false, V>() > R * C))
-    SHADER_MATH_INLINE matrix(const V& v) : row_{} {
+    SHADER_MATH_INLINE matrix(const V& v) SM_HMAT_INIT {
         fill(v);
     }
 
     template <class U, int R2, int C2>
         requires(R2 * C2 == R * C && R2 != R)
-    SHADER_MATH_INLINE explicit matrix(const matrix<U, R2, C2>& o) : row_{} {
+    SHADER_MATH_INLINE explicit matrix(const matrix<U, R2, C2>& o) SM_HMAT_INIT {
         fill(o);
     }
 
@@ -1097,7 +1234,7 @@ struct matrix<bool, R, C> {
     // part), implicit like HLSL's
     template <class U, int R2, int C2>
         requires(R2 >= R && C2 >= C && !(std::is_same_v<U, bool> && R2 == R && C2 == C))
-    SHADER_MATH_INLINE matrix(const matrix<U, R2, C2>& o) : row_{} {
+    SHADER_MATH_INLINE matrix(const matrix<U, R2, C2>& o) SM_HMAT_INIT {
         for (int r = 0; r < R; ++r)
             for (int c = 0; c < C; ++c) {
                 if constexpr (std::is_same_v<U, bool>)
@@ -1110,6 +1247,12 @@ struct matrix<bool, R, C> {
     SHADER_MATH_INLINE row_t& operator[](int r) { return row_[r]; }
     SHADER_MATH_INLINE const row_t& operator[](int r) const { return row_[r]; }
 
+    // The first element (float(m)), explicit as for the others
+    template <class S>
+        requires(R * C >= 2 && detail::VecToScalar<S>)
+    SHADER_MATH_INLINE explicit operator S() const {
+        return static_cast<S>(static_cast<bool>(row_[0][0]));
+    }
     SHADER_MATH_INLINE operator bool() const
         requires(R == 1 && C == 1)
     {
@@ -1300,6 +1443,11 @@ SM_HMAT_INIT {
     }
 }
 }  // namespace hlsl
+namespace detail {
+// c ? v.x : ints with a matrix (the vectors are in vec_base.hpp)
+template <class U, int R, int C, class T>
+inline constexpr bool cuts_v<hlsl::matrix<U, R, C>, T, hlsl::lang_tag> = !std::is_same_v<common_elem_t<T, U, hlsl::lang_tag>, U>;
+}  // namespace detail
 #undef SM_HMAT_INIT
 #undef SM_HMAT_COMMON
 #undef SM_HMAT_ELEMENTS

@@ -129,6 +129,7 @@ struct fvec : fvec_store<N, T, Lg> {
     // Truncation to the first N components: implicit in HLSL (float3 v = v4,
     // with any element type), a constructor in GLSL (vec3(v4)). Separate
     // overloads for vectors and swizzles, which do not deduce as an fvec.
+    // From a wider swizzle it is explicit in HLSL too (CutProxy).
     template <int N2, class U>
         requires(!is_glsl_v<Lg> && (N2 > N) && !std::is_same_v<U, bool> && arg_elem_v<U, T, Lg>)
     SHADER_MATH_INLINE fvec(const fvec<N2, U, Lg>& o) : store_t(cut(o)) {}
@@ -137,8 +138,13 @@ struct fvec : fvec_store<N, T, Lg> {
     SHADER_MATH_INLINE explicit fvec(const fvec<N2, U, Lg>& o) : store_t(cut(o)) {}
     template <class U, int M, int... Is>
         requires(!is_glsl_v<Lg> && (static_cast<int>(sizeof...(Is)) > N) && arg_elem_v<U, T, Lg>)
-    SHADER_MATH_INLINE fvec(const swz<U, M, Lg, Is...>& s)
+    SHADER_MATH_INLINE explicit fvec(const swz<U, M, Lg, Is...>& s)
         : store_t(cut(fvec<static_cast<int>(sizeof...(Is)), U, Lg>(s))) {}
+    template <class V>
+        requires CutProxy<V, N, Lg>
+    SHADER_MATH_INLINE fvec& operator=(const V& v) {
+        return *this = fvec(v);
+    }
     template <class U, int M, int... Is>
         requires(is_glsl_v<Lg> && (static_cast<int>(sizeof...(Is)) > N) && CvtScalar<U, T>)
     SHADER_MATH_INLINE explicit fvec(const swz<U, M, Lg, Is...>& s)
@@ -169,7 +175,7 @@ struct fvec : fvec_store<N, T, Lg> {
         : store_t(ops_t::sel(b.m_, ops_t::splat(T(1.0f)), ops_t::zero())) {}
     template <int M, int... Is>
         requires(!is_glsl_v<Lg> && static_cast<int>(sizeof...(Is)) >= N)
-    SHADER_MATH_INLINE fvec(const bswzn<M, Lg, Is...>& b) : fvec(to_bvec(b)) {}
+    SHADER_MATH_INLINE explicit(sizeof...(Is) > N) fvec(const bswzn<M, Lg, Is...>& b) : fvec(to_bvec(b)) {}
     template <int M, int... Is>
         requires(is_glsl_v<Lg> && static_cast<int>(sizeof...(Is)) >= N)
     SHADER_MATH_INLINE explicit fvec(const bswzn<M, Lg, Is...>& b) : fvec(to_bvec(b)) {}
@@ -216,12 +222,12 @@ struct fvec : fvec_store<N, T, Lg> {
     SHADER_MATH_INLINE T operator[](int i) const { return comp_[i]; }
     // HLSL v[s] with a float s, between the syntax headers
     template <class S>
-        requires(!is_glsl_v<Lg> && is_shader_float_v<S>)
+        requires(!is_glsl_v<Lg> && is_shader_scalar_v<S>)
     SHADER_MATH_INLINE T& operator[](const S& s) {
         return comp_[static_cast<int>(s)];
     }
     template <class S>
-        requires(!is_glsl_v<Lg> && is_shader_float_v<S>)
+        requires(!is_glsl_v<Lg> && is_shader_scalar_v<S>)
     SHADER_MATH_INLINE T operator[](const S& s) const {
         return comp_[static_cast<int>(s)];
     }

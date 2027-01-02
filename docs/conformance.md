@@ -150,12 +150,57 @@ python3 tests/values/random_cases.py --lang hlsl --dxc <path to dxc> --runner bu
 ```
 
 The stored cases are the ones that both sides accept and that agree, with SSE2, AVX2, NEON and the scalar backend. About 1 to 2 % of the
-new cases that compile differ, so look at each one. Known reasons are results that the languages leave undefined (`clamp` with
+new cases that compile differ, so look at each one. Known reasons are writes through an index of a swizzle (`v.zy[0] = 5`), which DXC drops, and results that the languages leave undefined (`clamp` with
 min > max, a negative `float` converted to `uint`, integers beyond `half`), sums that cancel out, lavapipe's precision, a 64-bit integer to `float` (DXC's SPIR-V goes through 32 bits, its DXIL does
 not), and plain C++ scalars, which follow C++ (`~` of a `uint16_t` is an `int`).
 The tolerance is wider than that of `run.py` (relative 4e-6 for `float` and 1e-2 for `half`, absolute below 1; sums of products in `half`
 follow the rule of `run.py`): this check is for wrong types,
 components and conversions, not for the last bits.
+
+### Random functions
+
+`random_functions.py` needs no reference compiler: Python computes the values. It makes whole functions with parameters of random types,
+assignments to swizzles, rows and elements, compound assignments, `++`, `if`, loops over components, `out` parameters and nested
+expressions, and compares every variable at the end. The types are floats of 16, 32 and 64 bits, integers of the same widths and
+bools, also mixed in one operation or assignment where the language converts implicitly. It uses the operations whose results are exact in a few bits (`+ - *`,
+`mul`, `dot`, `floor`, `min`, `fmod`, `sqrt` of a square, integers, conversions and the like); a function that would round, or whose result the
+languages leave open, is thrown away while it is made.
+
+```bash
+# 300 functions with infinities, NaN and -0 among the values, written between the syntax headers
+python3 tests/values/random_functions.py --lang glsl --cxx g++ --opt=-O2 --seed 7 --count 300 --special --syntax -- -DSHADER_MATH_FORCE_SCALAR
+```
+
+Division of integers by 0 and overflow follow [design/int_vectors.md](design/int_vectors.md) for vectors and their
+32-bit components; those of plain C++ integers are undefined, and are left out. The sign of a zero is not compared where the compiler
+changes it: with an optimizing clang, and with gcc when it fuses a product and a sum.
+MSVC (19.44 to 19.51) computes `for (int i = 0; i < 2; ++i) v[i] = v[1 - i] * v[i];` from the old `v` with `/O2`, also for a plain
+`double v[2]`, so the check turns its vectorizer off for these loops (`#pragma loop(no_vector)`). Shader code with such a loop needs the same.
+`-DSHADER_MATH_RANDOM_FUNCTIONS=300` adds the check to `ctest` (`-R random_functions`), for each language with ordinary values and with
+`--special --syntax`; `-DSHADER_MATH_RANDOM_FUNCTIONS_OPT` sets the optimization level. Eight CI jobs run it: gcc on ARM, the scalar backend
+on x64 and ARM, clang for `x86-64-v2`, the sanitizers, MSVC on x64 and ARM64, and gcc 10.
+
+### Whole functions
+
+`tests/values/functions.hlsl` and `functions.glsl` hold more than 900 small groups of declarations written as in a shader: structs and their
+methods, arrays, `out` parameters, overloads, templates, namespaces, macros and loops. `function_cases.py` gives each group to DXC or
+glslang and, between the opt-in syntax headers, to a C++ compiler. It calls each function whose parameters can be filled from numbers
+(about 1900) with the same 12 sets of arguments on both sides, and compares the result and the `out` parameters. The arguments are
+ordinary values: the edge values are in `run.py`, one operation at a time. A function that indexes an array gets 0 and 1 for its integers.
+
+```bash
+# next to the compiler
+python3 tests/values/function_cases.py --lang hlsl --dxc <path to dxc> --runner build/dxc_interop_values_check_runner --cxx g++
+# next to the stored values
+python3 tests/values/function_cases.py --lang hlsl --stored-refs --cxx g++ --opt=-O2
+```
+
+The interop jobs run the first form, and `-DSHADER_MATH_STORED_VALUES=ON` adds the second at each optimization level
+(`ctest -R functions`). `tests/values/function_refs` holds lavapipe's values. After changing a group, write them again
+with `--save-ref tests/values/function_refs/hlsl.txt.xz`; the check stops when they are of an older text.
+A new group has to compile on both sides, and its results have to be defined by the language: no global that keeps its value
+between two calls, no `pow` of a negative number, no `out` parameter left unwritten. What shader-math cannot take is in the
+corpus above, not here.
 
 ### The values of a real GPU
 

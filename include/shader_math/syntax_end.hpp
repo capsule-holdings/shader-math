@@ -4,11 +4,15 @@
 #  error "shader-math: syntax_end.hpp without hlsl_syntax_begin.hpp or glsl_syntax_begin.hpp"
 #endif
 
+#define SHADER_MATH_SYNTAX_RESTORE
+#include <shader_math/detail/c_macros.hpp>
+#undef SHADER_MATH_SYNTAX_RESTORE
 #undef float
 #undef float16_t
 #undef int
 #undef bool
 #undef double
+#undef float64_t
 #undef in
 #undef out
 #undef inout
@@ -23,6 +27,7 @@
 #pragma pop_macro("int")
 #pragma pop_macro("bool")
 #pragma pop_macro("double")
+#pragma pop_macro("float64_t")
 #pragma pop_macro("in")
 #pragma pop_macro("out")
 #pragma pop_macro("inout")
@@ -34,6 +39,7 @@
 #pragma pop_macro("SHADER_MATH_INOUT_TYPE")
 
 #if SHADER_MATH_SYNTAX_ACTIVE == 1
+#include <shader_math/detail/hlsl_constructors.hpp>
 #undef vector
 #undef matrix
 #undef row_major
@@ -42,11 +48,14 @@
 #undef noperspective
 #undef centroid
 #undef linear
-#undef sample
+#undef interface
 #undef globallycoherent
 #undef groupshared
 #undef unsigned
 #undef cbuffer
+#undef half
+#undef min16float
+#undef min10float
 #undef numthreads
 #undef unroll
 #undef loop
@@ -68,11 +77,14 @@
 #pragma pop_macro("noperspective")
 #pragma pop_macro("centroid")
 #pragma pop_macro("linear")
-#pragma pop_macro("sample")
+#pragma pop_macro("interface")
 #pragma pop_macro("globallycoherent")
 #pragma pop_macro("groupshared")
 #pragma pop_macro("unsigned")
 #pragma pop_macro("cbuffer")
+#pragma pop_macro("half")
+#pragma pop_macro("min16float")
+#pragma pop_macro("min10float")
 #pragma pop_macro("numthreads")
 #pragma pop_macro("unroll")
 #pragma pop_macro("loop")
@@ -87,6 +99,7 @@
 #pragma pop_macro("forcecase")
 #pragma pop_macro("allow_uav_condition")
 #else
+#include <shader_math/detail/glsl_constructors.hpp>
 #undef highp
 #undef mediump
 #undef lowp

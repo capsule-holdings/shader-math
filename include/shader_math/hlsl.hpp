@@ -149,14 +149,14 @@ using min10float4 = half4;
 inline namespace literals {
 SHADER_MATH_LITERALS_BEGIN
 template <char... Cs>
-    requires(detail::literal<Cs...>::is_float)
+    requires detail::FloatLiteral<Cs...>
 SHADER_MATH_INLINE half operator""h() {
     constexpr double v = detail::literal<Cs...>::read_float();
     return static_cast<half>(v);
 }
 #if !defined(__clang__)
 template <char... Cs>
-    requires(detail::literal<Cs...>::is_float)
+    requires detail::FloatLiteral<Cs...>
 SHADER_MATH_INLINE half operator""H() {
     return operator""h<Cs...>();
 }
@@ -871,14 +871,18 @@ constexpr bool hcomponent_op() {
             return is_int_elem_v<hop_elem_t<A, B>> || !hsame_builtin_v<hop_elem_t<A, B>, decltype(X() + Y())>;
     }
 }
+// the scalars of syntax.hpp have operators of their own for these
+template <class A, class B>
+inline constexpr bool shader_scalar_pair_v =
+    HlslScalar<A> && HlslScalar<B> && (is_shader_scalar_v<A> || is_shader_scalar_v<B>);
 template <class A, class B, bool Shift = false>
-concept HlslOp = hop_shape<A, B>() != 0 &&
+concept HlslOp = hop_shape<A, B>() != 0 && !shader_scalar_pair_v<A, B> &&
                  (!(HlslScalar<A> && HlslScalar<B>) || hcomponent_op<A, B, Shift>());
 template <class A, class B>
 concept HlslArith = HlslOp<A, B> && !hshared_op<A, B>();
 template <class A, class B>
-concept HlslRem = (HlslOp<A, B> || (HlslScalar<A> && HlslScalar<B> && !(hplain_v<A> && hplain_v<B>) &&
-                                    !is_int_elem_v<hop_elem_t<A, B>>)) &&
+concept HlslRem = (HlslOp<A, B> || (HlslScalar<A> && HlslScalar<B> && !shader_scalar_pair_v<A, B> &&
+                                    !(hplain_v<A> && hplain_v<B>) && !is_int_elem_v<hop_elem_t<A, B>>)) &&
                   !std::is_same_v<hop_elem_t<A, B>, double> &&
                   !(hshared_op<A, B>() && is_int_elem_v<hop_elem_t<A, B>>);
 template <class A, class B>
@@ -915,6 +919,9 @@ concept HlslCompound =
       (!HlslScalar<B> ||
        (!hplain_v<B> && (is_half_elem_v<A> || is_half_elem_v<helem_t<B>> || is_int_elem_v<A>))))) &&
     HlslArg<B> && hassignable(hshape_v<A>, hshape_v<B>);
+// a += b is an operator of a's own class (syntax.hpp)
+template <class A, class B>
+inline constexpr bool has_own_compound_v = false;
 // The type a += b computes in. A double on the left is a variable, not a literal
 template <class A, class B>
 using hcompound_elem_t = std::conditional_t<std::is_same_v<A, double>, double, hop_elem_t<A, B>>;
@@ -1007,14 +1014,14 @@ SHADER_MATH_INLINE auto operator%(const A& a, const B& b)
 // vectors and bools (which count as ints)
 #define SM_HLSL_UNOP(sym, cond)                                                          \
     template <class A>                                                                   \
-        requires(detail::HlslUnary<A> && cond)                                           \
+        requires(cond)                                                                   \
     SHADER_MATH_INLINE auto operator sym(const A& a) {                                   \
         return detail::hmap<detail::hop_elem_t<A>, detail::hshape_v<A>>(                 \
             [](const auto& x) { return sym x; }, a);                                     \
     }
-SM_HLSL_UNOP(-, true)
-SM_HLSL_UNOP(+, true)
-SM_HLSL_UNOP(~, detail::hint_v<A>)
+SM_HLSL_UNOP(-, detail::HlslUnary<A>)
+SM_HLSL_UNOP(+, detail::HlslUnary<A>)
+SM_HLSL_UNOP(~, detail::HlslUnary<A> && detail::hint_v<A>)
 #undef SM_HLSL_UNOP
 template <class A>
     requires(detail::HlslVec<A> || detail::HlslMat<A>)
@@ -1041,7 +1048,7 @@ void operator||(const A&, const B&) = delete;
 // computes in float); b may be longer than a, not shorter
 #define SM_HLSL_COMPOUND(sym, cond, Elem, fn)                                            \
     template <class A, class B>                                                          \
-        requires(detail::HlslCompound<A, B> && cond)                                     \
+        requires(detail::HlslCompound<A, B> && !detail::has_own_compound_v<A, B> && cond) \
     SHADER_MATH_INLINE A& operator sym##=(A& a, const B& b) {                            \
         using E = Elem;                                                                  \
         detail::hassign(a, detail::hmap<E, detail::hshape_v<A>>(fn, a, b));              \
@@ -1272,10 +1279,16 @@ SM_HLSL_INT_SCALARS(tanh, float)
 SM_HLSL_INT_SCALARS(trunc, float)
 
 // fma: double arguments only (next to literals), exact single rounding
+}  // namespace hlsl
+namespace detail {
+// syntax.hpp adds overloads with narrower constraints, hence the concepts here
 template <class... As>
-    requires(detail::HlslCallOf<3, As...> &&
-             ((std::is_same_v<detail::helem_t<As>, double> || detail::harg<As>::literal) && ...) &&
-             (std::is_same_v<detail::helem_t<As>, double> || ...))
+concept HlslFmaCall = HlslCallOf<3, As...> && ((std::is_same_v<helem_t<As>, double> || harg<As>::literal) && ...) &&
+                      (std::is_same_v<helem_t<As>, double> || ...);
+}  // namespace detail
+namespace hlsl {
+template <class... As>
+    requires detail::HlslFmaCall<As...>
 SHADER_MATH_INLINE auto fma(const As&... as) {
     return detail::hmap<double, detail::hfn_shape<As...>()>(
         [](const auto& x, const auto& y, const auto& z) { return detail::core::mad_impl(x, y, z); },
@@ -1287,6 +1300,19 @@ SHADER_MATH_INLINE auto fma(const As&... as) {
 // name the types because the MSVC UCRT declares unconstrained isnan(_Ty) ...
 // templates, which only a more specialized parameter beats; the scalar form
 // takes its argument by value so that against those the constraint decides.
+// (m._m00_m11 with SHADER_MATH_MATRIX_SWIZZLE)
+#if defined(SHADER_MATH_MATRIX_SWIZZLE)
+#define SM_HLSL_CLASSIFY_LISTS(name)                                                     \
+    template <class T, int R, int... F>                                                  \
+    SHADER_MATH_INLINE auto name(const detail::mmswz<T, R, F...>& s) {                   \
+        if constexpr (detail::bvec_size_v<detail::mmswz<T, R, F...>> > 0)               \
+            return ::shader_math::hlsl::name(detail::to_bvec(s));                        \
+        else                                                                             \
+            return ::shader_math::hlsl::name(detail::to_vec(s));                         \
+    }
+#else
+#define SM_HLSL_CLASSIFY_LISTS(name)
+#endif
 #define SM_HLSL_CLASSIFY(name, impl)                                                     \
     template <int N, class T>                                                            \
     SHADER_MATH_INLINE auto name(const vector<T, N>& v) {                                \
@@ -1306,6 +1332,7 @@ SHADER_MATH_INLINE auto fma(const As&... as) {
     SHADER_MATH_INLINE auto name(const detail::bswzn<N, lang_tag, Is...>& b) {           \
         return ::shader_math::hlsl::name(detail::to_bvec(b));                            \
     }                                                                                    \
+    SM_HLSL_CLASSIFY_LISTS(name)                                                         \
     template <class T, int R, int C>                                                     \
     SHADER_MATH_INLINE matrix<bool, R, C> name(const matrix<T, R, C>& m) {               \
         return detail::hmap<detail::hfloat_t<matrix<T, R, C>>, detail::hshape_mat(R, C)>( \
@@ -1343,6 +1370,7 @@ SM_HLSL_CLASSIFY_SCALAR(isfinite, isfinite_impl, double)
 #undef SM_HLSL_INT_SCALARS
 #undef SM_HLSL_INT_SCALAR
 #undef SM_HLSL_CLASSIFY
+#undef SM_HLSL_CLASSIFY_LISTS
 
 // all / any: every / some component is not zero (NaN is not)
 template <class A>
@@ -1566,11 +1594,13 @@ template <class T>
 SHADER_MATH_INLINE auto hselect(const T& c, const auto& x, const auto& y) {
     return core::select_impl(hmask(c), hlanes(x), hlanes(y));
 }
+template <class M, class A, class B>
+concept HlslSelectCall = hselect_shape<M, A, B>() != 0;
 }  // namespace detail
 namespace hlsl {
 // select(cond, a, b) (HLSL 2021): a where cond is true (not zero), else b
 template <class M, class A, class B>
-    requires(detail::hselect_shape<M, A, B>() != 0)
+    requires detail::HlslSelectCall<M, A, B>
 SHADER_MATH_INLINE auto select(const M& cond, const A& a, const B& b)
     SHADER_MATH_WARN_INT_CUT(SM_HLSL_CUT(A, a, hcommon_t<A, B>))
     SHADER_MATH_WARN_INT_CUT(SM_HLSL_CUT(B, b, hcommon_t<A, B>)) {
@@ -1630,6 +1660,10 @@ template <class A>
 inline constexpr bool hbits16_v = is_bits16_v<helem_t<A>> || std::is_same_v<std::remove_cvref_t<A>, int>;
 template <class A>
 using hbits16_t = std::conditional_t<is_bits16_v<helem_t<A>>, helem_t<A>, std::int16_t>;
+template <class A>
+concept HlslBits32Call = HlslCall<A> && hbits32_v<A>;
+template <class A>
+concept HlslBits16Call = HlslCall<A> && hbits16_v<A>;
 }  // namespace detail
 namespace hlsl {
 // asint / asuint / asfloat: the same bits as another 32-bit type; asint16 /
@@ -1637,18 +1671,18 @@ namespace hlsl {
 // one, which C++ promotes in every operation (asfloat16(asuint16(h) >> 1))
 #define SM_HLSL_BITCAST(name, U, cond, From)                                             \
     template <class A>                                                                   \
-        requires(detail::HlslCall<A> && cond)                                            \
+        requires cond<A>                                                                 \
     SHADER_MATH_INLINE auto name(const A& a) {                                           \
         using E = From;                                                                  \
         return detail::hmap_lanes<E, U>([](E x) { return detail::bitcast_lane<U>(x); }, a); \
     }
-SM_HLSL_BITCAST(asint, int, detail::hbits32_v<A>, detail::hbits32_t<A>)
-SM_HLSL_BITCAST(asuint, uint, detail::hbits32_v<A>, detail::hbits32_t<A>)
-SM_HLSL_BITCAST(asfloat, float, detail::hbits32_v<A>, detail::hbits32_t<A>)
-SM_HLSL_BITCAST(asint16, int16_t, detail::hbits16_v<A>, detail::hbits16_t<A>)
-SM_HLSL_BITCAST(asuint16, uint16_t, detail::hbits16_v<A>, detail::hbits16_t<A>)
+SM_HLSL_BITCAST(asint, int, detail::HlslBits32Call, detail::hbits32_t<A>)
+SM_HLSL_BITCAST(asuint, uint, detail::HlslBits32Call, detail::hbits32_t<A>)
+SM_HLSL_BITCAST(asfloat, float, detail::HlslBits32Call, detail::hbits32_t<A>)
+SM_HLSL_BITCAST(asint16, int16_t, detail::HlslBits16Call, detail::hbits16_t<A>)
+SM_HLSL_BITCAST(asuint16, uint16_t, detail::HlslBits16Call, detail::hbits16_t<A>)
 #if defined(SHADER_MATH_HAS_HALF)
-SM_HLSL_BITCAST(asfloat16, detail::half_t, detail::hbits16_v<A>, detail::hbits16_t<A>)
+SM_HLSL_BITCAST(asfloat16, detail::half_t, detail::HlslBits16Call, detail::hbits16_t<A>)
 #endif
 #undef SM_HLSL_BITCAST
 

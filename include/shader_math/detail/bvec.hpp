@@ -30,6 +30,9 @@ concept BoolArg = std::is_same_v<B, bool> ||
 // ... in a constructor, where GLSL converts numbers as well (bvec3(1, 0.0, s))
 template <class B>
 concept BoolCtorArg = BoolArg<B, hlsl::lang_tag>;
+// A bool or a component of a bool vector
+template <class B>
+concept BoolScalar = std::is_same_v<typename scalar_value<B>::type, bool>;
 template <class Lg, class A>
 constexpr int bool_arg_size() {
     if constexpr (vec_size_v<A> >= 2)
@@ -70,6 +73,15 @@ public:
     template <int N, int I>
     SHADER_MATH_INLINE bref& operator=(const bswz<N, I, Lg>& o) {
         return *this = static_cast<bool>(o);
+    }
+    // HLSL: the first component of a vector or matrix (b.x = v)
+    template <class V>
+        requires(!is_glsl_v<Lg> && (ctor_arg_size<bool, Lg, true, V>() > 1))
+    SHADER_MATH_INLINE bref& operator=(const V& v) {
+        bool b = false;
+        int k = 0;
+        put_components<bool>(&b, k, 1, v);
+        return *this = b;
     }
     // HLSL: b[i] |= x, on ints where a bool is 0 or 1
 #define SM_BREF_COMPOUND(sym)                                                          \
@@ -119,6 +131,15 @@ struct SHADER_MATH_MAY_ALIAS bswz {
     }
     SHADER_MATH_INLINE bswz& operator=(const bswz& o) {
         return *this = static_cast<bool>(o);
+    }
+    // HLSL: the first component of a vector or matrix (b.x = v)
+    template <class V>
+        requires(!is_glsl_v<Lg> && (ctor_arg_size<bool, Lg, true, V>() > 1))
+    SHADER_MATH_INLINE bswz& operator=(const V& v) {
+        bool b = false;
+        int k = 0;
+        put_components<bool>(&b, k, 1, v);
+        return *this = b;
     }
     // a component of any bool vector (b4.x = b2.y)
     template <int N2, int J>
@@ -201,6 +222,11 @@ struct SHADER_MATH_MAY_ALIAS bswzn<M, Lg, Is...> {
     SHADER_MATH_INLINE bswzn& operator=(const bswzn<M2, Lg, Js...>& o) {
         return *this = to_bvec(o);
     }
+    template <class V>
+        requires CutProxy<V, K, Lg>
+    SHADER_MATH_INLINE bswzn& operator=(const V& v) {
+        return *this = bvec<K, Lg>(v);
+    }
 };
 #undef SM_BSWZN_READS
 
@@ -247,7 +273,7 @@ struct fvec<N, bool, Lg> : bvec_store<N, Lg> {
     // wider vector), a constructor in GLSL (bvec3(v))
     template <class V>
         requires(!is_glsl_v<Lg> && VecOf<V, Lg> && vec_size_v<V> >= N)
-    SHADER_MATH_INLINE fvec(const V& v)
+    SHADER_MATH_INLINE explicit(CutProxy<V, N, Lg>) fvec(const V& v)
         : store_t(vops<vec_elem_t<V>>::cmp_ne(to_vec(v).q_, vops<vec_elem_t<V>>::zero())) {}
     template <class V>
         requires(VecLike<V> && !(!is_glsl_v<Lg> && VecOf<V, Lg>) &&
@@ -263,13 +289,18 @@ struct fvec<N, bool, Lg> : bvec_store<N, Lg> {
     SHADER_MATH_INLINE explicit fvec(const bvec<M, Lg>& o) : store_t(o.m_) {}
     template <int M, int... Is>
         requires(!is_glsl_v<Lg> && (static_cast<int>(sizeof...(Is)) > N))
-    SHADER_MATH_INLINE fvec(const bswzn<M, Lg, Is...>& o) : store_t(to_bvec(o).m_) {}
+    SHADER_MATH_INLINE explicit fvec(const bswzn<M, Lg, Is...>& o) : store_t(to_bvec(o).m_) {}
+    template <class V>
+        requires CutProxy<V, N, Lg>
+    SHADER_MATH_INLINE fvec& operator=(const V& v) {
+        return *this = fvec(v);
+    }
     // component lists with vectors in them (bool4(b, s)); GLSL cuts the last
     // argument short
     template <class... As>
         requires(sizeof...(As) >= 2 && (any_vector_arg<As...> || any_matrix_arg<As...>) &&
                  ((bool_arg_size<Lg, As>() + ...) == N ||
-                  (is_glsl_v<Lg> && ctor_fill<N, float, Lg, false, As...>() == 2)))
+                  (is_glsl_v<Lg> && ctor_fill<N, float, Lg, true, As...>() == 2)))
     SHADER_MATH_INLINE fvec(const As&... as) : store_t(mreg()) {
         bool t[4] = {false, false, false, false};
         int k = 0;

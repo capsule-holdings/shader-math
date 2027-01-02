@@ -184,13 +184,13 @@ constexpr double operator""lf(long double v) { return static_cast<double>(v); }
 constexpr double operator""LF(long double v) { return static_cast<double>(v); }
 #if defined(SHADER_MATH_HAS_HALF)
 template <char... Cs>
-    requires(detail::literal<Cs...>::is_float)
+    requires detail::FloatLiteral<Cs...>
 SHADER_MATH_INLINE detail::half_t operator""hf() {
     constexpr double v = detail::literal<Cs...>::read_float();
     return static_cast<detail::half_t>(v);
 }
 template <char... Cs>
-    requires(detail::literal<Cs...>::is_float)
+    requires detail::FloatLiteral<Cs...>
 SHADER_MATH_INLINE detail::half_t operator""HF() {
     constexpr double v = detail::literal<Cs...>::read_float();
     return static_cast<detail::half_t>(v);
@@ -221,11 +221,11 @@ using f16mat4x4 = matrix<4, 4, detail::half_t>;
 SHADER_MATH_LANG_FORWARD(cross)
 SHADER_MATH_LANG_FORWARD(dot)
 SHADER_MATH_LANG_FORWARD(length)
-SHADER_MATH_LANG_FORWARD(normalize)
+SHADER_MATH_LANG_FORWARD_CALL(normalize)
 SHADER_MATH_LANG_FORWARD(distance)
-SHADER_MATH_LANG_FORWARD(reflect)
-SHADER_MATH_LANG_FORWARD(refract)
-SHADER_MATH_LANG_FORWARD(faceforward)
+SHADER_MATH_LANG_FORWARD_CALL(reflect)
+SHADER_MATH_LANG_FORWARD_CALL(refract)
+SHADER_MATH_LANG_FORWARD_CALL(faceforward)
 SHADER_MATH_LANG_FORWARD_FN_IF(abs, (!(std::is_unsigned_v<detail::num_elem_t<As>> || ...)))
 SHADER_MATH_LANG_FORWARD_FN(acos)
 SHADER_MATH_LANG_FORWARD_FN(asin)
@@ -726,8 +726,7 @@ SHADER_MATH_INLINE auto bitfieldInsert(const A& base, const I& insert, const O& 
     const int at = offset, count = bits;
     T r[4] = {T(0), T(0), T(0), T(0)};
     for (int i = 0; i < n; ++i)
-        r[i] = static_cast<T>(
-            detail::int_lane::insert(static_cast<uint>(b[i]), static_cast<uint>(v[i]), at, count));
+        r[i] = detail::int_lane::insert(b[i], v[i], at, count);
     return detail::gvec<n, typename F::result>(detail::gvec<n, T>(detail::vops<T>::load4(r)));
 }
 template <class S, class I, class O, class B>
@@ -735,9 +734,8 @@ template <class S, class I, class O, class B>
 SHADER_MATH_INLINE auto bitfieldInsert(const S& base, const I& insert, const O& offset, const B& bits) {
     using F = detail::field_types<O, B, detail::num_elem_t<S>, detail::num_elem_t<I>>;
     using T = typename F::work;
-    return static_cast<typename F::result>(static_cast<T>(
-        detail::int_lane::insert(static_cast<uint>(static_cast<T>(base)), static_cast<uint>(static_cast<T>(insert)),
-                                 static_cast<int>(offset), static_cast<int>(bits))));
+    return static_cast<typename F::result>(detail::int_lane::insert(static_cast<T>(base), static_cast<T>(insert),
+                                                                    static_cast<int>(offset), static_cast<int>(bits)));
 }
 
 // uaddCarry(x, y, out carry) = x + y modulo 2^32, carry 1 where it overflows;
@@ -1000,7 +998,7 @@ SHADER_MATH_INLINE detail::gvec<2, detail::lazy_t<uint, S>> unpackDouble2x32(con
 }
 
 // scalar arguments (detail::ScalarCall): GLSL-only spellings
-SHADER_MATH_SCALAR_FN3_IF(mix, (detail::FnScalars<lang_tag, A, B, C>))
+SHADER_MATH_SCALAR_FN3_IF(mix, (detail::FnScalars<lang_tag, A, B, C> && !detail::BoolScalar<C>))
 SHADER_MATH_SCALAR_FN1(fract)
 SHADER_MATH_SCALAR_FN1(inversesqrt)
 SHADER_MATH_SCALAR_FN1(roundEven)
@@ -1082,25 +1080,27 @@ SHADER_MATH_INLINE float atan(const A& y, const B& x) {
 }
 SHADER_MATH_SCALAR_FN2_IF(mod, (detail::FnScalars<lang_tag, A, B>))
 SHADER_MATH_SCALAR_FN3_IF(fma, (detail::FnScalars<lang_tag, A, B, C>))
-template <class A, class B>
-    requires(detail::ScalarCall<A, B> && detail::FnScalars<lang_tag, A, B> &&
+// (only a bool selects: a half would convert to it)
+template <class A, class B, class C>
+    requires(detail::BoolScalar<C> && detail::ScalarCall<A, B> && detail::FnScalars<lang_tag, A, B> &&
              !detail::int16_ambiguous_v<A, B> &&
              !std::is_same_v<typename detail::scalar_value<A>::type, bool> &&
              !std::is_same_v<typename detail::scalar_value<B>::type, bool>)
-SHADER_MATH_INLINE auto mix(const A& x, const B& y, bool c) {
+SHADER_MATH_INLINE auto mix(const A& x, const B& y, const C& c) {
     using T = detail::scalar_call_t<A, B>;
     return c ? static_cast<T>(y) : static_cast<T>(x);
 }
-template <class A, class B>
-    requires(std::is_same_v<typename detail::scalar_value<A>::type, bool> &&
-             std::is_same_v<typename detail::scalar_value<B>::type, bool>)
-SHADER_MATH_INLINE bool mix(const A& x, const B& y, bool c) {
+template <class A, class B, class C>
+    requires(detail::BoolScalar<A> && detail::BoolScalar<B> && detail::BoolScalar<C>)
+SHADER_MATH_INLINE bool mix(const A& x, const B& y, const C& c) {
     return c ? y : x;
 }
 
 // ---- components and swizzles ---------------------------------------------------
 // C++ converts one component (v.x) and uses its own operators, which give an
-// int for 16 bits and are ambiguous for half; these take over there
+// int for 16 bits and are ambiguous for half; these take over there. So they do
+// where C++ leaves the result undefined and the vectors define it: overflow of
+// an int, x / 0 and INT_MIN / -1 (which trap on x86), a shift beyond the width
 }  // namespace glsl
 namespace detail {
 // an argument converted to element E
@@ -1124,7 +1124,8 @@ template <class S>
 concept GlslScalar = GlslComponent<S> || std::is_arithmetic_v<S> || is_half_elem_v<S>;
 template <class A, class B>
 constexpr bool gcomponent_op() {
-    if constexpr (GlslScalar<A> && GlslScalar<B>) {
+    // (the scalars of syntax.hpp have operators of their own)
+    if constexpr (GlslScalar<A> && GlslScalar<B> && !is_shader_scalar_v<A> && !is_shader_scalar_v<B>) {
         if constexpr (GlslShortComponent<A> || GlslShortComponent<B> ||
                       ((GlslComponent<A> || GlslComponent<B>) &&
                        (is_half_elem_v<A> || is_half_elem_v<B>))) {
@@ -1141,6 +1142,19 @@ concept GlslShortOp = gcomponent_op<A, B>();
 template <class A, class B>
 concept GlslShortIntOp =
     GlslShortOp<A, B> && is_int_elem_v<gscalar_t<A>> && is_int_elem_v<gscalar_t<B>>;
+// iv.x + k, uv.x * iv.y, iv.x / k: two integers of which one is a component
+template <class A, class B>
+constexpr bool gcomponent_int_op() {
+    if constexpr (GlslScalar<A> && GlslScalar<B>)
+        if constexpr ((GlslComponent<A> || GlslComponent<B>) && is_int_elem_v<gscalar_t<A>> &&
+                      is_int_elem_v<gscalar_t<B>>)
+            return !std::is_void_v<common_elem_t<gscalar_t<A>, gscalar_t<B>, glsl::lang_tag>>;
+    return false;
+}
+template <class A, class B>
+concept GlslIntOp = gcomponent_int_op<A, B>();
+template <class A, class B>
+concept GlslArith = GlslShortOp<A, B> || GlslIntOp<A, B>;
 template <class A, class B>
 using gshort_t = common_elem_t<gscalar_t<A>, gscalar_t<B>, glsl::lang_tag>;
 }  // namespace detail
@@ -1152,10 +1166,8 @@ namespace glsl {
         using E = detail::gshort_t<A, B>;                                                \
         return static_cast<R>(detail::gconv<E>(a) sym detail::gconv<E>(b));              \
     }
-SM_GLSL_SHORT_OP(+, GlslShortOp, E)
-SM_GLSL_SHORT_OP(-, GlslShortOp, E)
-// * / %: integers through the vector operators. (C++ would promote the two
-// 16-bit operands to int, where 65535 * 65535 overflows and x / 0 traps.)
+// + - * / %: integers through the vector operators. (C++ would promote two
+// 16-bit operands to int, where 65535 * 65535 overflows.)
 #define SM_GLSL_SHORT_ARITH(sym, cond)                                                   \
     template <class A, class B>                                                          \
         requires detail::cond<A, B>                                                      \
@@ -1164,9 +1176,11 @@ SM_GLSL_SHORT_OP(-, GlslShortOp, E)
         return detail::lane_apply<E>(static_cast<E>(detail::gconv<E>(a)),                \
                                      static_cast<E>(detail::gconv<E>(b)), SHADER_MATH_LANE_OP(sym)); \
     }
-SM_GLSL_SHORT_ARITH(*, GlslShortOp)
-SM_GLSL_SHORT_ARITH(/, GlslShortOp)
-SM_GLSL_SHORT_ARITH(%, GlslShortIntOp)
+SM_GLSL_SHORT_ARITH(+, GlslArith)
+SM_GLSL_SHORT_ARITH(-, GlslArith)
+SM_GLSL_SHORT_ARITH(*, GlslArith)
+SM_GLSL_SHORT_ARITH(/, GlslArith)
+SM_GLSL_SHORT_ARITH(%, GlslIntOp)
 #undef SM_GLSL_SHORT_ARITH
 SM_GLSL_SHORT_OP(&, GlslShortIntOp, E)
 SM_GLSL_SHORT_OP(|, GlslShortIntOp, E)
@@ -1193,17 +1207,47 @@ SM_GLSL_SHORT_OP(>=, GlslShortOp, bool)
                  !detail::is_half_elem_v<detail::gshort_t<detail::half_t, B>>)           \
     detail::half_t& operator sym##=(detail::half_t& a, const B& b) = delete;
 // The deleted one: g++ would use its built-in _Float16 operator, which narrows
+// f += h.x: h.x converts to float and to double, which leaves the built-in operators ambiguous
+#define SM_GLSL_WIDER_COMPOUND(sym)                                                      \
+    template <class A, class B, class = std::enable_if_t<std::is_class_v<B>>>            \
+        requires(std::is_floating_point_v<A> && detail::GlslComponent<B> &&              \
+                 detail::is_half_elem_v<detail::num_elem_t<B>>)                          \
+    SHADER_MATH_INLINE A& operator sym##=(A& a, const B& b) {                            \
+        return a = a sym static_cast<A>(b);                                              \
+    }
+SM_GLSL_WIDER_COMPOUND(+)
+SM_GLSL_WIDER_COMPOUND(-)
+SM_GLSL_WIDER_COMPOUND(*)
+SM_GLSL_WIDER_COMPOUND(/)
+#undef SM_GLSL_WIDER_COMPOUND
 SM_GLSL_HALF_COMPOUND(+)
 SM_GLSL_HALF_COMPOUND(-)
 SM_GLSL_HALF_COMPOUND(*)
 SM_GLSL_HALF_COMPOUND(/)
 #undef SM_GLSL_HALF_COMPOUND
 #endif
+// i += iv.x: the number on the left takes the operator above (enable_if: see below)
+#define SM_GLSL_INT_COMPOUND(sym)                                                        \
+    template <class A, class B, class = std::enable_if_t<std::is_class_v<B>>>            \
+        requires(detail::is_int_elem_v<A> && detail::GlslIntOp<A, B> &&                  \
+                 std::is_same_v<detail::gshort_t<A, B>, A>)                              \
+    SHADER_MATH_INLINE A& operator sym##=(A& a, const B& b) {                            \
+        return a = a sym b;                                                              \
+    }
+SM_GLSL_INT_COMPOUND(+)
+SM_GLSL_INT_COMPOUND(-)
+SM_GLSL_INT_COMPOUND(*)
+SM_GLSL_INT_COMPOUND(/)
+SM_GLSL_INT_COMPOUND(%)
+#undef SM_GLSL_INT_COMPOUND
 template <class A>
-    requires detail::GlslShortComponent<A>
+    requires(detail::GlslShortComponent<A> || detail::GlslIntOp<A, A>)
 SHADER_MATH_INLINE auto operator-(const A& a) {
     using E = detail::num_elem_t<A>;
-    return static_cast<E>(-static_cast<E>(a));
+    if constexpr (detail::is_int_elem_v<E>)
+        return static_cast<E>(detail::lane_apply<E>(E(0), static_cast<E>(a), SHADER_MATH_LANE_OP(-)));
+    else
+        return static_cast<E>(-static_cast<E>(a));
 }
 template <class A>
     requires detail::GlslShortComponent<A>
@@ -1218,7 +1262,8 @@ SHADER_MATH_INLINE auto operator~(const A& a) {
 // v.x << n has the type of v.x whatever the count is
 #define SM_GLSL_SHORT_SHIFT(sym)                                                         \
     template <class A, class B, class E = detail::num_elem_t<A>>                         \
-        requires(detail::GlslShortComponent<A> && detail::is_int_elem_v<E> &&            \
+        requires((detail::GlslComponent<A> || detail::GlslComponent<B>) &&               \
+                 detail::GlslScalar<A> && detail::is_int_elem_v<E> &&                    \
                  detail::GlslScalar<B> && detail::is_int_elem_v<detail::num_elem_t<B>>)  \
     SHADER_MATH_INLINE E operator sym(const A& a, const B& n) {                          \
         const detail::gvec<2, E> v(static_cast<E>(a));                                   \
@@ -1423,10 +1468,12 @@ SHADER_MATH_INLINE auto mix(const A& x, const B& y, const C& c) {
     return detail::core::select_impl(detail::to_bvec(c), detail::gconv<E>(y), detail::gconv<E>(x));
 }
 // ... and of scalars (half next to an int is left out, see above)
-template <class A, class B, class E = detail::gfn_elem_t<detail::gfn::with_ints, A, B>>
-    requires(!detail::VecLike<A> && !detail::VecLike<B> && detail::GlslNumArgs<A, B> && !std::is_void_v<E> &&
-             !detail::ScalarCall<A, B> && !detail::half_ambiguous_v<A, B> && !detail::int16_ambiguous_v<A, B>)
-SHADER_MATH_INLINE E mix(const A& x, const B& y, bool c) {
+template <class A, class B, class C, class E = detail::gfn_elem_t<detail::gfn::with_ints, A, B>>
+    requires(detail::BoolScalar<C> && !detail::VecLike<A> && !detail::VecLike<B> && detail::GlslNumArgs<A, B> &&
+             !std::is_void_v<E> &&
+             !(detail::ScalarCall<A, B> && detail::FnScalars<lang_tag, A, B>) &&
+             !detail::half_ambiguous_v<A, B> && !detail::int16_ambiguous_v<A, B>)
+SHADER_MATH_INLINE E mix(const A& x, const B& y, const C& c) {
     return c ? static_cast<E>(y) : static_cast<E>(x);
 }
 // modf into a swizzle or component

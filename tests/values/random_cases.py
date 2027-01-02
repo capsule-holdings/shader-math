@@ -871,10 +871,7 @@ def main():
     args = ap.parse_args(argv)
     if args.stored_refs:
         args.ref = f"{REFS}/{args.lang}.txt.xz"
-    # HLSL's functions and() and or() are operators to C++, always with MSVC
-    clang_cl = args.cxx and run.conformance.takes_cl_options(args.cxx)
-    args.extra = [*extra, *(["/clang:" * bool(clang_cl) + "-fno-operator-names", "-DSHADER_MATH_NO_OPERATOR_NAMES"]
-                             if args.lang == "hlsl" and not (args.cxx and run.conformance.is_msvc(args.cxx)) else [])]
+    args.extra = [*extra, *(run.operator_name_flags(args) if args.lang == "hlsl" else [])]
     args.dxil = args.syntax = False
     args.vendor = None
     if not args.runner and not args.ref:

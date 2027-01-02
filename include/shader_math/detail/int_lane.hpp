@@ -222,6 +222,15 @@ struct int_lane {
         const std::uint32_t m = low_mask(bits) << offset;
         return (base & ~m) | ((ins << offset) & m);
     }
+    // The same of ints, without going through an unsigned result: MSVC for
+    // ARM64 (seen in 19.52) converts that to a double as unsigned
+    static SHADER_MATH_INLINE std::int32_t insert(std::int32_t base, std::int32_t ins, int offset, int bits) {
+        clamp_field(offset, bits);
+        if (bits == 0) return base;
+        const std::uint32_t m = low_mask(bits) << offset;
+        return (base & static_cast<std::int32_t>(~m)) |
+               static_cast<std::int32_t>((static_cast<std::uint32_t>(ins) << offset) & m);
+    }
 };
 
 }  // namespace detail

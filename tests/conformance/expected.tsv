@@ -734,6 +734,7 @@ h_mix_bool_swz_write_num	ok
 h_mix_bool_swz_dup_write	err	vector is not assignable (contains duplicate components)
 h_mix_bool_swz_out	err	vector swizzle 'xw' is out of bounds
 h_mix_swz_trunc_init	ok	
+h_mix_swz_overload	ok	
 h_mix_swz_widen_init	err	cannot initialize a variable of type 'vector<float, 3>' with an lvalue of type 'vector<float, 2>'
 h_mix_swz_write_trunc	ok	
 h_mix_swz_write_scalar	ok	

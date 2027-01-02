@@ -130,11 +130,13 @@ struct scalar_call_elem {
     static constexpr bool any_float =
         (std::is_same_v<typename scalar_elem<std::remove_cvref_t<S>>::type, float> || ...);
     // half next to a double (a literal) or an integer stays half in HLSL. A
-    // GLSL literal is a float, and an int converts to float there, not to half.
+    // GLSL literal is a float, and an int converts to float there, not to half; a
+    // 16-bit integer does convert to half.
     static constexpr bool glsl_half =
         is_half_elem_v<plain> && (is_glsl_proxy_v<S> || ...);
     static constexpr bool any_literal = (std::is_same_v<std::remove_cvref_t<S>, double> || ...);
-    static constexpr bool any_int = (std::is_integral_v<std::remove_cvref_t<S>> || ...);
+    static constexpr bool any_int =
+        ((std::is_integral_v<std::remove_cvref_t<S>> && sizeof(std::remove_cvref_t<S>) != 2) || ...);
     using type = std::conditional_t<
         (is_double_proxy_v<S> || ...), double,
         std::conditional_t<
@@ -161,9 +163,17 @@ concept ScalarCall = !std::is_void_v<scalar_call_t<S...>> &&
 // ... with a float / double / half element (the floating-point functions)
 template <class... S>
 concept FloatScalarCall = ScalarCall<S...> && !is_int_elem_v<scalar_call_t<S...>>;
+// A 64-bit integer next to a floating-point number: a double in GLSL
+template <class T>
+inline constexpr bool is_int64_v = is_int_elem_v<T> && sizeof(T) == 8;
+template <class... S>
+inline constexpr bool int64_with_float_v =
+    (is_int64_v<typename scalar_value<std::remove_cvref_t<S>>::type> || ...) &&
+    !(is_int_elem_v<typename scalar_value<std::remove_cvref_t<S>>::type> && ...);
 // ... of a function of Lg that is not pow or atan (see half_ambiguous_v)
 template <class Lg, class... S>
-concept FnScalars = !(is_glsl_v<Lg> || (is_glsl_proxy_v<S> || ...)) || !half_ambiguous_v<S...>;
+concept FnScalars = !(is_glsl_v<Lg> || (is_glsl_proxy_v<S> || ...)) ||
+                    (!half_ambiguous_v<S...> && !int64_with_float_v<S...>);
 // Scalar call that keeps double in GLSL / plain-double calls, while HLSL
 // double proxies defer to hlsl's float-lowering overloads.
 template <class... S>
@@ -186,9 +196,9 @@ SHADER_MATH_INLINE fvec<2, scalar_call_t<S...>, Lg> lane_of(const X& x) {
 }
 using lang_tag = hlsl::lang_tag;
 
-// Scalars only, one of them a shader_float
+// Scalars only, one of them a shader_scalar
 template <class... As>
-inline constexpr bool shader_scalars_v = (is_shader_float_v<As> || ...) && (CvtScalar<As, float> && ...);
+inline constexpr bool shader_scalars_v = (is_shader_scalar_v<As> || ...) && (CvtScalar<As, float> && ...);
 
 // Plain C++ integers of the element types that convert to a common one in Lg
 template <class Lg, class A, class... S>
@@ -218,8 +228,20 @@ using sign_elem_t = std::conditional_t<is_glsl_v<Lg>, A, std::int32_t>;
         return ::shader_math::detail::core::name(static_cast<As&&>(as)...);                   \
     }
 
+// ... with its constraints as a concept, name_call, which syntax.hpp narrows
+#define SHADER_MATH_LANG_FORWARD_CALL(name)                                              \
+    template <class... As>                                                               \
+    concept name##_call = ::shader_math::detail::FnArgs<lang_tag, As...> &&              \
+                          ::shader_math::detail::ArgsOf<lang_tag, std::remove_cvref_t<As>...> && \
+                          requires(As&&... as) { ::shader_math::detail::core::name(static_cast<As&&>(as)...); }; \
+    template <class... As>                                                               \
+        requires name##_call<As...>                                                      \
+    SHADER_MATH_INLINE decltype(auto) name(As&&... as) {                                 \
+        return ::shader_math::detail::core::name(static_cast<As&&>(as)...);              \
+    }
+
 // ... for a function that syntax.hpp overloads for scalar calls with a
-// shader_float: As&& would be the better match for a variable
+// shader_scalar: As&& would be the better match for a variable
 #define SHADER_MATH_LANG_FORWARD_FN(name) \
     SHADER_MATH_LANG_FORWARD_FN_IF(name, (::shader_math::detail::FnArgs<lang_tag, As...>))
 #define SHADER_MATH_LANG_FORWARD_FN_IF(name, cond) \

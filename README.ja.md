@@ -186,8 +186,8 @@ HLSL / GLSL には、そのままでは C++ で書けない構文がある。`hl
 
 ```cpp
 #include <shader_math/syntax.hpp>
+namespace shaders {
 using namespace shader_math::hlsl;
-
 #include <shader_math/hlsl_syntax_begin.hpp>
 float3 desaturate(in float3 c, float k) {
     float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
@@ -197,18 +197,21 @@ void bend(inout float3 p, float t) {
     [unroll] for (int i = 0; i < 2; i++) p.x += p.y % t;
 }
 #include <shader_math/syntax_end.hpp>
+}  // namespace shaders
 ```
 
 | シェーダーのコード | ヘッダーの間での扱い |
 | --- | --- |
-| `s.xxx`、HLSL の `s % t`、GLSL の `float(v)` | `float` が、これらを持つクラスになる。関数と演算子は `v.x` と同じように受け取る |
+| `s.xxx`、HLSL の `s % t`、GLSL の `float(v)` | `float` が、これらを持つクラスになる。関数と演算子は `v.x` と同じように受け取る。`half` `min16float` `min10float` と GLSL の `float16_t` も同じ |
+| `double d = 0.5; d * s` | `double` もクラスになり、`float s` との `d * s` は `double` になる。（C++ では `double` の変数とリテラルの `0.5` を区別できず、リテラルは `float` として扱う必要がある） |
 | `in float3 c` | `in` は無視する |
-| `inout float3 p`、`out float s` | 参照になる。1 成分は `f(v.x)` と渡せる。スウィズルは `f(ext::ref(v.xyz))` と書く。`inout float a[3]` はコンパイルエラー |
+| `inout float3 p`、`out float s` | 参照になる。1 成分は `f(v.x)`、HLSL の `f(m._11)` と渡せる (bool は不可)。スウィズルと `v[i]` は `f(ext::ref(v.xyz))` と書く。`inout float a[3]` はコンパイルエラー |
 | シェーダーの構造体の `inout Ray r` | 関数の前に `struct Ray; SHADER_MATH_INOUT_TYPE(Ray);` が要る。無いとコンパイルエラー |
 | `precise`、`uniform`、補間の修飾子、HLSL の `row_major` `column_major` `groupshared` `export` `unorm` `snorm`、GLSL の `highp` `mediump` `lowp`、`precision highp float;`、`layout(...)`、`varying` `attribute` `shared` `invariant` | 無視する |
 | HLSL の `[unroll]` `[loop]` `[branch]` `[flatten]` `[fastopt]` `[forcecase]` `[numthreads(8, 8, 1)]` | 無視する。`[unroll(4)]` はコンパイルエラー |
 | HLSL の `cbuffer C { ... }`、`tbuffer` | メンバーは変数になる。`: register(b0)` はコンパイルエラー |
 | HLSL の `float f = v;`、`float f = m;` | HLSL と同じく最初の成分。スウィズルからは `float(v.xy)` と書く |
+| HLSL の `interface I { ... };` | 構造体になる。`struct S : I` は書けるが、型 `I` の引数を通したメソッドの呼び出しはできない |
 | HLSL の `this.a` | `(*this).a` になる。C++ の `this->a` はコンパイルエラー |
 | GLSL の `bool(v)`、構造体の `a == b` | 最初の成分。構造体はメンバーごとに比べる（15 個まで、配列を含むものは不可） |
 | GLSL の `new`、`delete`、`signed`、`char` などの変数名 | 普通の名前になる（一覧は `glsl_syntax_begin.hpp`）。begin と end の間の C++ のコードでは、これらのキーワードを使えない |
@@ -216,22 +219,77 @@ void bend(inout float3 p, float t) {
 - `syntax.hpp` はほかのヘッダーと同じ場所、どの名前空間にも入らない所で include する。begin と end の間では C++ のヘッダーを include
   しない（C++ の標準ライブラリは `float` の再定義を認めない）
 - begin は名前空間スコープに置く。クラスや関数の中には置けない
+- シェーダーのコードは、上の例のように専用の名前空間に入れる。`v.x * 0.1` をシェーダーの `float` にする演算子は、`syntax_end.hpp` の後もその
+  名前空間に残る。そこに C++ のコードを書くと、`double d = v.x * v.y;` や `printf` に `float(v.x * v.y)` が要る
 - `c ? s : 1.0` と `c ? s : dot(a, b)` は書けるが、相手が half、`uint`、ベクトルのときは、C++ では共通の型が決まらない。
-  `c ? s : float(u)`、`c ? float3(s) : v`、`c ? v.xy : float2(0)` と書く。相手が C++ の `float` のときも同じで、`1.0f`、`v.x * v.y`、HLSL の
-  `floor` `ceil` `round` `trunc` の結果がこれに当たる。`c ? s : float(1.0f)` と書く
-- `int i = s;` と `double d = s;` は `int(s)`、`double(s)` と書く
+  `c ? s : float(u)`、`c ? float3(s) : v`、`c ? v.xy : float2(0)` と書く。変数と、C++ の `float` である `1.0f` の
+  組み合わせも同じで、`c ? s : float(1.0f)` と書く。演算子や関数の結果はどちらとも書ける（`c ? s * 2.0f : 0.0f`、`c ? dot(a, b) : 1.0f`）
+- HLSL の `?:` は両側のうち大きいほうの型になる。C++ では小さいほうの型になって値が失われるので、`c ? v.x : h`、`c ? dv.x : s`、
+  `c ? iv.x : b`、`c ? s * t : iv` はコンパイルできない。`float(h)`、`double(s)`、`int(b)`、`float3(iv)` と書く。`c ? v[0] : iv` と
+  `c ? 0.5 : iv` はエラーにならず、`int3` になる。もう片方が長いベクトルや大きい行列のとき（`c ? v4 : iv`）も同じ。GLSL の `c ? dv.x : s` は `double(s)`、`c ? h : 0.1` は g++ では `float(h)` と書く
+- 関数の引数と演算子の左右を計算する順は、C++ では決まっておらず、g++ と MSVC は右から計算することがある。片方が書き換える変数を
+  もう片方が使うときに、結果が変わる。`float3(rand(seed), rand(seed), rand(seed))` は、シェーダーと同じく左から計算する（ヘッダーの間では、
+  コンストラクタが `float3{...}` になるマクロだから）。`f(rand(seed), rand(seed))`、`rand(seed) - rand(seed)`、`s * next(s)`、`v.x * next(v)` は、
+  エラーにならずに値が変わるので、`float a = rand(seed); float b = rand(seed);` のように文を分ける
+- `int i = s;` は `int(s)` と書く。計算の結果も同じ（`int i = v.x * 8.0;`）。要素の型が違うベクトルへの `v[0] = s` にも変換が
+  要る（`v.x = s` は書ける）。HLSL の `floor` `ceil` `round` `trunc` は、リテラルや互いとの計算も
+  含めて、そのまま `int` にできる（`int i = clamp(floor(s) + 1, 0, 3);`）
+- 計算の結果は変数と別の型になるので、`template <typename T> T add(T a, T b)` の `add(s, s * 2.0)` は `add<float>(s, s * 2.0)` と書く
+- `v[0] * 0.1` と `m[0][1] * 0.1` は C++ 自身の演算子で、`double` で計算される。最後の桁が効くところ（`frac(v[0] * 43758.5453)`）では、`v.x`、
+  `m._12`、`float(v[0])` と書く。`v.x * 0.1` と `v.x < 0.1` は、`s * 0.1` と同じく `float` で計算する
+  （HLSL の half なら half で計算する）
+- 整数の変数とリテラルの計算も C++ 自身のもので、`int i` の `i * 0.1` と `i > 16777216.0` は `double` で計算される（`iv.x * 0.1` は
+  `float`）。`(c ? v.x : 0.1) * 433.7` も同じ。最後の桁が効くところでは、`float(i)`、`c ? v.x : float(0.1)` と書く
+- HLSL の `sqrt(i)` や `sin(i)` などに整数の変数を渡すと C++ の `float` になるので、`sin(i) * 43758.5453` は `double` で計算される。
+  `sin(float(i))` と書く。`pow(i, 2.0)`、`fmod(i, 3)`、`atan2(i, 2)` と GLSL の関数は、シェーダーの `float` になる。`floor` の結果と
+  同じく、`int n = pow(2, i);` は書けて、`c ? pow(i, 2) : 0` は書けない（`0.0` と書く）
+- half のベクトルの成分と `int` の `c ? hv.x : 1` はコンパイルできない。`c ? hv.x : half(1)` と書く
+- HLSL は初期化子の成分を配列や構造体に順に割り当て、C++ は要素 1 つに値を 1 つずつ渡す。`float4 v` の `float a[4] = { v };` や、
+  `float3` と `float` の構造体の `S s = { v, 1 };` はエラーにならず、最初の要素が `v` の先頭の成分だけを取り、次の要素は次の値から続く。
+  `{ v.x, v.y, v.z, v.w }`、`{ v.xyz, v.w }` と書く。ベクトルと行列は HLSL と同じ
+  （`float2x2 m = { v };`）
+- HLSL の `(S)0` は、先頭のメンバーが 0 を受け取れるときに書ける。先頭が構造体のときは書けない（`S{}` と書く）。`(S)1` は先頭のメンバーだけを
+  1 にする（C++ は残りを 0 にする）
+- 整数の変数は C++ のもの。32 以上のシフトは未定義、`int16_t` の変数どうしの和は `int` になり（`int16_t(a + b)` と書く。`uint16_t` の `~w` と `-w` も同じ）、
+  HLSL の `uint - int64_t` は変数どうしだと符号付きになり（HLSL では `uint64_t`。ベクトルか `v.x` があれば `uint64_t`）、`int i` の
+  `i > 0xfffffff0` は `uint` として比べる。`0x7fffffff` より大きい整数リテラルは、GLSL では負の数（`float(0xffffffff)` は -1）、C++ と
+  HLSL では正の数になる。`0xffffffffu` か `-1` と書く
+- double では、`c ? d : 1.0` と `c ? d * s : 1.0` は書ける。double を返すシェーダーの関数 `f` は `c ? f(x) : double(1.0)` と書く。HLSL の
+  `c ? d : s` は、互いに変換できて型が決まらないので `c ? d : double(s)` と書く
+- C++ が普通の `double` にする式は、`float` の隣ではリテラルとみなす。`v[0] * v[1]`、`abs(v[0])`、`const` のベクトルの `v[0]`、
+  `(c ? d : 1.0) * s` がこれに当たる。`v.x * v.y` か `double(v[0])` と書くか、`double r = c ? d : 1.0;` のように変数に入れる
+- C++ のコードは、シェーダーの関数から `double` を受け取れる（`double r = f(x);`）。メンバーや変数からは `static_cast<double>(o.r)` と書く
 - `vector<float, 3>` と `matrix<float, 3, 3>` は `float3`、`float3x3` と同じ型になる。ただし `vector<T, 3>` を引数に取る関数テンプレートでは、
   `T` が推論されない
 - シェーダー側に `float` 用と `float3` 用のオーバーロードがある関数は、HLSL ではリテラルや `v.x` で呼ぶとあいまいになる。`f(float(2.0))` と書くか、
-  begin の前に `SHADER_MATH_SYNTAX_PLAIN_FLOAT` を定義する。このとき `float` は C++ の型のまま（リテラルで呼べるが、`s.xxx` は使えない）
-- 外側からは、こうした関数に普通の `float` を渡せて、結果も `float` に変換できる。ただし `out` や `inout float` の引数は別で、
+  begin の前に `SHADER_MATH_SYNTAX_PLAIN_FLOAT` を定義する。このとき `float` と `double` は C++ の型のまま（リテラルで呼べるが、`s.xxx` は使えない）
+- `float` 用と `int` 用（または `bool` 用）があるときは、C++ が普通の数とみなす引数では `int` 用が選ばれる。`f(2.6)` と `f(v[0])` は
+  エラーにならずに `f(2)` になり、`f(2.0, 2.0)` も同じ。`f(float(2.6))`、`f(v.x)` と書くか、`SHADER_MATH_SYNTAX_PLAIN_FLOAT` を定義する
+  （`f(v[0])` は正しく動き、`f(2.6)` はエラーになる）。`f(iv.x)` はあいまいになる（`f(int(iv.x))`）。`f(s, 3)` では、DXC は
+  `int` 用、C++ は `float` 用を選ぶ
+- 外側からは、こうした関数に普通の `float` を渡せて、結果も `float` に変換できる。ただし `out` や `inout float`（`double` も同じ）の引数は別で、
   ヘッダーの間で宣言した変数が要る
+- 組み込み関数と同じ名前の自分の関数（`float round(float x)`）は、`round(s)` や `round(v)` では呼ばれるが、`v.x`、`v.zyx`、`s * 2.0`、
+  `mod(v, v.x)` のような混在では、C++ がライブラリの関数を選ぶことがある。begin の後に `#define round my_round` と書いて名前を変える。
+  なお DXC は、引数の型まで組み込み関数と同じなら、どの引数でも組み込みのほうを呼ぶ
 - `dot`、`length`、`distance` という名前の自分の関数は、ヘッダーの間では宣言できない（この名前は、呼び出しにシェーダーの型を与えるマクロに
   なっている）。同じ名前のメンバーや変数は使える
+- 関数テンプレートの `inout T a` はコンパイルエラーになる（`inout` の後の型は、ライブラリが用意した名前に限られる）。`T& a` と書く
+- 補間の修飾子 `sample` はコンパイルエラーになる。HLSL では `sample` が普通の名前だから（`float3 sample(...)`）。修飾子として使う
+  シェーダーでは、begin の後に `#define sample` と書く
+- シェーダーが自分の名前として使う、C の標準ライブラリと `<windows.h>` のマクロは、ヘッダーの間では定義されていない。`M_PI` など、`NAN`、
+  `INFINITY`、`OVERFLOW`、`FLT_MAX`、`INT_MAX`、`near`、`far` など（一覧は `detail/c_macros.hpp`）。シェーダーが自分で宣言する
+  （`static const float M_PI = 3.14159;`）。`end` の後は C のものに戻る
+- C++ だけが予約している語は、ヘッダーの間で名前に使えない。`concept`、`requires`、`constexpr`、`decltype`、`noexcept`、`nullptr`、
+  `alignof`、`static_assert`、`thread_local`、`char16_t` など。HLSL の `precise` も使えない
 - HLSL の属性の名前（`loop`、`branch`、`flatten`、`unroll`、`fastopt`、`forcecase`）は、ヘッダーの間では変数名にできない
 - GLSL のグローバルな `out` 変数（`out vec4 fragColor;`）はコンパイルできない。`out` は参照になるため。`in` と `uniform` の変数は書ける
 - `out` と `inout` の引数は参照で、最後に書き戻すコピーではない。`out` の引数に書いたあとで `inout` の引数を読む関数は、呼び出し側が
   両方に同じ変数を渡していると、新しい値を読む（`in` の引数はコピー）
+
+これらのヘッダーの有無によらず、関数テンプレートは成分やスウィズルから型を推論できない。`template <typename T> T sq(T x)` は
+`sq<float>(v.x)`、`sq<float2>(v.xy)` と書く（HLSL でも通る）。構造体の中の浮動小数点の定数（`static const float K = 2.0;`）は、
+C++ の `static constexpr float` にするか、構造体の外に置く。
 
 HLSL の `and(a, b)` / `or(a, b)` にはこれらのヘッダーは要らず、プログラム全体に次のコンパイラの指定が要る（gcc / clang）:
 `-fno-operator-names -DSHADER_MATH_NO_OPERATOR_NAMES`。GLSL の `not(b)` もこのとき本物の関数になり、
@@ -368,7 +426,8 @@ HLSL:
   `hlsl::matrix<float, 3, 3>` に変える。`float3x3` などの別名は変わらない
 - int ベクトルの `reversebits` は int ベクトルになる（以前は uint ベクトル）
 - ビット関数は float の引数を uint ではなく int に変換するので、負の値の結果が変わる（`countbits(-2.0f)` は 31。以前は 0）
-- HLSL の暗黙変換が、情報を失うものも含めて効くようになった: `float3 v = v4;` はエラーにならず、成分を 1 つ落とす
+- HLSL の暗黙変換が、情報を失うものも含めて効くようになった: `float3 v = v4;` はエラーにならず、成分を 1 つ落とす。スウィズルが
+  こうなるのは代入とキャストだけなので、`float2 a = v.xyz` ではなく `v.xy` と書く
 - `sign` は HLSL と同じく int を返す（以前は引数と同じ型）。そのため `sign(v) / 2` は整数の割り算になり、
   `auto s = sign(v)` は `int3` になる
 - `frexp` の仮数は x の符号を持たず、`modf(±inf, ip)` の小数部は NaN（以前は ±0）。`atan2` はゼロの y の符号を見ず
@@ -379,6 +438,7 @@ GLSL:
 - `pow(vec3, float)` は GLSL と同じくコンパイルできない。`pow(v, vec3(2.0))` と書く
 - `ivec3 *= 2u` は、積が `uvec3` になるのでコンパイルできない
 - `float16_t` のベクトルの成分とリテラルの `pow`（`pow(h.x, 2.0)`）は `float` になる（以前は `double`）
+- GLSL で half のスカラーと `int16_t` / `uint16_t` を受け取る関数（`mod(h, i16)`、`dot(h, i16)`）は half で計算する。`float` で計算するものがあった
 - `abs(uvec3)` はコンパイルできない。GLSL には符号なしのオーバーロードが無く、呼び出しが曖昧になるため
 - `mix(v, 1.0, bvec)` は GLSL と同じくコンパイルできない。`mix(v, vec3(1.0), b)` と書く
 
@@ -475,6 +535,7 @@ C++ に貼ったとき、DXC / glslang と同じものを受け付け・弾く�
 
 要件: C++20（concepts）。gcc 10+ / clang 14+ / MSVC 19.30+ / clang-cl / Apple Clang。
 gcc 10 と clang 14 は CI で下限として確認している（clang 11〜12 はコンパイラ内部エラー、13 は誤警告が出る）。
+シェーダーのコードで構造体を `Ray(o, d)` や `(Ray)0` と書くのは C++20 の機能で、clang は 16 から対応している。それより前では `Ray{o, d}` と `Ray{}` と書く。
 MSVC・clang-cl・Apple Clang は CI ランナーの既定版のみ確認。
 
 ## 既知の逸脱（HLSL/GLSL との差分）
